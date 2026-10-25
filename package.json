@@ -9,11 +9,11 @@
     "dev": "next dev --hostname 127.0.0.1",
     "web": "next start --hostname 0.0.0.0",
     "worker": "node dist/worker/index.js",
-    "build": "next build --webpack && tsc -p tsconfig.worker.json",
+    "build": "prisma generate && next build --webpack && tsc -p tsconfig.worker.json",
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "prisma generate && tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
-    "test:db": "node scripts/run-suite.mjs db",
+    "test:db": "prisma generate && node scripts/run-suite.mjs db",
     "test:browser": "node scripts/run-suite.mjs browser",
     "test:load": "node scripts/run-suite.mjs load",
     "probe:db": "tsx scripts/probe-db.ts",
@@ -38,10 +38,14 @@
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.2",
     "eslint-config-next": "16.4.3",
+    "embedded-postgres": "17.6.0-beta.15",
     "prisma": "7.10.1",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "4.0.18"
   },
-  "pnpm": { "onlyBuiltDependencies": ["@prisma/engines", "prisma", "esbuild", "sharp"] }
+  "pnpm": {
+    "onlyBuiltDependencies": ["@prisma/engines", "prisma", "esbuild", "sharp", "@embedded-postgres/linux-x64"],
+    "overrides": { "@embedded-postgres/linux-x64": "17.6.0-beta.15" }
+  }
 }

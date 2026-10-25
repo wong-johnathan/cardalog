@@ -9,3 +9,4 @@ playwright-report/
 test-results/
 .verification/
 .disposable-db/
+src/server/generated/
