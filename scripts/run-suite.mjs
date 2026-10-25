@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
+import { runChild } from "./run-child.mjs";
 import { withDisposablePostgres } from "./disposable-postgres.mjs";
 
 const suite = process.argv[2];
@@ -19,11 +19,9 @@ const binary = suite === "browser" ? "playwright" : "vitest";
 const args = suite === "browser" ? ["test", "--config", "playwright.config.ts"] : ["run", "--config", "vitest.suites.config.ts"];
 args.push(...process.argv.slice(3).filter((argument) => argument !== "--"));
 const run = async (url) => {
-  const result = spawnSync(`node_modules/.bin/${binary}`, args, { stdio: "inherit", env: {
+  return runChild(`node_modules/.bin/${binary}`, args, {
     ...process.env, CARDALOG_TEST_SUITE: suite, ...(url ? { TEST_DATABASE_URL: url } : {}),
-  } });
-  if (result.error) console.error(`BLOCKED: ${binary} could not execute (${result.error.code})`);
-  return result.status ?? 2;
+  });
 };
 let code;
 try { code = suite === "db" ? await withDisposablePostgres(process.env, run) : await run(); }
