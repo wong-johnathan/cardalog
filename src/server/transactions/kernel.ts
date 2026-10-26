@@ -54,13 +54,21 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     const plan = await definition.discover(tx,input); // Nonlocking identity discovery.
     // Only installed fixed recipes; no cooperative fallback or arbitrary scope
     // arrays become database authority. COMPLETE derives parties from its row.
-    if (plan.kind !== "OWNER" && plan.kind !== "COMPLETE" && plan.kind !== "DEAL") throw new Error("UNSUPPORTED_GUARD_RECIPE");
-    if (definition.identity.kind === "WORKER" && (plan.kind !== "COMPLETE" || !definition.identity.job)) throw new Error("FORBIDDEN");
+    if (plan.kind !== "OWNER" && plan.kind !== "COMPLETE" && plan.kind !== "DEAL" && plan.kind !== "COST_RECONCILE" && plan.kind !== "DISABLE_CLEANUP") throw new Error("UNSUPPORTED_GUARD_RECIPE");
+    if (definition.identity.kind === "WORKER" && !((plan.kind === "COMPLETE" && definition.identity.job) || (plan.kind === "DISABLE_CLEANUP" && definition.identity.service_name === "disable-cleanup.v1" && !definition.identity.job))) throw new Error("FORBIDDEN");
+    if (plan.kind === "DISABLE_CLEANUP" && (definition.identity.kind !== "WORKER" || plan.reservation_ids.length !== 1)) throw new Error("INVALID_CLEANUP_TARGET");
     if (plan.kind === "OWNER" && (definition.identity.kind !== "USER" || definition.identity.user_id !== plan.owner)) throw new Error("FORBIDDEN");
     if (plan.kind === "COMPLETE" && plan.reservation_ids.length !== 1) throw new Error("INVALID_COMPLETE_TARGET");
     if (plan.kind === "DEAL" && (plan.listing_ids.length !== 1 || plan.reservation_ids.length !== 1 || !plan.new_revision_id)) throw new Error("INVALID_DEAL_TARGET");
+    if (plan.kind === "COST_RECONCILE" && plan.lot_ids.length !== 1) throw new Error("INVALID_COST_TARGET");
     const id = randomUUID();
-    const entered = definition.identity.kind === "USER" && plan.kind === "DEAL" ? await tx.$queryRawUnsafe<{principal:string}[]>(
+    const entered = definition.identity.kind === "WORKER" && plan.kind === "DISABLE_CLEANUP" ? await tx.$queryRawUnsafe<{principal:string}[]>(
+      'SELECT enter_cleanup_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9::uuid) principal',
+      definition.command,plan.disabled,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "COST_RECONCILE" ? await tx.$queryRawUnsafe<{principal:string}[]>(
+      'SELECT enter_cost_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9::uuid) principal',
+      definition.command,definition.identity.user_id,definition.identity.session_id,plan.lot_ids[0],plan.seller,plan.variant,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "DEAL" ? await tx.$queryRawUnsafe<{principal:string}[]>(
       'SELECT enter_deal_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10,$11,$12::uuid) principal',
       definition.command,definition.identity.user_id,definition.identity.session_id,plan.listing_ids[0],plan.buyer,plan.seller,plan.variant,plan.reservation_ids[0],plan.new_revision_id,key,hash,id)
       : definition.identity.kind === "WORKER" && plan.kind === "COMPLETE" ? await tx.$queryRawUnsafe<{principal:string}[]>(

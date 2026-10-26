@@ -4,9 +4,10 @@ vi.mock("server-only",()=>({}));
 import { executeGuarded } from "../../../src/server/transactions/kernel";
 import type { Tx } from "../../../src/server/transactions/locks";
 import { runtimeFixture } from "./runtime-fixture";
+import { commitAckProxy } from "./commit-proxy";
 
-async function fixture() {
-  const f=await runtimeFixture();
+async function fixture(connectionString?:string) {
+  const f=await runtimeFixture(connectionString?{connectionString}:{});
   // Migrator-only offered stock preparation, with all gates restored before use.
   await f.db.c.query('ALTER TABLE "Listing" DISABLE TRIGGER guard_admit');
   await f.db.c.query('UPDATE "Listing" SET quantity=1 WHERE id=$1',[f.ids.listing]);
@@ -100,4 +101,15 @@ test.each(['after-listing','after-bundle','bad-pointer','wrong-parent','wrong-co
     expect((await f.a.query('SELECT quantity FROM "Listing" WHERE id=$1',[f.ids.listing])).rows[0].quantity).toBe(1);
     expect((await f.a.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'DealFixture.v1\'')).rows[0].n).toBe(0);
   } finally {await f.close();}
+});
+
+test('cyclic DEAL actual COMMIT ACK loss does not duplicate the admitted reservation bundle',async()=>{
+  const proxy=await commitAckProxy(process.env.TEST_DATABASE_URL!);const f=await fixture(proxy.url);
+  try {
+    const d={...f.definition,mutate:async(tx:Tx,id:string)=>{const effect=await f.definition.mutate(tx,id);proxy.arm(false);return effect;}};
+    const first=await executeGuarded(f.runtime,d,'deal-ack',{value:1});expect(proxy.dropped()).toBe(1);
+    expect((await executeGuarded(f.runtime,{...d,validateNew:async()=>{throw new Error('stale-preview');}},'deal-ack',{value:1})).receipt_id).toBe(first.receipt_id);
+    expect(f.reached()).toBe(1);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Reservation" WHERE id=$1',[f.reservation])).rows[0].n).toBe(1);
+  }finally{await f.close();await proxy.close();}
 });
