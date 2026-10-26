@@ -4,8 +4,10 @@ const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const entrySignatures = [
   "enter_auth_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_complete_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
+  "enter_worker_v1(text,text,uuid,uuid,bigint,uuid,uuid,uuid,uuid,text,text,uuid)",
   "prepare_write_v1()", "seal_write_v1(uuid)", "finish_recovery_v1(uuid)",
 ] as const;
+export const guardHelperSignatures=["enter_owner_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)","enter_complete_domain_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)","seal_domain_v1(uuid)","finish_domain_recovery_v1(uuid)"] as const;
 export const guardColumns = {
   User: ["id", "disabled_at"], Session: ["id", "user_id", "revoked_at", "expires_at"],
   MutationPrincipal: ["id", "kind", "user_id", "service_name"],
@@ -17,24 +19,26 @@ export const guardColumns = {
   ReservationAllocation: ["id", "reservation_id", "revision_id", "lot_id", "quantity"],
   Transfer: ["id", "reservation_id", "created_receipt_id"],
   SaleAllocation: ["transfer_id"], LedgerEntry: ["transfer_id", "reservation_id"],
+  WorkerJob: ["id","run_id","fence","status","lease_until"],
   StockAdjustment: ["id", "user_id", "actor_id", "created_receipt_id"], Outbox: ["id"],
 } as const;
 
 const protectedTables = ["Game","Card","Printing","Variant","SourceIdentity","Quarantine","User","Session","AuthToken","UserProfile","ShareSetting","PreferredGame","MutationPrincipal","MutationReceipt","StockVersion","VariantPolicy","KeepOverride","Lot","PricePoint","Listing","ListingPhoto","Conversation","Message","ReadWatermark","Reservation","CostCorrection","ReservationRevision","ReservationAllocation","Transfer","SaleAllocation","LedgerEntry","FinancialCorrection","StockAdjustment","StockAdjustmentAllocation","Review","Reference","Report","ModerationAction","WorkerJob","Outbox","DeletionRecord","RetainedEvidence"] as const;
 
 async function assertTriggerInventory(c: pg.Client, schema: string, priv: string) {
-  const expected = protectedTables.map((table) => ({ schema, table, name:"guard_admit", fn:"admit_v1", type:31, deferred:false }));
+  const jobs=`${schema}_jobs`;
+  const expected = protectedTables.map((table) => ({ schema, table, name:"guard_admit", fn:table==='MutationPrincipal'?'principal_v2':"admit_v1", type:31, deferred:false }));
   expected.push({ schema, table:"MutationReceipt", name:"guard_fresh_receipt", fn:"fresh_receipt_v1", type:5, deferred:false });
   for (const table of ["Listing","StockVersion","StockAdjustment","Outbox","Reservation","Lot","Transfer","SaleAllocation","LedgerEntry"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
   const lifecycle = { schema:priv, table:"context", name:"guard_lifecycle", fn:"lifecycle_v1", type:21, deferred:true };
   const rows = (await c.query<{ schema:string; table:string; name:string; fn:string; type:number; deferred:boolean; safe:boolean }>(`SELECT n.nspname schema,r.relname "table",t.tgname name,p.proname fn,t.tgtype::int type,t.tgdeferrable deferred,
     t.tgenabled='O' AND NOT t.tgisinternal AND t.tgnargs=0 AND t.tgattr=''::int2vector AND t.tgqual IS NULL
-    AND t.tginitdeferred=t.tgdeferrable AND pn.nspname=$2 AND p.pronargs=0
+    AND t.tginitdeferred=t.tgdeferrable AND pn.nspname=CASE WHEN r.relname='WorkerJob' OR n.nspname=$3 THEN $3 ELSE $2 END AND p.pronargs=0
     AND ((t.tgconstraint<>0)=t.tgdeferrable) safe
     FROM pg_trigger t JOIN pg_class r ON r.oid=t.tgrelid JOIN pg_namespace n ON n.oid=r.relnamespace
     JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace pn ON pn.oid=p.pronamespace
-    WHERE n.nspname IN ($1,$2) AND (t.tgname LIKE 'guard_%' OR pn.nspname=$2)`,[schema,priv])).rows;
-  const inventory = [...expected,lifecycle];
+    WHERE n.nspname IN ($1,$2,$3) AND (t.tgname LIKE 'guard_%' OR pn.nspname IN ($2,$3))`,[schema,priv,jobs])).rows;
+  const inventory = [...expected,lifecycle,{schema:jobs,table:'context',name:'guard_job_lifecycle',fn:'lifecycle_v1',type:21,deferred:true}];
   if (rows.length!==inventory.length || rows.some((r)=>!r.safe || !inventory.some((e)=>e.schema===r.schema && e.table===r.table && e.name===r.name && e.fn===r.fn && e.type===r.type && e.deferred===r.deferred))) throw new Error("GUARD_TRIGGER_DRIFT");
 }
 
@@ -55,15 +59,19 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     const entries = await c.query<{ signature: string; safe: boolean }>(`SELECT p.proname||'('||pg_catalog.oidvectortypes(p.proargtypes)||')' signature,
       p.provolatile='v' AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog']
       AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') safe
-      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 AND p.proname=ANY($2::text[])`, [schema,entrySignatures.map((s) => s.split("(")[0])]);
+      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 AND p.proname=ANY($2::text[])`, [schema,[...entrySignatures,...guardHelperSignatures].map((s) => s.split("(")[0])]);
     const normalized = entries.rows.map((r) => r.signature.replaceAll(" ", "")).sort();
-    if (entries.rows.some((r) => !r.safe) || JSON.stringify(normalized)!==JSON.stringify([...entrySignatures].sort())) throw new Error("GUARD_FUNCTION_DRIFT");
+    if (entries.rows.some((r) => !r.safe) || JSON.stringify(normalized)!==JSON.stringify([...entrySignatures,...guardHelperSignatures].sort())) throw new Error("GUARD_FUNCTION_DRIFT");
+    const helperEscape=await c.query(`SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE n.nspname=$1 AND p.proname=ANY($2::text[]) AND a.grantee<>p.proowner AND a.privilege_type='EXECUTE'`,[schema,guardHelperSignatures.map(s=>s.split('(')[0])]);
+    if(helperEscape.rowCount) throw new Error("GUARD_FUNCTION_DRIFT");
     const privateFunctions = await c.query<{ name:string; safe:boolean }>(`SELECT p.proname name,
       p.pronargs=0 AND p.prorettype='pg_catalog.trigger'::pg_catalog.regtype AND p.provolatile='v' AND p.prosecdef
       AND p.proconfig=ARRAY['search_path=pg_catalog']
       AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') safe
       FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 ORDER BY 1`,[priv]);
-    if (privateFunctions.rows.some((r)=>!r.safe) || JSON.stringify(privateFunctions.rows.map((r)=>r.name))!==JSON.stringify(["admit_v1","effect_v1","fresh_receipt_v1","lifecycle_v1"])) throw new Error("GUARD_PRIVATE_FUNCTION_DRIFT");
+    if (privateFunctions.rows.some((r)=>!r.safe) || JSON.stringify(privateFunctions.rows.map((r)=>r.name))!==JSON.stringify(["admit_v1","effect_v1","fresh_receipt_v1","lifecycle_v1","principal_v2"])) throw new Error("GUARD_PRIVATE_FUNCTION_DRIFT");
     await assertTriggerInventory(c,schema,priv);
     // This verified NOLOGIN owner is dedicated to this installation; never
     // mutate a shared migration/admin identity's global default privileges.
@@ -73,18 +81,18 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket"]) {
       await c.query(`ALTER TABLE ${q(priv)}.${q(table)} OWNER TO ${q(owner)}`);
     }
-    for (const fn of ["lifecycle_v1()","admit_v1()","fresh_receipt_v1()","effect_v1()"] as const) {
+    for (const fn of ["lifecycle_v1()","admit_v1()","fresh_receipt_v1()","effect_v1()","principal_v2()"] as const) {
       await c.query(`ALTER FUNCTION ${q(priv)}.${fn} OWNER TO ${q(owner)}`);
     }
-    for (const fn of entrySignatures) await c.query(`ALTER FUNCTION ${q(schema)}.${fn} OWNER TO ${q(owner)}`);
+    for (const fn of [...entrySignatures,...guardHelperSignatures]) await c.query(`ALTER FUNCTION ${q(schema)}.${fn} OWNER TO ${q(owner)}`);
     await c.query(`REVOKE CREATE ON SCHEMA ${q(schema)} FROM ${q(owner)}`);
     for (const [table, columns] of Object.entries(guardColumns)) {
       await c.query(`GRANT SELECT (${columns.map(q).join(",")}) ON ${q(schema)}.${q(table)} TO ${q(owner)}`);
     }
-    for (const [table,column] of [["User","id"],["Listing","id"],["Reservation","id"],["Lot","id"],["StockVersion","version"]]) {
+    for (const [table,column] of [["User","id"],["Listing","id"],["Reservation","id"],["Lot","id"],["StockVersion","version"],["WorkerJob","id"]]) {
       await c.query(`GRANT UPDATE (${q(column!)}) ON ${q(schema)}.${q(table!)} TO ${q(owner)}`);
     }
-    await c.query(`GRANT INSERT(id,kind,user_id) ON ${q(schema)}."MutationPrincipal" TO ${q(owner)}`);
+    await c.query(`GRANT INSERT(id,kind,user_id,service_name) ON ${q(schema)}."MutationPrincipal" TO ${q(owner)}`);
     await c.query(`GRANT INSERT(user_id,variant_id,version) ON ${q(schema)}."StockVersion" TO ${q(owner)}`);
     // Freeze all granted application columns, including UPDATE rights needed
     // for SELECT FOR UPDATE. No table-wide or ciphertext repair grants.
@@ -96,8 +104,8 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
       FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_attribute a ON a.attrelid=t.oid
       WHERE n.nspname=$2 AND t.relkind IN ('r','p','v') AND a.attnum>0 AND NOT a.attisdropped`, [owner,schema]);
     const reads: Readonly<Record<string,readonly string[]>> = guardColumns;
-    const writes: Readonly<Record<string,readonly string[]>> = { User:["id"], Listing:["id"], Reservation:["id"], Lot:["id"], StockVersion:["version"] };
-    const inserts: Readonly<Record<string,readonly string[]>> = { MutationPrincipal:["id","kind","user_id"], StockVersion:["user_id","variant_id","version"] };
+    const writes: Readonly<Record<string,readonly string[]>> = { User:["id"], Listing:["id"], Reservation:["id"], Lot:["id"], StockVersion:["version"], WorkerJob:["id"] };
+    const inserts: Readonly<Record<string,readonly string[]>> = { MutationPrincipal:["id","kind","user_id","service_name"], StockVersion:["user_id","variant_id","version"] };
     if (acl.rows.some((r) => r.broad || r.reads!==(reads[r.table_name]?.includes(r.column_name)??false) || r.updates!==(writes[r.table_name]?.includes(r.column_name)??false) || r.inserts!==(inserts[r.table_name]?.includes(r.column_name)??false))) throw new Error("GUARD_COLUMN_DRIFT");
 
     await c.query("COMMIT");

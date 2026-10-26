@@ -1,5 +1,41 @@
 # Transaction admission core — writer-boundary-r2 / continuation004
 
+## Continuation006 superseding scope note
+
+Append007 adds fixed COMPLETE admission derived from one authoritative Reservation:
+complete sorted seller/buyer Users, scoped delivery, all sorted stock advisory keys,
+exact absent-stock tickets, all StockVersion rows, then Listing/Reservation/FIFO Lot
+memberships. OLD+NEW identities cannot retarget. Consumption must match current
+accepted pinned lots and quantities; no fresh FIFO/cost rebasing. Finalizer verifies
+the terminal bundle, buyer provenance, once-only stock versions and outbox. Existing
+validators, cyclic receipt construction and no-write-after-seal remain mandatory.
+
+Append008 adds an isolated `_jobs` schema and separate NOLOGIN job owner. Fixed
+claim/renew/takeover APIs map exact LOGIN/service/kind/source, serialize absent
+partitions, use DB-generated runs and monotonic fences, and issue exact one-use job
+tuple tickets. JOB_SEALED contexts cannot subsequently enter domain order. Job-only
+owner has no User/domain reads or lock grants. Worker effects derive their full
+User set first, then service principal/delivery and held authoritative WorkerJob
+fence BEFORE stock preparation. Every request/recovery checks actual run/fence/lease;
+finalization rechecks lease. Expiry after finalization does not let a successor
+overtake the held fence before COMMIT. Only cursor+accepted_count checkpoint writes
+are admitted in the exact READY worker job, atomically with effects/receipt/outbox.
+
+New public signatures are frozen in entrySignatures and jobSignatures. Former
+domain implementations are closed helper APIs (guardHelperSignatures), not runtime
+entry points; append008 revokes inherited old API grantees before provisioning.
+Private gate binding/function/column checks include the dedicated jobs lifecycle.
+Already-completed truth may receive a fresh scoped acknowledgment with zero domain
+effects and unchanged stock, not a second terminal bundle (K08).
+
+Only uniquely isolated test schemas register Complete/Confirm/AutoFixture commands
+or an auto-transfer capability. Migrations register no product command or job
+capability. Only auto-transfer COMPLETE is implemented; other worker/source/subject,
+identity/new-User, DEAL/COST_RECONCILE/DISABLE_CLEANUP recipes stay denied. This is
+not full B1/WB acceptance, production provisioning, takeover/load benchmarking or
+product worker integration. Historical owner-only limitations below describe006;
+the continuation006 handoff records actual new tests and remaining adequacy gaps.
+
 Status: partial B1 foundation, NOT deployment readiness or full B1 acceptance.
 Normative sources: approved writer-boundary-r2 REPORT §§4–9 and matrix; allocation
 B1_CONTINUATION_004.md. Append006 follows unchanged001–005. The old proposed-design

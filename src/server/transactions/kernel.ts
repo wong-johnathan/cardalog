@@ -9,7 +9,8 @@ import { type LockPlan, type Tx } from "./locks";
 
 export type { AcceptedEffect } from "../../contracts/domain/mutations";
 export type Identity = Readonly<{ kind: "USER"; user_id: string; session_id: string }> |
-  Readonly<{ kind: "WORKER"; service_name: "auto-transfer.v1" | "disable-cleanup.v1" | "ingestion.v1" | "deletion.v1"; checkCapability: (tx: Tx) => Promise<void> }>;
+  Readonly<{ kind: "WORKER"; service_name: "auto-transfer.v1" | "disable-cleanup.v1" | "ingestion.v1" | "deletion.v1";
+    job?: Readonly<{id:string;run_id:string;fence:string}>; checkCapability: (tx: Tx) => Promise<void> }>;
 export type GuardedDefinition<Input, Current> = Readonly<{
   command: string; schema: z.ZodType<Input>; identity: Identity;
   // Server-defined functions only; none of this configuration comes from request JSON.
@@ -53,17 +54,22 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     const plan = await definition.discover(tx,input); // Nonlocking identity discovery.
     // Only installed fixed recipes; no cooperative fallback or arbitrary scope
     // arrays become database authority. COMPLETE derives parties from its row.
-    if (definition.identity.kind !== "USER" || (plan.kind !== "OWNER" && plan.kind !== "COMPLETE")) throw new Error("UNSUPPORTED_GUARD_RECIPE");
-    if (plan.kind === "OWNER" && definition.identity.user_id !== plan.owner) throw new Error("FORBIDDEN");
+    if (plan.kind !== "OWNER" && plan.kind !== "COMPLETE") throw new Error("UNSUPPORTED_GUARD_RECIPE");
+    if (definition.identity.kind === "WORKER" && (plan.kind !== "COMPLETE" || !definition.identity.job)) throw new Error("FORBIDDEN");
+    if (plan.kind === "OWNER" && (definition.identity.kind !== "USER" || definition.identity.user_id !== plan.owner)) throw new Error("FORBIDDEN");
     if (plan.kind === "COMPLETE" && plan.reservation_ids.length !== 1) throw new Error("INVALID_COMPLETE_TARGET");
     const id = randomUUID();
-    const entered = plan.kind === "OWNER" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
+    const entered = definition.identity.kind === "WORKER" && plan.kind === "COMPLETE" ? await tx.$queryRawUnsafe<{principal:string}[]>(
+      'SELECT enter_worker_v1($1,$2,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10,$11,$12::uuid) principal',
+      definition.command,definition.identity.service_name,definition.identity.job!.id,definition.identity.job!.run_id,definition.identity.job!.fence,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "OWNER" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
       'SELECT enter_auth_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6,$7,$8::uuid) principal',
       definition.command,definition.identity.user_id,definition.identity.session_id,plan.owner,plan.variant,key,hash,id)
-      : await tx.$queryRawUnsafe<{ principal: string }[]>(
+      : definition.identity.kind === "USER" && plan.kind === "COMPLETE" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
         'SELECT enter_complete_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7::uuid,$8,$9,$10::uuid) principal',
-        definition.command,definition.identity.user_id,definition.identity.session_id,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id);
+        definition.command,definition.identity.user_id,definition.identity.session_id,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id) : [];
     const principalId = entered[0]!.principal;
+    if (definition.identity.kind === "WORKER") await definition.identity.checkCapability(tx); // Additional trusted policy, never DB fence authority.
     await definition.authorize(tx,input); // Current object authorization, even on receipt recovery.
     // Complete User and scoped delivery locks were acquired by the DB entry.
     const recovered = await findReceipt(tx,principalId,definition.command,key);

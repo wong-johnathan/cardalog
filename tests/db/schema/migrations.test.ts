@@ -24,23 +24,23 @@ async function migrationFixture() {
     return { code:result.status, output:result.stdout+result.stderr };
   };
   return { c, schema, directory, cli, close:async () => {
-    await c.query("ROLLBACK"); await c.query(`DROP SCHEMA "${schema}" CASCADE`); await c.query(`DROP SCHEMA IF EXISTS "${schema}_guard" CASCADE`); await c.end(); await rm(directory,{recursive:true,force:true});
+    await c.query("ROLLBACK"); await c.query(`DROP SCHEMA "${schema}" CASCADE`); await c.query(`DROP SCHEMA IF EXISTS "${schema}_guard" CASCADE`); await c.query(`DROP SCHEMA IF EXISTS "${schema}_jobs" CASCADE`); await c.end(); await rm(directory,{recursive:true,force:true});
   } };
 }
 async function inventory(c: pg.Client) {
   const result = await c.query(`SELECT 'constraint' kind, cl.relname||'.'||co.conname name, pg_get_constraintdef(co.oid) def
     FROM pg_constraint co JOIN pg_class cl ON cl.oid=co.conrelid JOIN pg_namespace ns ON ns.oid=cl.relnamespace
-    WHERE ns.nspname IN (current_schema(),current_schema()||'_guard') AND cl.relname<>'_prisma_migrations'
+    WHERE ns.nspname IN (current_schema(),current_schema()||'_guard',current_schema()||'_jobs') AND cl.relname<>'_prisma_migrations'
     UNION ALL SELECT 'trigger', cl.relname||'.'||t.tgname, pg_get_triggerdef(t.oid)
     FROM pg_trigger t JOIN pg_class cl ON cl.oid=t.tgrelid JOIN pg_namespace ns ON ns.oid=cl.relnamespace
-    WHERE ns.nspname IN (current_schema(),current_schema()||'_guard') AND NOT t.tgisinternal
+    WHERE ns.nspname IN (current_schema(),current_schema()||'_guard',current_schema()||'_jobs') AND NOT t.tgisinternal
     UNION ALL SELECT 'function',p.proname,pg_get_functiondef(p.oid)
-    FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace WHERE ns.nspname IN (current_schema(),current_schema()||'_guard')
-    ORDER BY 1,2`);
+    FROM pg_proc p JOIN pg_namespace ns ON ns.oid=p.pronamespace WHERE ns.nspname IN (current_schema(),current_schema()||'_guard',current_schema()||'_jobs')
+    ORDER BY 1,2,3`);
   const schema = (await c.query("SELECT current_schema() s")).rows[0].s;
   return JSON.stringify(result.rows).replaceAll(schema,"TEST_SCHEMA");
 }
-it("deploys seven migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 with pending evidence and preserves SQL-only drift inventory", async () => {
+it("deploys eight migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 then 8 with pending evidence and preserves SQL-only drift inventory", async () => {
   const f = await migrationFixture();
   const reference = await database();
   try {
@@ -48,14 +48,17 @@ it("deploys seven migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 w
     const fifth = "202610260005_writer_function_contract";
     const sixth = "202610260006_transaction_admission";
     const seventh = "202610260007_complete_admission";
+    const eighth = "202610260008_worker_fences";
     const sql = await readFile(`${f.directory}/migrations/${fourth}/migration.sql`,"utf8");
     const fifthSql = await readFile(`${f.directory}/migrations/${fifth}/migration.sql`,"utf8");
     const sixthSql = await readFile(`${f.directory}/migrations/${sixth}/migration.sql`,"utf8");
     const seventhSql = await readFile(`${f.directory}/migrations/${seventh}/migration.sql`,"utf8");
+    const eighthSql = await readFile(`${f.directory}/migrations/${eighth}/migration.sql`,"utf8");
     await rm(`${f.directory}/migrations/${fourth}`,{recursive:true});
     await rm(`${f.directory}/migrations/${fifth}`,{recursive:true});
     await rm(`${f.directory}/migrations/${sixth}`,{recursive:true});
     await rm(`${f.directory}/migrations/${seventh}`,{recursive:true});
+    await rm(`${f.directory}/migrations/${eighth}`,{recursive:true});
     expect(f.cli("migrate","deploy").code).toBe(0);
     const ids = await seed(f.c);
     await mkdir(`${f.directory}/migrations/${fourth}`);
@@ -76,6 +79,10 @@ it("deploys seven migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 w
     await writeFile(`${f.directory}/migrations/${seventh}/migration.sql`,seventhSql);
     expect(f.cli("migrate","deploy").code).toBe(0);
     expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(7);
+    await mkdir(`${f.directory}/migrations/${eighth}`);
+    await writeFile(`${f.directory}/migrations/${eighth}/migration.sql`,eighthSql);
+    expect(f.cli("migrate","deploy").code).toBe(0);
+    expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(8);
     expect((await f.c.query('SELECT current_revision_id FROM "Reservation" WHERE id=$1',[ids.reservation])).rows[0].current_revision_id).toBe(ids.revision);
     // Real migration enables gates even for an old cooperative writer; the
     // owner-only legacy invariant fixture disables them explicitly elsewhere.

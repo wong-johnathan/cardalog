@@ -19,7 +19,7 @@ export async function database() {
   }
   await c.query('ALTER TABLE "MutationReceipt" DISABLE TRIGGER guard_fresh_receipt');
   await c.query("COMMIT");
-  return { c, schema, close: async () => { await c.query("ROLLBACK"); await c.query(`DROP SCHEMA "${schema}" CASCADE`); await c.query(`DROP SCHEMA "${schema}_guard" CASCADE`); await c.end(); } };
+  return { c, schema, close: async () => { await c.query("ROLLBACK"); await c.query(`DROP SCHEMA "${schema}" CASCADE`); await c.query(`DROP SCHEMA "${schema}_guard" CASCADE`); await c.query(`DROP SCHEMA "${schema}_jobs" CASCADE`); await c.end(); } };
 }
 export async function seed(c: pg.Client) {
   const ids = { seller: randomUUID(), buyer: randomUUID(), variant: randomUUID(), card: randomUUID(), printing: randomUUID(),

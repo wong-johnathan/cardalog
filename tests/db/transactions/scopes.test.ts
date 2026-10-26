@@ -1,9 +1,10 @@
-import { randomUUID } from "node:crypto";
+
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { executeGuarded, payloadHash } from "../../../src/server/transactions/kernel";
 import { kernelFixture } from "./kernel-fixture";
 import { runtimeFixture } from "./runtime-fixture";
+import { completeDefinition } from "./completion-definition";
 
 it("K01/K02 raw keys are independent per authenticated principal and command", async () => {
   const f = await runtimeFixture();
@@ -43,20 +44,19 @@ it.each(["revoked","expired","wrong-user","object-denied"])("K09 current %s auth
   } finally { await f.close(); }
 });
 it("K10 stable service/key survives changed worker lease but independently rejects stale fence on recovery", async () => {
-  const f = await kernelFixture(); const job = randomUUID();
+  const f = await runtimeFixture();
   try {
-    await f.db.c.query('INSERT INTO "WorkerJob"(id,kind,source,run_id,fence,status,lease_until) VALUES ($1,\'fixture\',\'fixture\',$1,1,\'RUNNING\',now()+interval \'1 hour\')',[job]);
-    const worker = (fence: number) => ({...f.definition,identity:{kind:"WORKER" as const,service_name:"auto-transfer.v1" as const,
-      checkCapability:async (tx: Parameters<typeof f.definition.mutate>[0]) => {
-        const rows = await tx.$queryRawUnsafe<{id:string}[]>('SELECT id FROM "WorkerJob" WHERE id=$1::uuid AND fence=$2 AND lease_until>clock_timestamp() AND status=\'RUNNING\'',job,fence);
-        if (!rows.length) throw new Error("FORBIDDEN");
-      }}});
-    const original = await executeGuarded(f.client,worker(1),"logical-job",{value:0});
-    await f.db.c.query('UPDATE "WorkerJob" SET fence=2 WHERE id=$1',[job]);
-    await expect(executeGuarded(f.client,worker(1),"logical-job",{value:0})).rejects.toThrow("FORBIDDEN");
-    expect((await executeGuarded(f.client,worker(2),"logical-job",{value:0})).receipt_id).toBe(original.receipt_id);
+    const claim=(await f.a.query('SELECT * FROM claim_job_v1($1,$2,2)',["auto-transfer",f.ids.reservation])).rows[0];
+    const worker = (lease: typeof claim) => ({...completeDefinition(f),command:"AutoFixture.v1",identity:{kind:"WORKER" as const,service_name:"auto-transfer.v1" as const,
+      job:{id:lease.job_id,run_id:lease.run_id,fence:lease.fence},checkCapability:async()=>{}}});
+    const original = await executeGuarded(f.runtime,worker(claim),"logical-job",{value:0});
+    await f.a.query('SELECT pg_sleep(GREATEST(0,extract(epoch FROM lease_until-clock_timestamp()))+0.02) FROM "WorkerJob" WHERE id=$1',[claim.job_id]);
+    const next=(await f.a.query('SELECT * FROM takeover_job_v1($1,$2,60)',["auto-transfer",f.ids.reservation])).rows[0];
+    expect(next.fence).toBe("2"); expect(next.run_id).not.toBe(claim.run_id);
+    await expect(executeGuarded(f.runtime,worker(claim),"logical-job",{value:0})).rejects.toThrow("FORBIDDEN");
+    expect((await executeGuarded(f.runtime,worker(next),"logical-job",{value:0})).receipt_id).toBe(original.receipt_id);
     expect((await f.db.c.query('SELECT count(*)::int n FROM "MutationPrincipal" WHERE kind=\'WORKER\'')).rows[0].n).toBe(1);
-    expect((await f.db.c.query('SELECT count(*)::int n FROM "StockAdjustment"')).rows[0].n).toBe(1);
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(1);
   } finally { await f.close(); }
 });
 it("typed hashing rejects unknown fields and preserves null versus explicit zero and original token", () => {

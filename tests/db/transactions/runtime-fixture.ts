@@ -6,6 +6,7 @@ import { provisionValidatorOwners } from "../../../prisma/provision-validator-ow
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { kernelFixture } from "./kernel-fixture";
 import { reverseDeal } from "./reverse-deal";
+import { jobSignatures, provisionJobOwner } from "../../../prisma/provision-job-owner";
 
 export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string; outboxOnly?: boolean; absentBuyerStock?: boolean; reverseDeal?: boolean } = {}) {
   const f = await kernelFixture();
@@ -22,12 +23,13 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
   }
   const suffix = randomUUID().replaceAll("-", "");
   const role = `runtime_${suffix}`; const guard = `guard_${suffix}`;
+  const jobOwner=`job_${suffix}`;
   const validators = { domain:`vd_${suffix}`, catalogue:`vc_${suffix}`, retention:`vr_${suffix}` };
   const password = randomBytes(24).toString("hex");
   const owner = (await f.db.c.query("SELECT current_user AS name")).rows[0].name as string;
-  const roles = [role,guard,...Object.values(validators)];
+  const roles = [role,guard,jobOwner,...Object.values(validators)];
   const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
-  for (const r of [guard,...Object.values(validators)]) await admin.query(`CREATE ROLE "${r}" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
+  for (const r of [guard,jobOwner,...Object.values(validators)]) await admin.query(`CREATE ROLE "${r}" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
   await admin.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD '${password}'`);
   const url = new URL(process.env.TEST_DATABASE_URL!); url.username=role; url.password=password;
   const settings = { connectionString:url.toString(), options:`-c search_path=${f.db.schema}` };
@@ -49,13 +51,19 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     await f.db.c.query("COMMIT");
     await provisionValidatorOwners(f.db.c,f.db.schema,validators);
     await provisionGuardOwner(f.db.c,f.db.schema,guard);
+    await provisionJobOwner(f.db.c,f.db.schema,jobOwner,guard);
     // Synthetic commands ONLY in uniquely isolated test schemas. Migration
     // ships an empty registry and never enables Fixture commands in production.
     if (!/^test_[0-9a-f]{32}$/.test(f.db.schema)) throw new Error("FIXTURE_SCHEMA_REQUIRED");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'Fixture.v1',$2,1),($1,'OfferFixture.v1','LISTING',1),($1,'OtherFixture.v1','ADJUSTMENT',1)`, [role,options.outboxOnly ? "OUTBOX" : "ADJUSTMENT"]);
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'CompleteFixture.v1','COMPLETE',1),($1,'CompletionFault.v1','COMPLETE',1)`,[role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'ConfirmFixture.v1','COMPLETE',1),($1,'AutoFixture.v1','COMPLETE',1)`,[role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_jobs".capability VALUES ($1,'auto-transfer.v1','auto-transfer',$2)`,[role,f.ids.reservation]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")} TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION ${jobSignatures.join(",")} TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "WorkerJob" TO "${role}"`);
+    await f.db.c.query(`GRANT UPDATE(cursor,accepted_count) ON "WorkerJob" TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "User","Session","MutationPrincipal","MutationReceipt","StockVersion","StockAdjustment","Outbox","Listing","Reservation","Lot" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","StockAdjustment","Outbox","Listing" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "StockVersion","Listing" TO "${role}"`);
@@ -64,6 +72,6 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     await f.db.c.query(`GRANT UPDATE ON "Reservation","Lot" TO "${role}"`);
 
     await a.connect(); await b.connect();
-    return { ...f,reverseIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
+    return { ...f,jobOwner,reverseIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
   } catch (error) { await cleanup(); throw error; }
 }
