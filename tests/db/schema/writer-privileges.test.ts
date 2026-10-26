@@ -4,6 +4,8 @@ import { expect, it } from "vitest";
 import { database, seed } from "./fixtures";
 import { configureDedicatedFunctionCreator, provisionValidatorOwners, validatorFunctions } from "../../../prisma/provision-validator-owners";
 import { completionFixture } from "./completion-fixture";
+import { entrySignatures, guardHelperSignatures } from "../../../prisma/provision-guard-owner";
+import { jobSignatures } from "../../../prisma/provision-job-owner";
 
 // This tests the validator call chain in isolation. It does NOT assert that
 // granting DML alone supplies guard admission or stock serialization.
@@ -106,10 +108,20 @@ it("function/column ACL inventory is closed, repeatable, and cannot be shadowed 
   const f = await privilegeFixture();
   try {
     await provisionValidatorOwners(f.db.c, f.db.schema, f.roles);
-    const inventory = (await f.db.c.query(`SELECT p.proname name,p.provolatile volatility,p.prosecdef definer,r.rolname owner,p.proconfig config,
+    const allFunctions = (await f.db.c.query(`SELECT p.proname name,p.provolatile volatility,p.prosecdef definer,r.rolname owner,p.proconfig config,
       pg_catalog.has_function_privilege($2,p.oid,'EXECUTE') runtime_exec
       FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace JOIN pg_catalog.pg_roles r ON r.oid=p.proowner
-      WHERE n.nspname=$1 AND p.proname NOT IN ('enter_auth_v1','prepare_write_v1','seal_write_v1','finish_recovery_v1') ORDER BY p.proname`, [f.db.schema, f.runtime])).rows;
+      WHERE n.nspname=$1 ORDER BY p.proname`, [f.db.schema, f.runtime])).rows;
+    const admissionNames=[...entrySignatures,...guardHelperSignatures,...jobSignatures].map(s=>s.split('(')[0]!).sort();
+    const admission=allFunctions.filter(r=>admissionNames.includes(r.name));
+    expect(admission.map(r=>r.name)).toEqual(admissionNames);
+    for(const row of admission) {
+      expect(row.definer).toBe(true);
+      expect(row.volatility).toBe('v');
+      expect(row.config).toEqual(['search_path=pg_catalog']);
+      expect(row.runtime_exec).toBe(false); // This validator-only LOGIN has no entry/helper/job grants.
+    }
+    const inventory=allFunctions.filter(r=>!admissionNames.includes(r.name));
     const expected = [...Object.values(validatorFunctions).flat(), "immutable_evidence", "valid_cost", "require_read_committed_v1"].sort();
     expect(inventory.map((r) => r.name)).toEqual(expected);
     for (const row of inventory) {

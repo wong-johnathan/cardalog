@@ -29,15 +29,17 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
   const owner = (await f.db.c.query("SELECT current_user AS name")).rows[0].name as string;
   const roles = [role,guard,jobOwner,...Object.values(validators)];
   const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
+  await admin.query("BEGIN");
   for (const r of [guard,jobOwner,...Object.values(validators)]) await admin.query(`CREATE ROLE "${r}" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
   await admin.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD '${password}'`);
+  await admin.query("COMMIT");
   const url = new URL(process.env.TEST_DATABASE_URL!); url.username=role; url.password=password;
   const settings = { connectionString:url.toString(), options:`-c search_path=${f.db.schema}` };
   const faultSettings = options.connectionString ? (() => { const fault=new URL(options.connectionString); fault.username=role; fault.password=password; return {...settings,connectionString:fault.toString()}; })() : settings;
   const runtime = new PrismaClient({ adapter:new PrismaPg(faultSettings,{schema:f.db.schema}) });
   const a = new pg.Client(settings); const b = new pg.Client(settings);
   const cleanup = async () => {
-    await runtime.$disconnect(); await a.end(); await b.end(); await f.close();
+    await runtime.$disconnect(); await a.end(); await b.end(); await f.db.c.query("ROLLBACK"); await f.close();
     try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
   };
   try {
@@ -55,6 +57,9 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     // Synthetic commands ONLY in uniquely isolated test schemas. Migration
     // ships an empty registry and never enables Fixture commands in production.
     if (!/^test_[0-9a-f]{32}$/.test(f.db.schema)) throw new Error("FIXTURE_SCHEMA_REQUIRED");
+    // Publish the isolated registration and exact runtime grants atomically.
+    // Do not spend a durable commit per GRANT while a 30s test clock runs.
+    await f.db.c.query("BEGIN");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'Fixture.v1',$2,1),($1,'OfferFixture.v1','LISTING',1),($1,'OtherFixture.v1','ADJUSTMENT',1)`, [role,options.outboxOnly ? "OUTBOX" : "ADJUSTMENT"]);
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'CompleteFixture.v1','COMPLETE',1),($1,'CompletionFault.v1','COMPLETE',1)`,[role]);
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'ConfirmFixture.v1','COMPLETE',1),($1,'AutoFixture.v1','COMPLETE',1)`,[role]);
@@ -70,6 +75,7 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     await f.db.c.query(`GRANT SELECT ON "ReservationRevision","ReservationAllocation","Transfer","SaleAllocation","LedgerEntry" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "Lot","Transfer","SaleAllocation","LedgerEntry" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "Reservation","Lot" TO "${role}"`);
+    await f.db.c.query("COMMIT");
 
     await a.connect(); await b.connect();
     return { ...f,jobOwner,reverseIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
