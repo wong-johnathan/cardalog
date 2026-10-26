@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, cp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, cp, readFile, readdir, writeFile, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
@@ -40,7 +40,7 @@ async function inventory(c: pg.Client) {
   const schema = (await c.query("SELECT current_schema() s")).rows[0].s;
   return JSON.stringify(result.rows).replaceAll(schema,"TEST_SCHEMA");
 }
-it("deploys eight migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 then 8 with pending evidence and preserves SQL-only drift inventory", async () => {
+it("deploys full history empty, upgrades 1–3 through 008 then new corrections/bootstrap with pending evidence and preserves SQL-only drift inventory", async () => {
   const f = await migrationFixture();
   const reference = await database();
   try {
@@ -49,6 +49,8 @@ it("deploys eight migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 t
     const sixth = "202610260006_transaction_admission";
     const seventh = "202610260007_complete_admission";
     const eighth = "202610260008_worker_fences";
+    const later = await Promise.all((await readdir(`${f.directory}/migrations`)).filter(name=>name>eighth && !name.includes('.')).sort().map(async name=>({name,sql:await readFile(`${f.directory}/migrations/${name}/migration.sql`,'utf8')})));
+    for(const migration of later) await rm(`${f.directory}/migrations/${migration.name}`,{recursive:true});
     const sql = await readFile(`${f.directory}/migrations/${fourth}/migration.sql`,"utf8");
     const fifthSql = await readFile(`${f.directory}/migrations/${fifth}/migration.sql`,"utf8");
     const sixthSql = await readFile(`${f.directory}/migrations/${sixth}/migration.sql`,"utf8");
@@ -83,6 +85,13 @@ it("deploys eight migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 t
     await writeFile(`${f.directory}/migrations/${eighth}/migration.sql`,eighthSql);
     expect(f.cli("migrate","deploy").code).toBe(0);
     expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(8);
+    let installed=8;
+    for(const migration of later) {
+      await mkdir(`${f.directory}/migrations/${migration.name}`);
+      await writeFile(`${f.directory}/migrations/${migration.name}/migration.sql`,migration.sql);
+      expect(f.cli('migrate','deploy').code).toBe(0);
+      expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(++installed);
+    }
     expect((await f.c.query('SELECT current_revision_id FROM "Reservation" WHERE id=$1',[ids.reservation])).rows[0].current_revision_id).toBe(ids.revision);
     // Real migration enables gates even for an old cooperative writer; the
     // owner-only legacy invariant fixture disables them explicitly elsewhere.

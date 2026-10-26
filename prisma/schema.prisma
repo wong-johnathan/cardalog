@@ -74,6 +74,8 @@ model DeletionRecord {
   cursor               String?
   attempts             Int                @default(0)
   fence                BigInt             @default(0)
+  run_id               String?            @db.Uuid
+  lease_until          DateTime?          @db.Timestamptz(6)
   User                 User               @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   RetainedEvidence     RetainedEvidence[]
 }
