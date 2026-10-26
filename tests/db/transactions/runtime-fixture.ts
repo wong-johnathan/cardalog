@@ -34,6 +34,14 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
   };
   try {
+    // End the explicitly isolated migrator seed phase BEFORE provisioning.
+    // Provisioning must reject disabled or retargeted ingress, never repair it.
+    await f.db.c.query("BEGIN");
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) {
+      await f.db.c.query(`ALTER TABLE "${f.db.schema}"."${tablename}" ENABLE TRIGGER guard_admit`);
+    }
+    await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
+    await f.db.c.query("COMMIT");
     await provisionValidatorOwners(f.db.c,f.db.schema,validators);
     await provisionGuardOwner(f.db.c,f.db.schema,guard);
     // Synthetic commands ONLY in uniquely isolated test schemas. Migration

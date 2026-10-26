@@ -16,6 +16,24 @@ export const guardColumns = {
   StockAdjustment: ["id", "user_id", "actor_id", "created_receipt_id"], Outbox: ["id"],
 } as const;
 
+const protectedTables = ["Game","Card","Printing","Variant","SourceIdentity","Quarantine","User","Session","AuthToken","UserProfile","ShareSetting","PreferredGame","MutationPrincipal","MutationReceipt","StockVersion","VariantPolicy","KeepOverride","Lot","PricePoint","Listing","ListingPhoto","Conversation","Message","ReadWatermark","Reservation","CostCorrection","ReservationRevision","ReservationAllocation","Transfer","SaleAllocation","LedgerEntry","FinancialCorrection","StockAdjustment","StockAdjustmentAllocation","Review","Reference","Report","ModerationAction","WorkerJob","Outbox","DeletionRecord","RetainedEvidence"] as const;
+
+async function assertTriggerInventory(c: pg.Client, schema: string, priv: string) {
+  const expected = protectedTables.map((table) => ({ schema, table, name:"guard_admit", fn:"admit_v1", type:31, deferred:false }));
+  expected.push({ schema, table:"MutationReceipt", name:"guard_fresh_receipt", fn:"fresh_receipt_v1", type:5, deferred:false });
+  for (const table of ["Listing","StockVersion","StockAdjustment","Outbox"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
+  const lifecycle = { schema:priv, table:"context", name:"guard_lifecycle", fn:"lifecycle_v1", type:21, deferred:true };
+  const rows = (await c.query<{ schema:string; table:string; name:string; fn:string; type:number; deferred:boolean; safe:boolean }>(`SELECT n.nspname schema,r.relname "table",t.tgname name,p.proname fn,t.tgtype::int type,t.tgdeferrable deferred,
+    t.tgenabled='O' AND NOT t.tgisinternal AND t.tgnargs=0 AND t.tgattr=''::int2vector AND t.tgqual IS NULL
+    AND t.tginitdeferred=t.tgdeferrable AND pn.nspname=$2 AND p.pronargs=0
+    AND ((t.tgconstraint<>0)=t.tgdeferrable) safe
+    FROM pg_trigger t JOIN pg_class r ON r.oid=t.tgrelid JOIN pg_namespace n ON n.oid=r.relnamespace
+    JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace pn ON pn.oid=p.pronamespace
+    WHERE n.nspname IN ($1,$2) AND (t.tgname LIKE 'guard_%' OR pn.nspname=$2)`,[schema,priv])).rows;
+  const inventory = [...expected,lifecycle];
+  if (rows.length!==inventory.length || rows.some((r)=>!r.safe || !inventory.some((e)=>e.schema===r.schema && e.table===r.table && e.name===r.name && e.fn===r.fn && e.type===r.type && e.deferred===r.deferred))) throw new Error("GUARD_TRIGGER_DRIFT");
+}
+
 // Migrator-only installation, no login/credential creation, command registration
 // or runtime grants. Distinct preexisting NOLOGIN identity is mandatory. This is
 // a local provisioning contract, not evidence of production cutover (B9).
@@ -42,6 +60,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
       AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') safe
       FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 ORDER BY 1`,[priv]);
     if (privateFunctions.rows.some((r)=>!r.safe) || JSON.stringify(privateFunctions.rows.map((r)=>r.name))!==JSON.stringify(["admit_v1","effect_v1","fresh_receipt_v1","lifecycle_v1"])) throw new Error("GUARD_PRIVATE_FUNCTION_DRIFT");
+    await assertTriggerInventory(c,schema,priv);
     // This verified NOLOGIN owner is dedicated to this installation; never
     // mutate a shared migration/admin identity's global default privileges.
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
@@ -76,12 +95,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     const writes: Readonly<Record<string,readonly string[]>> = { User:["id"], Listing:["id"], Reservation:["id"], Lot:["id"], StockVersion:["version"] };
     const inserts: Readonly<Record<string,readonly string[]>> = { MutationPrincipal:["id","kind","user_id"], StockVersion:["user_id","variant_id","version"] };
     if (acl.rows.some((r) => r.broad || r.reads!==(reads[r.table_name]?.includes(r.column_name)??false) || r.updates!==(writes[r.table_name]?.includes(r.column_name)??false) || r.inserts!==(inserts[r.table_name]?.includes(r.column_name)??false))) throw new Error("GUARD_COLUMN_DRIFT");
-    // Re-enable all ingress even if the isolated migrator fixture disabled it
-    // to seed synthetic legacy history. Production migration already enables it.
-    for (const row of (await c.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>'_prisma_migrations'", [schema])).rows) {
-      await c.query(`ALTER TABLE ${q(schema)}.${q(row.tablename)} ENABLE TRIGGER guard_admit`);
-    }
-    await c.query(`ALTER TABLE ${q(schema)}."MutationReceipt" ENABLE TRIGGER guard_fresh_receipt`);
+
     await c.query("COMMIT");
   } catch (error) { await c.query("ROLLBACK"); throw error; }
 }

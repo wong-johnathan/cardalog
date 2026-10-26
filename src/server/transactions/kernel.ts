@@ -76,6 +76,16 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     const reread = await definition.discover(tx,input);
     if (canonicalPayload(reread) !== canonicalPayload(plan)) throw new Error("LOCK_PLAN_CHANGED");
     await definition.validateNew(tx,input); // Recovery deliberately precedes new preview/CAS checks.
+    // Closed bundle inventory from migrations 001/002/004. Admission triggers
+    // are nondeferrable and the private lifecycle is scheduled by DB entry.
+    // Do not inherit a caller's ALL IMMEDIATE while constructing receipt-first
+    // dependencies or cyclic final-state bundles. Seal still forces ALL checks.
+    await tx.$executeRawUnsafe(`SET CONSTRAINTS
+      "Reservation_created_receipt_id_fkey", "CostCorrection_created_receipt_id_fkey",
+      "Transfer_created_receipt_id_fkey", "FinancialCorrection_created_receipt_id_fkey",
+      "StockAdjustment_created_receipt_id_fkey", reservation_original_revision_fk,
+      reservation_current_revision_fk, validate_domain_final, validate_lot_cost_audit,
+      validate_source_targets_final, validate_retention_final DEFERRED`);
     const accepted = AcceptedEffectSchema.parse(await definition.mutate(tx,id,input));
     await tx.$executeRawUnsafe('INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome) VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7::uuid,$8,$9)',id,principalId,definition.command,key,hash,accepted.resource_kind,accepted.resource_id,accepted.result_version,accepted.outcome);
     const current = await definition.project(tx,accepted,input);
@@ -95,6 +105,7 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
       if (bodyFinished && !code) {
         try { return await attempt(true); }
         catch (recoveryError) {
+          if (sqlstate(recoveryError) === "42501") throw new Error("FORBIDDEN", { cause: recoveryError });
           if (recoveryError instanceof Error && ["FORBIDDEN","IDEMPOTENCY_CONFLICT"].includes(recoveryError.message)) throw recoveryError;
           throw new UnknownCommit();
         }
