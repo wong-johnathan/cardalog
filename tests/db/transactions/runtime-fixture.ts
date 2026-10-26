@@ -7,6 +7,7 @@ import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-
 import { kernelFixture } from "./kernel-fixture";
 import { reverseDeal } from "./reverse-deal";
 import { jobSignatures, provisionJobOwner } from "../../../prisma/provision-job-owner";
+import { observeCommittedWrites } from "./write-observer";
 
 export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string; outboxOnly?: boolean; absentBuyerStock?: boolean; reverseDeal?: boolean } = {}) {
   const f = await kernelFixture();
@@ -38,8 +39,11 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
   const faultSettings = options.connectionString ? (() => { const fault=new URL(options.connectionString); fault.username=role; fault.password=password; return {...settings,connectionString:fault.toString()}; })() : settings;
   const runtime = new PrismaClient({ adapter:new PrismaPg(faultSettings,{schema:f.db.schema}) });
   const a = new pg.Client(settings); const b = new pg.Client(settings);
+  let flushWrites:(()=>Promise<void>)|undefined;
   const cleanup = async () => {
-    await runtime.$disconnect(); await a.end(); await b.end(); await f.db.c.query("ROLLBACK"); await f.close();
+    await runtime.$disconnect(); await a.end(); await b.end(); await f.db.c.query("ROLLBACK");
+    if(flushWrites) await flushWrites();
+    await f.close();
     try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
   };
   try {
@@ -77,6 +81,7 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     await f.db.c.query(`GRANT UPDATE ON "Reservation","Lot" TO "${role}"`);
     await f.db.c.query("COMMIT");
 
+    flushWrites=await observeCommittedWrites(f.db.c,f.db.schema);
     await a.connect(); await b.connect();
     return { ...f,jobOwner,reverseIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
   } catch (error) { await cleanup(); throw error; }

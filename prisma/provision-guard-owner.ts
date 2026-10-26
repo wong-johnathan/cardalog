@@ -1,5 +1,6 @@
 import type pg from "pg";
 import protectedObjects from "./protected-objects.json";
+import { assertFunctionBodies } from './function-body-contract';
 
 const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const entrySignatures = [
@@ -96,6 +97,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
       FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 ORDER BY 1`,[priv]);
     if (privateFunctions.rows.some((r)=>!r.safe) || JSON.stringify(privateFunctions.rows.map((r)=>r.name))!==JSON.stringify(["admit_v1","auth_admit_v1","effect_v1","fresh_receipt_v1","lifecycle_v1","principal_v2","subject_admit_v1"])) throw new Error("GUARD_PRIVATE_FUNCTION_DRIFT");
     await assertTriggerInventory(c,schema,priv);
+    await assertFunctionBodies(c,schema);
     // This verified NOLOGIN owner is dedicated to this installation; never
     // mutate a shared migration/admin identity's global default privileges.
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);

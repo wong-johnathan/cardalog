@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { assertFunctionBodies } from './function-body-contract';
 const q=(s:string)=>`"${s.replaceAll('"','""')}"`;
 export const jobSignatures=["claim_job_v1(text,text,integer)","renew_job_v1(text,text,uuid,bigint,integer)","takeover_job_v1(text,text,integer)","claim_subject_v1(uuid,integer)","renew_subject_v1(uuid,uuid,bigint,integer)","takeover_subject_v1(uuid,integer)"] as const;
 const subjectColumns=["subject_id","effective_deleted_at","purge_at","phase","cursor","attempts","fence","run_id","lease_until"] as const;
@@ -21,6 +22,7 @@ export async function provisionJobOwner(c:pg.Client,schema:string,owner:string,g
       CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
       WHERE n.nspname=$1 AND a.grantee<>p.proowner AND a.privilege_type='EXECUTE'`,[jobs]);
     if(helperEscape.rowCount) throw new Error("JOB_FUNCTION_DRIFT");
+    await assertFunctionBodies(c,schema);
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
     await c.query(`ALTER SCHEMA ${q(jobs)} OWNER TO ${q(owner)}`);
     await c.query(`GRANT USAGE,CREATE ON SCHEMA ${q(schema)} TO ${q(owner)}`);

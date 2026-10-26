@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { entrySignatures, guardHelperSignatures } from "./provision-guard-owner";
 import { jobSignatures } from "./provision-job-owner";
+import { assertFunctionBodies } from './function-body-contract';
 
 export type ValidatorOwners = Readonly<{ domain: string; catalogue: string; retention: string }>;
 const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
@@ -88,6 +89,7 @@ export async function provisionValidatorOwners(client: pg.Client, schema: string
        OR EXISTS(SELECT 1 FROM pg_catalog.pg_namespace n WHERE n.nspname=$2 AND n.nspowner=r.oid)) unsafe
       FROM pg_catalog.pg_roles r WHERE r.rolname=ANY($1::text[])`, [names, schema]);
     if (found.rows.length !== names.length || found.rows.some((r) => r.unsafe)) throw new Error("UNSAFE_VALIDATOR_OWNER");
+    await assertFunctionBodies(client,schema);
     // Installation may be repeated, but refuses unexpected preexisting grants
     // rather than silently revoking unrelated cluster privileges.
     for (const category of ["domain", "catalogue", "retention"] as const) {
