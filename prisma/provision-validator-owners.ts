@@ -1,4 +1,6 @@
 import type pg from "pg";
+import { entrySignatures, guardHelperSignatures } from "./provision-guard-owner";
+import { jobSignatures } from "./provision-job-owner";
 
 export type ValidatorOwners = Readonly<{ domain: string; catalogue: string; retention: string }>;
 const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
@@ -73,7 +75,7 @@ export async function provisionValidatorOwners(client: pg.Client, schema: string
         ELSE pg_catalog.format('search_path=pg_catalog, %I, pg_temp',$1) END]
       AND NOT EXISTS(SELECT 1 FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')) signature_ok
       FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1
-      AND p.proname NOT IN ('enter_auth_v1','enter_complete_v1','enter_worker_v1','enter_owner_v1','enter_complete_domain_v1','seal_domain_v1','finish_domain_recovery_v1','claim_job_v1','renew_job_v1','takeover_job_v1','prepare_write_v1','seal_write_v1','finish_recovery_v1')`, [schema]);
+      AND NOT (p.proname=ANY($2::text[]))`, [schema,[...entrySignatures,...guardHelperSignatures,...jobSignatures].map(s=>s.split('(')[0])]);
     const expectedFunctions = [...Object.values(validatorFunctions).flat(), "immutable_evidence", "valid_cost", "require_read_committed_v1"].sort();
     if (functions.rows.some((f) => !f.signature_ok) || JSON.stringify(functions.rows.map((f) => f.name).sort()) !== JSON.stringify(expectedFunctions)) {
       throw new Error("VALIDATOR_FUNCTION_INVENTORY_DRIFT");
