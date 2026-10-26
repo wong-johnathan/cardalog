@@ -4,6 +4,7 @@ const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const entrySignatures = [
   "enter_auth_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_complete_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
+  "enter_deal_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_worker_v1(text,text,uuid,uuid,bigint,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_registration_v1(text,uuid,text,text,text,text,uuid,uuid,text,text,uuid)",
   "prepare_registration_v1()", "seal_registration_v1(uuid)",
@@ -12,7 +13,7 @@ export const entrySignatures = [
   "prepare_subject_v1()", "seal_subject_v1(uuid)", "finish_subject_recovery_v1(uuid)",
   "prepare_write_v1()", "seal_write_v1(uuid)", "finish_recovery_v1(uuid)",
 ] as const;
-export const guardHelperSignatures=["enter_owner_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)","enter_complete_domain_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)","seal_domain_v1(uuid)","finish_domain_recovery_v1(uuid)","lock_identity_keys_v1(text,text,text,text,uuid)","enter_subject_domain_v1(text,uuid,uuid,bigint,text,text,uuid,boolean)"] as const;
+export const guardHelperSignatures=["enter_owner_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)","enter_complete_domain_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)","seal_domain_v1(uuid)","finish_domain_recovery_v1(uuid)","lock_identity_keys_v1(text,text,text,text,uuid)","enter_subject_domain_v1(text,uuid,uuid,bigint,text,text,uuid,boolean)","prepare_stock_domain_v1()","seal_deal_v1(uuid)"] as const;
 export const guardColumns = {
   User: ["id", "disabled_at", "email_norm", "google_sub", "operator"], Session: ["id", "user_id", "revoked_at", "expires_at"],
   AuthToken: ["id","user_id","kind","consumed_at","expires_at"],
@@ -20,9 +21,10 @@ export const guardColumns = {
   MutationPrincipal: ["id", "kind", "user_id", "service_name"],
   MutationReceipt: ["id", "principal_id", "command", "client_key", "payload_hash", "resource_kind", "resource_id", "result_version", "outcome", "created_at"],
   StockVersion: ["user_id", "variant_id", "version"],
-  Listing: ["id", "seller_id", "variant_id", "version"],
-  Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version"],
-  Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id", "source_tx_id", "quantity", "version"],
+  Listing: ["id", "seller_id", "variant_id", "version", "quantity", "condition", "unit_price_cents", "status"],
+  Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version", "quantity"],
+  ReservationRevision: ["id"],
+  Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id", "source_tx_id", "quantity", "version", "condition", "cost_version", "unit_cost_cents", "cost_provenance"],
   ReservationAllocation: ["id", "reservation_id", "revision_id", "lot_id", "quantity"],
   Transfer: ["id", "reservation_id", "created_receipt_id"],
   SaleAllocation: ["transfer_id"], LedgerEntry: ["transfer_id", "reservation_id"],
@@ -37,7 +39,7 @@ async function assertTriggerInventory(c: pg.Client, schema: string, priv: string
   const jobs=`${schema}_jobs`;
   const expected = protectedTables.map((table) => ({ schema, table, name:"guard_admit", fn:table==='MutationPrincipal'?'principal_v2':table==='DeletionRecord'?'subject_admit_v1':['User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame'].includes(table)?'auth_admit_v1':"admit_v1", type:31, deferred:false }));
   expected.push({ schema, table:"MutationReceipt", name:"guard_fresh_receipt", fn:"fresh_receipt_v1", type:5, deferred:false });
-  for (const table of ["Listing","StockVersion","StockAdjustment","Outbox","Reservation","Lot","Transfer","SaleAllocation","LedgerEntry","DeletionRecord"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
+  for (const table of ["Listing","StockVersion","StockAdjustment","Outbox","Reservation","ReservationRevision","ReservationAllocation","Lot","Transfer","SaleAllocation","LedgerEntry","DeletionRecord"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
   const lifecycle = { schema:priv, table:"context", name:"guard_lifecycle", fn:"lifecycle_v1", type:21, deferred:true };
   const rows = (await c.query<{ schema:string; table:string; name:string; fn:string; type:number; deferred:boolean; safe:boolean }>(`SELECT n.nspname schema,r.relname "table",t.tgname name,p.proname fn,t.tgtype::int type,t.tgdeferrable deferred,
     t.tgenabled='O' AND NOT t.tgisinternal AND t.tgnargs=0 AND t.tgattr=''::int2vector AND t.tgqual IS NULL
@@ -86,7 +88,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
     await c.query(`GRANT USAGE,CREATE ON SCHEMA ${q(schema)} TO ${q(owner)}`);
     await c.query(`ALTER SCHEMA ${q(priv)} OWNER TO ${q(owner)}`);
-    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth"]) {
+    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth","planned_deal"]) {
       await c.query(`ALTER TABLE ${q(priv)}.${q(table)} OWNER TO ${q(owner)}`);
     }
     for (const fn of ["lifecycle_v1()","admit_v1()","auth_admit_v1()","subject_admit_v1()","fresh_receipt_v1()","effect_v1()","principal_v2()"] as const) {

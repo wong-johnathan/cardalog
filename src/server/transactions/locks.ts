@@ -5,7 +5,8 @@ export type Tx = Prisma.TransactionClient;
 type Rows = Readonly<{ listing_ids: readonly string[]; reservation_ids: readonly string[]; lot_ids: readonly string[] }>;
 export type LockPlan = Rows & (
   | { kind: "OWNER"; owner: string; variant: string }
-  | { kind: "DEAL" | "COMPLETE"; seller: string; buyer: string; variant: string }
+  | { kind: "COMPLETE"; seller: string; buyer: string; variant: string }
+  | { kind: "DEAL"; seller: string; buyer: string; variant: string; new_revision_id?: string }
   | { kind: "COST_RECONCILE"; seller: string; variant: string }
   | { kind: "DISABLE_CLEANUP"; disabled: string; seller: string; buyer: string; variant: string }
 );

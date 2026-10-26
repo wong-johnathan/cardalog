@@ -25,7 +25,7 @@ it("guard owner, future EXECUTE defaults, private function and column drift are 
       has_column_privilege($3,c.oid,a.attnum,'UPDATE') guard_update
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
       WHERE n.nspname=$1 AND c.relkind IN ('r','v') AND a.attnum>0 AND NOT a.attisdropped ORDER BY 1,2`,[f.db.schema,f.role,f.guard])).rows;
-    expect(functions.filter((r)=>r.runtime_execute).map((r)=>r.name).sort()).toEqual(["claim_job_v1","claim_subject_v1","enter_auth_v1","enter_complete_v1","enter_registration_v1","enter_subject_effect_v1","enter_subject_init_v1","enter_worker_v1","finish_recovery_v1","finish_subject_recovery_v1","prepare_registration_v1","prepare_subject_v1","prepare_write_v1","renew_job_v1","renew_subject_v1","require_read_committed_v1","seal_registration_v1","seal_subject_v1","seal_write_v1","takeover_job_v1","takeover_subject_v1","valid_cost"]);
+    expect(functions.filter((r)=>r.runtime_execute).map((r)=>r.name).sort()).toEqual(["claim_job_v1","claim_subject_v1","enter_auth_v1","enter_complete_v1","enter_deal_v1","enter_registration_v1","enter_subject_effect_v1","enter_subject_init_v1","enter_worker_v1","finish_recovery_v1","finish_subject_recovery_v1","prepare_registration_v1","prepare_subject_v1","prepare_write_v1","renew_job_v1","renew_subject_v1","require_read_committed_v1","seal_registration_v1","seal_subject_v1","seal_write_v1","takeover_job_v1","takeover_subject_v1","valid_cost"]);
     await mkdir(".verification",{recursive:true});
     await writeFile(".verification/guard-runtime-inventory.json",JSON.stringify({functions,triggers,permissions,columns},null,2)+"\n");
     await provisionGuardOwner(f.db.c,f.db.schema,f.guard);
