@@ -40,13 +40,16 @@ async function inventory(c: pg.Client) {
   const schema = (await c.query("SELECT current_schema() s")).rows[0].s;
   return JSON.stringify(result.rows).replaceAll(schema,"TEST_SCHEMA");
 }
-it("deploys all four migrations empty, idempotently upgrades 1–3 with real pending evidence, preserves custom constraints on introspection", async () => {
+it("deploys all five migrations empty, idempotently upgrades 1–3 then 4 then 5 with real pending evidence, preserves custom constraints on introspection", async () => {
   const f = await migrationFixture();
   const reference = await database();
   try {
     const fourth = "202610250004_receipt_and_dependency_guards";
+    const fifth = "202610260005_writer_function_contract";
     const sql = await readFile(`${f.directory}/migrations/${fourth}/migration.sql`,"utf8");
+    const fifthSql = await readFile(`${f.directory}/migrations/${fifth}/migration.sql`,"utf8");
     await rm(`${f.directory}/migrations/${fourth}`,{recursive:true});
+    await rm(`${f.directory}/migrations/${fifth}`,{recursive:true});
     expect(f.cli("migrate","deploy").code).toBe(0);
     const ids = await seed(f.c);
     await mkdir(`${f.directory}/migrations/${fourth}`);
@@ -54,6 +57,11 @@ it("deploys all four migrations empty, idempotently upgrades 1–3 with real pen
     expect(f.cli("migrate","deploy").code).toBe(0);
     expect((await f.c.query('SELECT current_revision_id FROM "Reservation" WHERE id=$1',[ids.reservation])).rows[0].current_revision_id).toBe(ids.revision);
     expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(4);
+    await mkdir(`${f.directory}/migrations/${fifth}`);
+    await writeFile(`${f.directory}/migrations/${fifth}/migration.sql`,fifthSql);
+    expect(f.cli("migrate","deploy").code).toBe(0);
+    expect((await f.c.query('SELECT current_revision_id FROM "Reservation" WHERE id=$1',[ids.reservation])).rows[0].current_revision_id).toBe(ids.revision);
+    expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(5);
     const expected = await inventory(reference.c);
     expect(await inventory(f.c)).toBe(expected);
     expect(f.cli("migrate","deploy").code).toBe(0);
@@ -71,7 +79,7 @@ it("records a failed transactional migration, blocks deploy, and recovers via re
   try {
     expect(f.cli("migrate","deploy").code).toBe(0);
     const ids = await seed(f.c);
-    const repair = "202610250005_fixture_recovery";
+    const repair = "202610260006_fixture_recovery";
     await mkdir(`${f.directory}/migrations/${repair}`);
     await writeFile(`${f.directory}/migrations/${repair}/migration.sql`, 'BEGIN; CREATE TABLE "RecoveryProbe"(id int); SELECT 1/0; COMMIT;');
     expect(f.cli("migrate","deploy").code).not.toBe(0);

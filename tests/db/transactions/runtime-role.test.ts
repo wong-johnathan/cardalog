@@ -17,6 +17,7 @@ async function runtimeFixture() {
   await f.db.c.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD '${password}'`);
   try {
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1() TO "${role}"`);
     const tables = (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'RetainedEvidence\'', [f.db.schema])).rows.map((row) => `"${row.tablename as string}"`).join(",");
     await f.db.c.query(`GRANT SELECT ON ${tables} TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationPrincipal","MutationReceipt","StockVersion","StockAdjustment","Outbox","Listing" TO "${role}"`);

@@ -57,6 +57,10 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
   if (canonicalPayload(input) !== canonicalPayload(rawInput)) throw new Error("VALIDATION: payload normalization or unknown fields rejected");
   const hash = payloadHash(definition.command,input);
   const attempt = async (recoverOnly: boolean) => db.$transaction(async (tx) => {
+    // Database contract first, before discovery, authority, locks or effects.
+    // A pool default or the Prisma option below cannot attest actual isolation.
+    // Missing/old schema fails closed; never fall back to cooperative admission.
+    await tx.$queryRawUnsafe('SELECT require_read_committed_v1()::text');
     await tx.$executeRawUnsafe("SET LOCAL lock_timeout='3s'");
     await tx.$executeRawUnsafe("SET LOCAL statement_timeout='10s'");
     const plan = await definition.discover(tx,input); // Nonlocking identity discovery.
