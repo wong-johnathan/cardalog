@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { executeGuarded, UnknownCommit } from "../../../src/server/transactions/kernel";
-import { kernelFixture } from "./kernel-fixture";
+import type { Tx } from "../../../src/server/transactions/locks";
 import { commitAckProxy } from "./commit-proxy";
 import { runtimeFixture } from "./runtime-fixture";
 import pg from "pg";
@@ -53,16 +53,29 @@ describe("real COMMIT fault boundaries", () => {
     } finally { await f.close(); await proxy.close(); }
   });
   it("rolls back receipt and all effect rows on deferred constraint failure", async () => {
-    const f = await kernelFixture();
+    const f = await runtimeFixture();
     try {
-      const original = f.definition.mutate;
-      const definition = { ...f.definition, mutate: async (...args: Parameters<typeof original>) => {
-        const accepted = await original(...args);
-        await args[0].$executeRawUnsafe('UPDATE "Lot" SET quantity=1');
-        return accepted;
+      let reached = false, receiptVisible = false;
+      // LISTING is an installed closed recipe. The old Lot UPDATE was not:
+      // a generic toThrow falsely counted its early 42501 as deferred failure.
+      // Four offered + two pinned exceed five owned only at final validation.
+      const definition = { ...f.definition, command: "OfferFixture.v1", mutate: async (tx: Tx, id: string) => {
+        await tx.$executeRawUnsafe('INSERT INTO "Listing"(id,seller_id,variant_id,condition,quantity,unit_price_cents,status) VALUES ($1::uuid,$2::uuid,$3::uuid,\'NM\',4,150,\'ACTIVE\')',id,f.ids.seller,f.ids.variant);
+        await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid',f.ids.seller,f.ids.variant);
+        reached = true;
+        return {resource_kind:"Listing",resource_id:id,result_version:0,outcome:"ACCEPTED"};
+      }, project: async (tx: Tx, accepted: {resource_id:string}) => {
+        const rows = await tx.$queryRawUnsafe<{n:number}[]>('SELECT count(*)::int n FROM "MutationReceipt" WHERE resource_id=$1::uuid',accepted.resource_id);
+        receiptVisible = rows[0]!.n === 1;
+        return {exists:true};
       } };
-      await expect(executeGuarded(f.client,definition,"bad-commit",{ value: 0 })).rejects.toThrow();
-      expect((await f.db.c.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'Fixture.v1\'')).rows[0].n).toBe(0);
+      await expect(executeGuarded(f.runtime,definition,"bad-commit",{ value: 0 })).rejects.toMatchObject({meta: {driverAdapterError: {cause: {originalCode: "23514"}}}});
+      expect(reached).toBe(true);
+      expect(receiptVisible).toBe(true);
+      expect((await f.db.c.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE client_key=\'bad-commit\'')).rows[0].n).toBe(0);
+      expect((await f.db.c.query('SELECT count(*)::int n FROM "Listing"')).rows[0].n).toBe(1);
+      expect((await f.db.c.query('SELECT sum(quantity)::int n FROM "Listing"')).rows[0].n).toBe(0);
+      expect((await f.db.c.query('SELECT version FROM "StockVersion"')).rows.map(r=>r.version)).toEqual([0,0]);
       expect((await f.db.c.query('SELECT count(*)::int n FROM "StockAdjustment"')).rows[0].n).toBe(0);
       expect((await f.db.c.query('SELECT count(*)::int n FROM "Outbox"')).rows[0].n).toBe(0);
       expect((await f.db.c.query('SELECT quantity FROM "Lot"')).rows[0].quantity).toBe(5);

@@ -5,11 +5,14 @@ import { PrismaClient } from "../../../src/server/generated/prisma/client";
 import { provisionValidatorOwners } from "../../../prisma/provision-validator-owners";
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { kernelFixture } from "./kernel-fixture";
+import { reverseDeal } from "./reverse-deal";
 
-export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string; outboxOnly?: boolean } = {}) {
+export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string; outboxOnly?: boolean; absentBuyerStock?: boolean; reverseDeal?: boolean } = {}) {
   const f = await kernelFixture();
   const buyerSession=randomUUID();
   await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,\'buyer-token\',now()+interval \'1 hour\',NULL)',[buyerSession,f.ids.buyer]);
+  if(options.absentBuyerStock) await f.db.c.query('DELETE FROM "StockVersion" WHERE user_id=$1',[f.ids.buyer]);
+  const reverseIds=options.reverseDeal ? await reverseDeal(f.db.c,f.ids) : undefined;
   if (options.freshOwner) {
     const user=randomUUID();
     await f.db.c.query('INSERT INTO "User"(id) VALUES ($1)',[user]);
@@ -50,13 +53,17 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     // ships an empty registry and never enables Fixture commands in production.
     if (!/^test_[0-9a-f]{32}$/.test(f.db.schema)) throw new Error("FIXTURE_SCHEMA_REQUIRED");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'Fixture.v1',$2,1),($1,'OfferFixture.v1','LISTING',1),($1,'OtherFixture.v1','ADJUSTMENT',1)`, [role,options.outboxOnly ? "OUTBOX" : "ADJUSTMENT"]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'CompleteFixture.v1','COMPLETE',1),($1,'CompletionFault.v1','COMPLETE',1)`,[role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")} TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "User","Session","MutationPrincipal","MutationReceipt","StockVersion","StockAdjustment","Outbox","Listing","Reservation","Lot" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","StockAdjustment","Outbox","Listing" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "StockVersion","Listing" TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "ReservationRevision","ReservationAllocation","Transfer","SaleAllocation","LedgerEntry" TO "${role}"`);
+    await f.db.c.query(`GRANT INSERT ON "Lot","Transfer","SaleAllocation","LedgerEntry" TO "${role}"`);
+    await f.db.c.query(`GRANT UPDATE ON "Reservation","Lot" TO "${role}"`);
 
     await a.connect(); await b.connect();
-    return { ...f,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
+    return { ...f,reverseIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
   } catch (error) { await cleanup(); throw error; }
 }

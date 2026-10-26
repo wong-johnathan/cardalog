@@ -51,14 +51,18 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     await tx.$executeRawUnsafe("SET LOCAL lock_timeout='3s'");
     await tx.$executeRawUnsafe("SET LOCAL statement_timeout='10s'");
     const plan = await definition.discover(tx,input); // Nonlocking identity discovery.
-    // Closed owner recipe only. Other families must not fall back to the old
-    // cooperative locking path when their database recipe is not installed.
-    if (definition.identity.kind !== "USER" || plan.kind !== "OWNER") throw new Error("UNSUPPORTED_GUARD_RECIPE");
-    if (definition.identity.user_id !== plan.owner) throw new Error("FORBIDDEN");
+    // Only installed fixed recipes; no cooperative fallback or arbitrary scope
+    // arrays become database authority. COMPLETE derives parties from its row.
+    if (definition.identity.kind !== "USER" || (plan.kind !== "OWNER" && plan.kind !== "COMPLETE")) throw new Error("UNSUPPORTED_GUARD_RECIPE");
+    if (plan.kind === "OWNER" && definition.identity.user_id !== plan.owner) throw new Error("FORBIDDEN");
+    if (plan.kind === "COMPLETE" && plan.reservation_ids.length !== 1) throw new Error("INVALID_COMPLETE_TARGET");
     const id = randomUUID();
-    const entered = await tx.$queryRawUnsafe<{ principal: string }[]>(
+    const entered = plan.kind === "OWNER" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
       'SELECT enter_auth_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6,$7,$8::uuid) principal',
-      definition.command,definition.identity.user_id,definition.identity.session_id,plan.owner,plan.variant,key,hash,id);
+      definition.command,definition.identity.user_id,definition.identity.session_id,plan.owner,plan.variant,key,hash,id)
+      : await tx.$queryRawUnsafe<{ principal: string }[]>(
+        'SELECT enter_complete_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7::uuid,$8,$9,$10::uuid) principal',
+        definition.command,definition.identity.user_id,definition.identity.session_id,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id);
     const principalId = entered[0]!.principal;
     await definition.authorize(tx,input); // Current object authorization, even on receipt recovery.
     // Complete User and scoped delivery locks were acquired by the DB entry.

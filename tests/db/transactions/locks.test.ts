@@ -1,13 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
+
 import pg from "pg";
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { PrismaClient } from "../../../src/server/generated/prisma/client";
-import { lockScopes, lockUsers, lockStockAndRows, type LockPlan } from "../../../src/server/transactions/locks";
+import { lockScopes, lockUsers, lockStockAndRows, type LockPlan, type Tx } from "../../../src/server/transactions/locks";
 import { executeGuarded } from "../../../src/server/transactions/kernel";
 import { kernelFixture } from "./kernel-fixture";
 import { runtimeFixture } from "./runtime-fixture";
+import { completionFixture, type SeedIds } from "../schema/completion-fixture";
 
 it.each(["OWNER","DEAL","COMPLETE","COST_RECONCILE","DISABLE_CLEANUP"] as const)("real held lock scope for %s has no counterpart late locks", async (kind) => {
   const f = await kernelFixture();
@@ -46,18 +45,24 @@ it.each(["OWNER","DEAL","COMPLETE","COST_RECONCILE","DISABLE_CLEANUP"] as const)
   } finally {await other.end(); await f.close();}
 });
 it("reverse-role completion lock sets serialize both stock owners without deadlock", async () => {
-  const f = await kernelFixture();
-  const second = new PrismaClient({adapter:new PrismaPg({connectionString:process.env.TEST_DATABASE_URL,options:`-c search_path=${f.db.schema}`},{schema:f.db.schema})});
+  const f = await runtimeFixture({reverseDeal:true});
   try {
-    const session = randomUUID();
-    await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,\'reverse\',now()+interval \'1 hour\',NULL)',[session,f.ids.buyer]);
-    const forward = {...f.definition,discover:async () => ({kind:"COMPLETE" as const,seller:f.ids.seller,buyer:f.ids.buyer,variant:f.ids.variant,listing_ids:[],reservation_ids:[],lot_ids:[]})};
-    const reverse = {...forward,identity:{kind:"USER" as const,user_id:f.ids.buyer,session_id:session},
-      discover:async () => ({kind:"COMPLETE" as const,seller:f.ids.buyer,buyer:f.ids.seller,variant:f.ids.variant,listing_ids:[],reservation_ids:[],lot_ids:[]})};
-    const result = await Promise.all([executeGuarded(f.client,forward,"forward",{value:0}),executeGuarded(second,reverse,"reverse",{value:0})]);
+    const make=(ids:SeedIds,session:string)=>({...f.definition,command:"CompleteFixture.v1",identity:{kind:"USER" as const,user_id:ids.seller,session_id:session},
+      discover:async()=>({kind:"COMPLETE" as const,seller:ids.seller,buyer:ids.buyer,variant:ids.variant,listing_ids:[ids.listing],reservation_ids:[ids.reservation],lot_ids:[ids.lot]}),
+      mutate:async(tx:Tx,id:string)=>{
+        await completionFixture({query:(sql,params)=>tx.$executeRawUnsafe(sql,...params)},ids,undefined,id);
+        await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE variant_id=$1::uuid',ids.variant);
+        await tx.$executeRawUnsafe('INSERT INTO "Outbox" VALUES ($1::uuid,\'Completed\',\'{}\',\'Reservation\',$2::uuid,0,\'PENDING\',0)',id,ids.reservation);
+        return {resource_kind:"Reservation",resource_id:ids.reservation,result_version:1,outcome:"COMPLETED"};
+      },project:async()=>({exists:true})});
+    const result = await Promise.all([executeGuarded(f.runtime,make(f.ids,f.session),"forward",{value:0}),executeGuarded(f.runtime,make(f.reverseIds!,f.buyerSession),"reverse",{value:0})]);
     expect(new Set(result.map((r) => r.receipt_id)).size).toBe(2);
-    expect((await f.db.c.query('SELECT count(*)::int n FROM "StockAdjustment"')).rows[0].n).toBe(2);
-  } finally {await second.$disconnect();await f.close();}
+    // The former synthetic adjustments are now two actual opposite terminal
+    // bundles: stronger evidence than only helper lock simulation.
+    for(const table of ["Transfer","SaleAllocation","LedgerEntry","Outbox"]) expect((await f.db.c.query(`SELECT count(*)::int n FROM "${table}"`)).rows[0].n).toBe(2);
+    expect((await f.db.c.query('SELECT quantity FROM "Lot" WHERE source_tx_id IS NULL')).rows).toEqual([{quantity:3},{quantity:3}]);
+    expect((await f.db.c.query('SELECT version FROM "StockVersion"')).rows).toEqual([{version:2},{version:2}]);
+  } finally {await f.close();}
 });
 it("rejects discovery drift before any mutation instead of acquiring new late identities", async () => {
   const f = await runtimeFixture();

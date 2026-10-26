@@ -40,19 +40,22 @@ async function inventory(c: pg.Client) {
   const schema = (await c.query("SELECT current_schema() s")).rows[0].s;
   return JSON.stringify(result.rows).replaceAll(schema,"TEST_SCHEMA");
 }
-it("deploys six migrations empty, upgrades 1–3 then 4 then 5 then 6 with pending evidence and preserves SQL-only drift inventory", async () => {
+it("deploys seven migrations empty, upgrades 1–3 then 4 then 5 then 6 then 7 with pending evidence and preserves SQL-only drift inventory", async () => {
   const f = await migrationFixture();
   const reference = await database();
   try {
     const fourth = "202610250004_receipt_and_dependency_guards";
     const fifth = "202610260005_writer_function_contract";
     const sixth = "202610260006_transaction_admission";
+    const seventh = "202610260007_complete_admission";
     const sql = await readFile(`${f.directory}/migrations/${fourth}/migration.sql`,"utf8");
     const fifthSql = await readFile(`${f.directory}/migrations/${fifth}/migration.sql`,"utf8");
     const sixthSql = await readFile(`${f.directory}/migrations/${sixth}/migration.sql`,"utf8");
+    const seventhSql = await readFile(`${f.directory}/migrations/${seventh}/migration.sql`,"utf8");
     await rm(`${f.directory}/migrations/${fourth}`,{recursive:true});
     await rm(`${f.directory}/migrations/${fifth}`,{recursive:true});
     await rm(`${f.directory}/migrations/${sixth}`,{recursive:true});
+    await rm(`${f.directory}/migrations/${seventh}`,{recursive:true});
     expect(f.cli("migrate","deploy").code).toBe(0);
     const ids = await seed(f.c);
     await mkdir(`${f.directory}/migrations/${fourth}`);
@@ -69,6 +72,10 @@ it("deploys six migrations empty, upgrades 1–3 then 4 then 5 then 6 with pendi
     await writeFile(`${f.directory}/migrations/${sixth}/migration.sql`,sixthSql);
     expect(f.cli("migrate","deploy").code).toBe(0);
     expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(6);
+    await mkdir(`${f.directory}/migrations/${seventh}`);
+    await writeFile(`${f.directory}/migrations/${seventh}/migration.sql`,seventhSql);
+    expect(f.cli("migrate","deploy").code).toBe(0);
+    expect((await f.c.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n).toBe(7);
     expect((await f.c.query('SELECT current_revision_id FROM "Reservation" WHERE id=$1',[ids.reservation])).rows[0].current_revision_id).toBe(ids.revision);
     // Real migration enables gates even for an old cooperative writer; the
     // owner-only legacy invariant fixture disables them explicitly elsewhere.

@@ -2,13 +2,13 @@ import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { executeGuarded, UnknownCommit } from "../../../src/server/transactions/kernel";
 import type { Tx } from "../../../src/server/transactions/locks";
-import { kernelFixture } from "./kernel-fixture";
+import { runtimeFixture } from "./runtime-fixture";
 import { commitAckProxy } from "./commit-proxy";
 import { completionFixture } from "../schema/completion-fixture";
 
 it.each([false, true])("consuming completion loses actual COMMIT ACK, recovers same key exactly once (primary unavailable=%s)", async (unavailable) => {
   const proxy = await commitAckProxy(process.env.TEST_DATABASE_URL!);
-  const f = await kernelFixture(proxy.url);
+  const f = await runtimeFixture({connectionString:proxy.url});
   try {
     const before = (await f.db.c.query('SELECT sold_at,due_at,original_revision_id,current_revision_id FROM "Reservation"')).rows;
     let mutations = 0;
@@ -35,12 +35,12 @@ it.each([false, true])("consuming completion loses actual COMMIT ACK, recovers s
     };
     let receipt: string;
     if (unavailable) {
-      await expect(executeGuarded(f.client, definition, "stock-lost-ack", { value: 0 })).rejects.toBeInstanceOf(UnknownCommit);
+      await expect(executeGuarded(f.runtime, definition, "stock-lost-ack", { value: 0 })).rejects.toBeInstanceOf(UnknownCommit);
       receipt = (await f.db.c.query('SELECT id FROM "MutationReceipt" WHERE command=\'CompletionFault.v1\'')).rows[0].id;
       proxy.restore();
-    } else receipt = (await executeGuarded(f.client, definition, "stock-lost-ack", { value: 0 })).receipt_id;
+    } else receipt = (await executeGuarded(f.runtime, definition, "stock-lost-ack", { value: 0 })).receipt_id;
     expect(proxy.dropped()).toBe(1);
-    const recovered = await executeGuarded(f.client, { ...definition, validateNew: async () => { throw new Error("PREVIEW_STALE"); } }, "stock-lost-ack", { value: 0 });
+    const recovered = await executeGuarded(f.runtime, { ...definition, validateNew: async () => { throw new Error("PREVIEW_STALE"); } }, "stock-lost-ack", { value: 0 });
     expect(recovered.receipt_id).toBe(receipt);
     expect(recovered.current).toEqual({ status: "COMPLETED" });
     expect(mutations).toBe(1);

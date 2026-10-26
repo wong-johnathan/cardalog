@@ -3,6 +3,7 @@ import type pg from "pg";
 const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const entrySignatures = [
   "enter_auth_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)",
+  "enter_complete_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
   "prepare_write_v1()", "seal_write_v1(uuid)", "finish_recovery_v1(uuid)",
 ] as const;
 export const guardColumns = {
@@ -11,8 +12,11 @@ export const guardColumns = {
   MutationReceipt: ["id", "principal_id", "command", "client_key", "payload_hash", "resource_kind", "resource_id", "result_version", "outcome", "created_at"],
   StockVersion: ["user_id", "variant_id", "version"],
   Listing: ["id", "seller_id", "variant_id", "version"],
-  Reservation: ["id", "seller_id", "variant_id"],
-  Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id"],
+  Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version"],
+  Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id", "source_tx_id", "quantity", "version"],
+  ReservationAllocation: ["id", "reservation_id", "revision_id", "lot_id", "quantity"],
+  Transfer: ["id", "reservation_id", "created_receipt_id"],
+  SaleAllocation: ["transfer_id"], LedgerEntry: ["transfer_id", "reservation_id"],
   StockAdjustment: ["id", "user_id", "actor_id", "created_receipt_id"], Outbox: ["id"],
 } as const;
 
@@ -21,7 +25,7 @@ const protectedTables = ["Game","Card","Printing","Variant","SourceIdentity","Qu
 async function assertTriggerInventory(c: pg.Client, schema: string, priv: string) {
   const expected = protectedTables.map((table) => ({ schema, table, name:"guard_admit", fn:"admit_v1", type:31, deferred:false }));
   expected.push({ schema, table:"MutationReceipt", name:"guard_fresh_receipt", fn:"fresh_receipt_v1", type:5, deferred:false });
-  for (const table of ["Listing","StockVersion","StockAdjustment","Outbox"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
+  for (const table of ["Listing","StockVersion","StockAdjustment","Outbox","Reservation","Lot","Transfer","SaleAllocation","LedgerEntry"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
   const lifecycle = { schema:priv, table:"context", name:"guard_lifecycle", fn:"lifecycle_v1", type:21, deferred:true };
   const rows = (await c.query<{ schema:string; table:string; name:string; fn:string; type:number; deferred:boolean; safe:boolean }>(`SELECT n.nspname schema,r.relname "table",t.tgname name,p.proname fn,t.tgtype::int type,t.tgdeferrable deferred,
     t.tgenabled='O' AND NOT t.tgisinternal AND t.tgnargs=0 AND t.tgattr=''::int2vector AND t.tgqual IS NULL
