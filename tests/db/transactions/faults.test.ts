@@ -3,6 +3,7 @@ vi.mock("server-only", () => ({}));
 import { executeGuarded, UnknownCommit } from "../../../src/server/transactions/kernel";
 import { kernelFixture } from "./kernel-fixture";
 import { commitAckProxy } from "./commit-proxy";
+import { runtimeFixture } from "./runtime-fixture";
 import pg from "pg";
 
 describe("real COMMIT fault boundaries", () => {
@@ -22,7 +23,7 @@ describe("real COMMIT fault boundaries", () => {
   });
   it.each([false,true])("reconciles actual withheld COMMIT ACK (primary unavailable=%s)", async (unavailable) => {
     const proxy = await commitAckProxy(process.env.TEST_DATABASE_URL!);
-    const f = await kernelFixture(proxy.url);
+    const f = await runtimeFixture({connectionString:proxy.url});
     try {
       let mutations = 0;
       const definition = { ...f.definition, mutate: async (...args: Parameters<typeof f.definition.mutate>) => {
@@ -33,18 +34,18 @@ describe("real COMMIT fault boundaries", () => {
       } };
       let receipt: string;
       if (unavailable) {
-        await expect(executeGuarded(f.client,definition,"lost-ack",{ value: 0 })).rejects.toBeInstanceOf(UnknownCommit);
+        await expect(executeGuarded(f.runtime,definition,"lost-ack",{ value: 0 })).rejects.toBeInstanceOf(UnknownCommit);
         // This separate connection never traversed the fault proxy; truth is committed on primary.
         receipt = (await f.db.c.query('SELECT id FROM "MutationReceipt" WHERE command=\'Fixture.v1\'')).rows[0].id;
         proxy.restore();
       } else {
-        receipt = (await executeGuarded(f.client,definition,"lost-ack",{ value: 0 })).receipt_id;
+        receipt = (await executeGuarded(f.runtime,definition,"lost-ack",{ value: 0 })).receipt_id;
         expect(proxy.connections()).toBeGreaterThanOrEqual(2); // New healthy primary connection for recovery.
       }
       expect(proxy.dropped()).toBe(1);
       expect((await f.db.c.query('SELECT count(*)::int n FROM "StockAdjustment"')).rows[0].n).toBe(1);
       const expired = { ...definition, validateNew: async () => { throw new Error("PREVIEW_STALE"); } };
-      expect((await executeGuarded(f.client,expired,"lost-ack",{ value: 0 })).receipt_id).toBe(receipt);
+      expect((await executeGuarded(f.runtime,expired,"lost-ack",{ value: 0 })).receipt_id).toBe(receipt);
       expect(mutations).toBe(1);
       expect((await f.db.c.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'Fixture.v1\'')).rows[0].n).toBe(1);
       expect((await f.db.c.query('SELECT count(*)::int n FROM "Outbox"')).rows[0].n).toBe(1);
@@ -68,14 +69,14 @@ describe("real COMMIT fault boundaries", () => {
     } finally { await f.close(); }
   });
   it.each(["after-audit","after-outbox"])("rolls back callback interruption %s", async (boundary) => {
-    const f = await kernelFixture();
+    const f = await runtimeFixture();
     try {
       const definition = { ...f.definition, mutate: async (...args: Parameters<typeof f.definition.mutate>) => {
         if (boundary === "after-outbox") await f.definition.mutate(...args);
         else await args[0].$executeRawUnsafe('INSERT INTO "Outbox" VALUES ($1::uuid,\'Fixture\',\'{}\',\'Fixture\',$1::uuid,0,\'PENDING\',0)',args[1]);
         throw new Error("injected before COMMIT");
       } };
-      await expect(executeGuarded(f.client,definition,"interrupted",{ value: 0 })).rejects.toThrow("injected");
+      await expect(executeGuarded(f.runtime,definition,"interrupted",{ value: 0 })).rejects.toThrow("injected");
       expect((await f.db.c.query('SELECT count(*)::int n FROM "Outbox"')).rows[0].n).toBe(0);
     } finally { await f.close(); }
   });

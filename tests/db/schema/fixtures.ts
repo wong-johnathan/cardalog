@@ -10,8 +10,9 @@ export async function database() {
     await c.query(await readFile(`prisma/migrations/${migration}/migration.sql`, "utf8"));
   }
   // Migrator-only invariant fixtures deliberately exercise legacy SQL constraints
-  // independently of runtime admission. Runtime fixtures MUST re-enable the
-  // installed gates via provisionGuardOwner; never grant this DDL to runtime.
+  // independently of runtime admission. Runtime fixtures MUST end the seed
+  // phase and enable known installed gates BEFORE drift-checked provisioning;
+  // provisioning never repairs disabled gates. Never grant this DDL to runtime.
   await c.query("BEGIN");
   for (const { tablename } of (await c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [schema])).rows) {
     await c.query(`ALTER TABLE "${schema}"."${tablename}" DISABLE TRIGGER guard_admit`);

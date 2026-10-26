@@ -6,8 +6,10 @@ import { provisionValidatorOwners } from "../../../prisma/provision-validator-ow
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { kernelFixture } from "./kernel-fixture";
 
-export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string } = {}) {
+export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string; outboxOnly?: boolean } = {}) {
   const f = await kernelFixture();
+  const buyerSession=randomUUID();
+  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,\'buyer-token\',now()+interval \'1 hour\',NULL)',[buyerSession,f.ids.buyer]);
   if (options.freshOwner) {
     const user=randomUUID();
     await f.db.c.query('INSERT INTO "User"(id) VALUES ($1)',[user]);
@@ -47,7 +49,7 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     // Synthetic commands ONLY in uniquely isolated test schemas. Migration
     // ships an empty registry and never enables Fixture commands in production.
     if (!/^test_[0-9a-f]{32}$/.test(f.db.schema)) throw new Error("FIXTURE_SCHEMA_REQUIRED");
-    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'Fixture.v1','ADJUSTMENT',1),($1,'OfferFixture.v1','LISTING',1)`, [role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'Fixture.v1',$2,1),($1,'OfferFixture.v1','LISTING',1),($1,'OtherFixture.v1','ADJUSTMENT',1)`, [role,options.outboxOnly ? "OUTBOX" : "ADJUSTMENT"]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")} TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "User","Session","MutationPrincipal","MutationReceipt","StockVersion","StockAdjustment","Outbox","Listing","Reservation","Lot" TO "${role}"`);
@@ -55,6 +57,6 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     await f.db.c.query(`GRANT UPDATE ON "StockVersion","Listing" TO "${role}"`);
 
     await a.connect(); await b.connect();
-    return { ...f,role,owner,guard,validators,runtime,a,b,close:cleanup };
+    return { ...f,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
   } catch (error) { await cleanup(); throw error; }
 }

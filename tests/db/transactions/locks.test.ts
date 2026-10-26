@@ -7,6 +7,7 @@ import { PrismaClient } from "../../../src/server/generated/prisma/client";
 import { lockScopes, lockUsers, lockStockAndRows, type LockPlan } from "../../../src/server/transactions/locks";
 import { executeGuarded } from "../../../src/server/transactions/kernel";
 import { kernelFixture } from "./kernel-fixture";
+import { runtimeFixture } from "./runtime-fixture";
 
 it.each(["OWNER","DEAL","COMPLETE","COST_RECONCILE","DISABLE_CLEANUP"] as const)("real held lock scope for %s has no counterpart late locks", async (kind) => {
   const f = await kernelFixture();
@@ -59,11 +60,11 @@ it("reverse-role completion lock sets serialize both stock owners without deadlo
   } finally {await second.$disconnect();await f.close();}
 });
 it("rejects discovery drift before any mutation instead of acquiring new late identities", async () => {
-  const f = await kernelFixture();
+  const f = await runtimeFixture();
   try {
     let calls = 0;
     const definition = {...f.definition,discover:async () => ({...await f.definition.discover(),lot_ids:++calls===1?[f.ids.lot]:[]})};
-    await expect(executeGuarded(f.client,definition,"drift",{value:0})).rejects.toThrow("LOCK_PLAN_CHANGED");
+    await expect(executeGuarded(f.runtime,definition,"drift",{value:0})).rejects.toThrow("LOCK_PLAN_CHANGED");
     expect((await f.db.c.query('SELECT count(*)::int n FROM "StockAdjustment"')).rows[0].n).toBe(0);
   } finally {await f.close();}
 });

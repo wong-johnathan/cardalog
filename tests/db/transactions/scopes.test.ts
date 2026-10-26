@@ -3,32 +3,42 @@ import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { executeGuarded, payloadHash } from "../../../src/server/transactions/kernel";
 import { kernelFixture } from "./kernel-fixture";
+import { runtimeFixture } from "./runtime-fixture";
 
 it("K01/K02 raw keys are independent per authenticated principal and command", async () => {
-  const f = await kernelFixture();
+  const f = await runtimeFixture();
   try {
-    const buyerSession = randomUUID();
-    await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,\'buyer-token\',now()+interval \'1 hour\',NULL)',[buyerSession,f.ids.buyer]);
-    const buyer = { ...f.definition,identity:{kind:"USER" as const,user_id:f.ids.buyer,session_id:buyerSession},
-      discover:async () => ({kind:"OWNER" as const,owner:f.ids.buyer,variant:f.ids.variant,listing_ids:[],reservation_ids:[],lot_ids:[]}) };
+    const buyer = { ...f.definition,identity:{kind:"USER" as const,user_id:f.ids.buyer,session_id:f.buyerSession},
+      discover:async () => ({kind:"OWNER" as const,owner:f.ids.buyer,variant:f.ids.variant,listing_ids:[],reservation_ids:[],lot_ids:[]}),
+      mutate:async (tx: Parameters<typeof f.definition.mutate>[0], receipt:string) => {
+        await tx.$executeRawUnsafe('INSERT INTO "StockAdjustment"(id,user_id,kind,reason,actor_id,created_receipt_id) VALUES ($1::uuid,$2::uuid,\'REMOVE\',\'fixture\',$2::uuid,$1::uuid)',receipt,f.ids.buyer);
+        await tx.$executeRawUnsafe('INSERT INTO "Outbox" VALUES ($1::uuid,\'Fixture\',\'{}\',\'Fixture\',$1::uuid,0,\'PENDING\',0)',receipt);
+        return {resource_kind:"StockAdjustment",resource_id:receipt,result_version:1,outcome:"ACCEPTED"};
+      } };
     // Fixture writes its own scoped audit/outbox, not a product reservation service.
-    const a = await executeGuarded(f.client,f.definition,"shared-raw",{value:0});
-    const b = await executeGuarded(f.client,buyer,"shared-raw",{value:0});
-    const c = await executeGuarded(f.client,{...f.definition,command:"OtherFixture.v1"},"shared-raw",{value:0});
+    const a = await executeGuarded(f.runtime,f.definition,"shared-raw",{value:0});
+    const b = await executeGuarded(f.runtime,buyer,"shared-raw",{value:0});
+    const c = await executeGuarded(f.runtime,{...f.definition,command:"OtherFixture.v1"},"shared-raw",{value:0});
     expect(new Set([a.receipt_id,b.receipt_id,c.receipt_id]).size).toBe(3);
     expect((await f.db.c.query('SELECT count(DISTINCT principal_id)::int n FROM "MutationReceipt" WHERE client_key=\'shared-raw\'')).rows[0].n).toBe(2);
   } finally { await f.close(); }
 });
 it.each(["revoked","expired","wrong-user","object-denied"])("K09 current %s authorization precedes receipt recovery", async (kind) => {
-  const f = await kernelFixture();
+  const f = await runtimeFixture();
   try {
-    await executeGuarded(f.client,f.definition,"auth",{value:0});
+    await executeGuarded(f.runtime,f.definition,"auth",{value:0});
     let definition = f.definition;
-    if (kind === "revoked") await f.db.c.query('UPDATE "Session" SET revoked_at=now()');
-    if (kind === "expired") await f.db.c.query('UPDATE "Session" SET expires_at=now()-interval \'1 second\'');
+    // Independent concurrent auth service simulated by isolated migrator only.
+    if (kind === "revoked" || kind === "expired") {
+      await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
+      try {
+        if (kind === "revoked") await f.db.c.query('UPDATE "Session" SET revoked_at=now()');
+        else await f.db.c.query('UPDATE "Session" SET expires_at=now()-interval \'1 second\'');
+      } finally { await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit'); }
+    }
     if (kind === "wrong-user") definition = {...definition,identity:{...definition.identity,user_id:f.ids.buyer}};
     if (kind === "object-denied") definition = {...definition,authorize:async () => {throw new Error("FORBIDDEN");}};
-    await expect(executeGuarded(f.client,definition,"auth",{value:0})).rejects.toThrow("FORBIDDEN");
+    await expect(executeGuarded(f.runtime,definition,"auth",{value:0})).rejects.toThrow("FORBIDDEN");
     expect((await f.db.c.query('SELECT count(*)::int n FROM "StockAdjustment"')).rows[0].n).toBe(1);
   } finally { await f.close(); }
 });
