@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { PrismaClient } from "../generated/prisma/client";
 import { canonicalPayload, IdempotencyKeySchema } from "../../contracts/common";
 import { AcceptedEffectSchema, type AcceptedEffect } from "../../contracts/domain/mutations";
-import { lockUsers, lockStockAndRows, lockScopes, type LockPlan, type Tx } from "./locks";
+import { type LockPlan, type Tx } from "./locks";
 
 export type { AcceptedEffect } from "../../contracts/domain/mutations";
 export type Identity = Readonly<{ kind: "USER"; user_id: string; session_id: string }> |
@@ -27,20 +27,7 @@ export class UnknownCommit extends Error {
 export function payloadHash(command: string, validated: unknown) {
   return createHash("sha256").update(canonicalPayload({ encoding: "cardalog.typed-json.v1", command, payload: validated })).digest("hex");
 }
-async function principal(tx: Tx, identity: Identity) {
-  if (identity.kind === "USER") {
-    const sessions = await tx.$queryRawUnsafe<{ id: string }[]>(
-      'SELECT s.id FROM "Session" s JOIN "User" u ON u.id=s.user_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.disabled_at IS NULL', identity.session_id,identity.user_id);
-    if (sessions.length !== 1) throw new Error("FORBIDDEN");
-    await tx.$executeRawUnsafe('INSERT INTO "MutationPrincipal"(id,kind,user_id) VALUES ($1::uuid,\'USER\',$2::uuid) ON CONFLICT(user_id) DO NOTHING',randomUUID(),identity.user_id);
-    const rows = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "MutationPrincipal" WHERE kind=\'USER\' AND user_id=$1::uuid',identity.user_id);
-    return rows[0]!.id;
-  }
-  await identity.checkCapability(tx); // Lease/fence checked independently on every request/recovery.
-  await tx.$executeRawUnsafe('INSERT INTO "MutationPrincipal"(id,kind,service_name) VALUES ($1::uuid,\'WORKER\',$2) ON CONFLICT(service_name) DO NOTHING',randomUUID(),identity.service_name);
-  const rows = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "MutationPrincipal" WHERE kind=\'WORKER\' AND service_name=$1',identity.service_name);
-  return rows[0]!.id;
-}
+
 async function findReceipt(tx: Tx, principalId: string, command: string, key: string) {
   const rows = await tx.$queryRawUnsafe<Receipt[]>('SELECT id,payload_hash,resource_kind,resource_id,result_version,outcome FROM "MutationReceipt" WHERE principal_id=$1::uuid AND command=$2 AND client_key=$3',principalId,command,key);
   return rows[0];
@@ -64,32 +51,36 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     await tx.$executeRawUnsafe("SET LOCAL lock_timeout='3s'");
     await tx.$executeRawUnsafe("SET LOCAL statement_timeout='10s'");
     const plan = await definition.discover(tx,input); // Nonlocking identity discovery.
-    if (definition.identity.kind === "USER" && !lockScopes(plan).users.includes(definition.identity.user_id)) throw new Error("FORBIDDEN");
-    await lockUsers(tx,plan);
-    if (definition.identity.kind === "USER" && plan.kind === "DISABLE_CLEANUP") throw new Error("FORBIDDEN");
-    const principalId = await principal(tx,definition.identity);
+    // Closed owner recipe only. Other families must not fall back to the old
+    // cooperative locking path when their database recipe is not installed.
+    if (definition.identity.kind !== "USER" || plan.kind !== "OWNER") throw new Error("UNSUPPORTED_GUARD_RECIPE");
+    if (definition.identity.user_id !== plan.owner) throw new Error("FORBIDDEN");
+    const id = randomUUID();
+    const entered = await tx.$queryRawUnsafe<{ principal: string }[]>(
+      'SELECT enter_auth_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6,$7,$8::uuid) principal',
+      definition.command,definition.identity.user_id,definition.identity.session_id,plan.owner,plan.variant,key,hash,id);
+    const principalId = entered[0]!.principal;
     await definition.authorize(tx,input); // Current object authorization, even on receipt recovery.
-    // Complete User set is held before the scoped delivery lock. No global raw-key lookup.
-    await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,1))::text', `${principalId}:${definition.command}:${key}`);
+    // Complete User and scoped delivery locks were acquired by the DB entry.
     const recovered = await findReceipt(tx,principalId,definition.command,key);
     if (recovered) {
       if (recovered.payload_hash !== hash) throw new Error("IDEMPOTENCY_CONFLICT");
+      await tx.$queryRawUnsafe('SELECT finish_recovery_v1($1::uuid)::text',recovered.id);
       const current = await definition.project(tx,recovered,input);
       bodyFinished = true;
       return { receipt_id: recovered.id, accepted: effect(recovered), current };
     }
     if (recoverOnly) throw new UnknownCommit();
-    await lockStockAndRows(tx,plan);
+    await tx.$queryRawUnsafe('SELECT prepare_write_v1()::text');
     // Discovery drift cannot introduce a new late user/stock/row lock.
     const reread = await definition.discover(tx,input);
     if (canonicalPayload(reread) !== canonicalPayload(plan)) throw new Error("LOCK_PLAN_CHANGED");
     await definition.validateNew(tx,input); // Recovery deliberately precedes new preview/CAS checks.
-    const id = randomUUID();
     const accepted = AcceptedEffectSchema.parse(await definition.mutate(tx,id,input));
     await tx.$executeRawUnsafe('INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome) VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7::uuid,$8,$9)',id,principalId,definition.command,key,hash,accepted.resource_kind,accepted.resource_id,accepted.result_version,accepted.outcome);
     const current = await definition.project(tx,accepted,input);
     // Force all deferred invariants before callback resolves; the actual COMMIT can still be unknown.
-    await tx.$executeRawUnsafe("SET CONSTRAINTS ALL IMMEDIATE");
+    await tx.$queryRawUnsafe('SELECT seal_write_v1($1::uuid)::text',id);
     bodyFinished = true;
     return { receipt_id: id, accepted, current };
   }, { maxWait: 5000, timeout: 15000, isolationLevel: "ReadCommitted" });

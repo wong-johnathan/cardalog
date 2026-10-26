@@ -1,0 +1,46 @@
+import { expect, it, vi } from "vitest";
+import { mkdir, writeFile } from "node:fs/promises";
+vi.mock("server-only", () => ({}));
+import { provisionGuardOwner } from "../../../prisma/provision-guard-owner";
+import { runtimeFixture } from "./runtime-fixture";
+
+it("guard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened",async()=>{
+  const f=await runtimeFixture();
+  try {
+    const functions=(await f.db.c.query(`SELECT n.nspname schema,p.proname name,pg_get_function_identity_arguments(p.oid) args,
+      p.provolatile volatility,p.prosecdef definer,r.rolname owner,p.proconfig config,
+      has_function_privilege($3,p.oid,'EXECUTE') runtime_execute
+      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner
+      WHERE n.nspname IN ($1,$2) ORDER BY 1,2`,[f.db.schema,`${f.db.schema}_guard`,f.role])).rows;
+    const triggers=(await f.db.c.query(`SELECT c.relname relation,t.tgname name,t.tgtype kind,t.tgenabled enabled,t.tgdeferrable deferrable,p.proname function
+      FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid
+      WHERE n.nspname IN ($1,$2) AND NOT t.tgisinternal ORDER BY 1,2`,[f.db.schema,`${f.db.schema}_guard`])).rows;
+    const permissions=(await f.db.c.query(`SELECT * FROM "${f.db.schema}_guard".permission ORDER BY 1,2,3`)).rows;
+    const columns=(await f.db.c.query(`SELECT c.relname relation,a.attname column,
+      has_column_privilege($2,c.oid,a.attnum,'SELECT') runtime_select,
+      has_column_privilege($2,c.oid,a.attnum,'INSERT') runtime_insert,
+      has_column_privilege($2,c.oid,a.attnum,'UPDATE') runtime_update,
+      has_column_privilege($3,c.oid,a.attnum,'SELECT') guard_select,
+      has_column_privilege($3,c.oid,a.attnum,'INSERT') guard_insert,
+      has_column_privilege($3,c.oid,a.attnum,'UPDATE') guard_update
+      FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
+      WHERE n.nspname=$1 AND c.relkind IN ('r','v') AND a.attnum>0 AND NOT a.attisdropped ORDER BY 1,2`,[f.db.schema,f.role,f.guard])).rows;
+    expect(functions.filter((r)=>r.runtime_execute).map((r)=>r.name).sort()).toEqual(["enter_auth_v1","finish_recovery_v1","prepare_write_v1","require_read_committed_v1","seal_write_v1","valid_cost"]);
+    await mkdir(".verification",{recursive:true});
+    await writeFile(".verification/guard-runtime-inventory.json",JSON.stringify({functions,triggers,permissions,columns},null,2)+"\n");
+    await provisionGuardOwner(f.db.c,f.db.schema,f.guard);
+    await expect(provisionGuardOwner(f.db.c,f.db.schema,f.role)).rejects.toThrow("UNSAFE_GUARD_OWNER");
+    const g=`"${f.db.schema}_guard"`;
+    await f.db.c.query(`SET ROLE "${f.guard}"`);
+    await f.db.c.query(`CREATE FUNCTION ${g}.future_unclassified() RETURNS int LANGUAGE sql AS 'SELECT 1'`);
+    await f.db.c.query("RESET ROLE");
+    expect((await f.db.c.query(`SELECT has_function_privilege($1,'${g}.future_unclassified()','EXECUTE') p`,[f.role])).rows[0].p).toBe(false);
+    await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).rejects.toThrow("GUARD_PRIVATE_FUNCTION_DRIFT");
+    await f.db.c.query(`DROP FUNCTION ${g}.future_unclassified()`);
+    await f.db.c.query(`ALTER FUNCTION ${g}.admit_v1() SET search_path=public`);
+    await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).rejects.toThrow("GUARD_PRIVATE_FUNCTION_DRIFT");
+    await f.db.c.query(`ALTER FUNCTION ${g}.admit_v1() SET search_path=pg_catalog`);
+    await f.db.c.query(`GRANT SELECT(encrypted_payload) ON "RetainedEvidence" TO "${f.guard}"`);
+    await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).rejects.toThrow("GUARD_COLUMN_DRIFT");
+  }finally{await f.db.c.query("RESET ROLE");await f.close();}
+});

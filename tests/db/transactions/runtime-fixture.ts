@@ -1,0 +1,52 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
+import { PrismaClient } from "../../../src/server/generated/prisma/client";
+import { provisionValidatorOwners } from "../../../prisma/provision-validator-owners";
+import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
+import { kernelFixture } from "./kernel-fixture";
+
+export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string } = {}) {
+  const f = await kernelFixture();
+  if (options.freshOwner) {
+    const user=randomUUID();
+    await f.db.c.query('INSERT INTO "User"(id) VALUES ($1)',[user]);
+    await f.db.c.query('UPDATE "Session" SET user_id=$1 WHERE id=$2',[user,f.session]);
+    f.ids.seller=user;
+    f.definition.identity.user_id=user;
+  }
+  const suffix = randomUUID().replaceAll("-", "");
+  const role = `runtime_${suffix}`; const guard = `guard_${suffix}`;
+  const validators = { domain:`vd_${suffix}`, catalogue:`vc_${suffix}`, retention:`vr_${suffix}` };
+  const password = randomBytes(24).toString("hex");
+  const owner = (await f.db.c.query("SELECT current_user AS name")).rows[0].name as string;
+  const roles = [role,guard,...Object.values(validators)];
+  const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
+  for (const r of [guard,...Object.values(validators)]) await admin.query(`CREATE ROLE "${r}" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
+  await admin.query(`CREATE ROLE "${role}" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD '${password}'`);
+  const url = new URL(process.env.TEST_DATABASE_URL!); url.username=role; url.password=password;
+  const settings = { connectionString:url.toString(), options:`-c search_path=${f.db.schema}` };
+  const faultSettings = options.connectionString ? (() => { const fault=new URL(options.connectionString); fault.username=role; fault.password=password; return {...settings,connectionString:fault.toString()}; })() : settings;
+  const runtime = new PrismaClient({ adapter:new PrismaPg(faultSettings,{schema:f.db.schema}) });
+  const a = new pg.Client(settings); const b = new pg.Client(settings);
+  const cleanup = async () => {
+    await runtime.$disconnect(); await a.end(); await b.end(); await f.close();
+    try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
+  };
+  try {
+    await provisionValidatorOwners(f.db.c,f.db.schema,validators);
+    await provisionGuardOwner(f.db.c,f.db.schema,guard);
+    // Synthetic commands ONLY in uniquely isolated test schemas. Migration
+    // ships an empty registry and never enables Fixture commands in production.
+    if (!/^test_[0-9a-f]{32}$/.test(f.db.schema)) throw new Error("FIXTURE_SCHEMA_REQUIRED");
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'Fixture.v1','ADJUSTMENT',1),($1,'OfferFixture.v1','LISTING',1)`, [role]);
+    await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")} TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "User","Session","MutationPrincipal","MutationReceipt","StockVersion","StockAdjustment","Outbox","Listing","Reservation","Lot" TO "${role}"`);
+    await f.db.c.query(`GRANT INSERT ON "MutationReceipt","StockAdjustment","Outbox","Listing" TO "${role}"`);
+    await f.db.c.query(`GRANT UPDATE ON "StockVersion","Listing" TO "${role}"`);
+
+    await a.connect(); await b.connect();
+    return { ...f,role,owner,guard,validators,runtime,a,b,close:cleanup };
+  } catch (error) { await cleanup(); throw error; }
+}

@@ -109,7 +109,7 @@ it("function/column ACL inventory is closed, repeatable, and cannot be shadowed 
     const inventory = (await f.db.c.query(`SELECT p.proname name,p.provolatile volatility,p.prosecdef definer,r.rolname owner,p.proconfig config,
       pg_catalog.has_function_privilege($2,p.oid,'EXECUTE') runtime_exec
       FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace JOIN pg_catalog.pg_roles r ON r.oid=p.proowner
-      WHERE n.nspname=$1 ORDER BY p.proname`, [f.db.schema, f.runtime])).rows;
+      WHERE n.nspname=$1 AND p.proname NOT IN ('enter_auth_v1','prepare_write_v1','seal_write_v1','finish_recovery_v1') ORDER BY p.proname`, [f.db.schema, f.runtime])).rows;
     const expected = [...Object.values(validatorFunctions).flat(), "immutable_evidence", "valid_cost", "require_read_committed_v1"].sort();
     expect(inventory.map((r) => r.name)).toEqual(expected);
     for (const row of inventory) {
