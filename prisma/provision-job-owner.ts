@@ -13,6 +13,13 @@ export async function provisionJobOwner(c:pg.Client,schema:string,owner:string,g
     const functions=await c.query<{signature:string;safe:boolean}>(`SELECT p.proname||'('||oidvectortypes(p.proargtypes)||')' signature,p.provolatile='v' AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog'] AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x WHERE grantee=0 AND privilege_type='EXECUTE') safe FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 OR (n.nspname=$2 AND p.proname=ANY($3::text[]))`,[jobs,schema,jobSignatures.map(s=>s.split("(")[0])]);
     const expected=[...jobSignatures,"admit_v1()","lifecycle_v1()","lease_v1(text,text,text,uuid,bigint,integer)"].sort();
     if(functions.rows.some(r=>!r.safe) || JSON.stringify(functions.rows.map(r=>r.signature.replaceAll(" ","")).sort())!==JSON.stringify(expected)) throw new Error("JOB_FUNCTION_DRIFT");
+    // Reject direct ACL drift even without schema USAGE: a later USAGE grant
+    // or inherited membership must not expose a private definer helper. Do not
+    // silently revoke a committed bad grant inside a transaction that aborts.
+    const helperEscape=await c.query(`SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE n.nspname=$1 AND a.grantee<>p.proowner AND a.privilege_type='EXECUTE'`,[jobs]);
+    if(helperEscape.rowCount) throw new Error("JOB_FUNCTION_DRIFT");
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
     await c.query(`ALTER SCHEMA ${q(jobs)} OWNER TO ${q(owner)}`);
     await c.query(`GRANT USAGE,CREATE ON SCHEMA ${q(schema)} TO ${q(owner)}`);
