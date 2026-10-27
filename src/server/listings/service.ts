@@ -9,7 +9,7 @@ import {
   BulkCommitRequestSchema, BulkPreviewRequestSchema, BulkStatusRequestSchema,
   ListingCloseRequestSchema, ListingCreateRequestSchema, ListingEditRequestSchema,
   type BulkCommitRequest, type BulkCommitResult, type BulkPreview,
-  type BulkPreviewRequest, type BulkRowRequest, type BulkStatusRequest,
+  type BulkPreviewRequest, type BulkStatusRequest,
   type BulkStatusResult, type ListingCloseRequest, type ListingCreateRequest,
   type ListingEditRequest, type ListingPhoto, type PublicListing, type SellerListing,
 } from "../../contracts/listings";
@@ -165,7 +165,7 @@ export class ListingsService {
         );
         if (!rows.length) throw new Error("NOT_FOUND");
         await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, rows[0]!.variant_id);
-        return { resource_kind: "Listing", resource_id: input.listing_id, result_version: rows[0]!.version, outcome: "CLOSED" };
+        return { resource_kind: "Listing", resource_id: input.listing_id, result_version: rows[0]!.version, outcome: "ACCEPTED" };
       },
       project: (tx, accepted) => this.projectSeller(tx, accepted.resource_id),
     }, input.idempotency_key, input);

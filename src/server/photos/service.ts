@@ -14,7 +14,6 @@ import { generateObjectKey, presignPut, type PresignConfig } from "./s3";
 export const PHOTO_COMMAND = "ListingPhotoFinalize.v1";
 const MAX_PHOTOS = 15;
 const MAX_BYTES = 5 * 1024 * 1024;
-const TOKEN_TTL_MS = 15 * 60 * 1000;
 
 type FinalizeToken = {
   kind: "PHOTO"; owner: string; listing_id: string; object_key: string;
@@ -103,6 +102,10 @@ export class PhotosService {
       discover: async () => this.plan(token.listing_id),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
+        const [l] = await tx.$queryRawUnsafe<{ status: string }[]>(
+          'SELECT status FROM "Listing" WHERE id=$1::uuid AND seller_id=$2::uuid', token.listing_id, this.actor.user_id,
+        );
+        if (!l || l.status !== "ACTIVE") throw new Error("NOT_FOUND");
         if ((await this.photoCount(tx, token.listing_id)) >= MAX_PHOTOS) throw new Error("PHOTO_COUNT");
         const [dup] = await tx.$queryRawUnsafe<{ n: number }[]>(
           'SELECT count(*)::int n FROM "ListingPhoto" WHERE (object_key=$1 OR (listing_id=$2::uuid AND position=$3::int))', token.object_key, token.listing_id, token.position,
@@ -111,7 +114,7 @@ export class PhotosService {
       },
       mutate: async (tx, id) => {
         await tx.$executeRawUnsafe(
-          'INSERT INTO "ListingPhoto"(id,listing_id,object_key,position,label) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::int,$5)',
+          'INSERT INTO "ListingPhoto"(id,listing_id,object_key,position,label) VALUES ($1::uuid,$2::uuid,$3,$4::int,$5)',
           id, token.listing_id, token.object_key, token.position, token.label,
         );
         return { resource_kind: "ListingPhoto", resource_id: id, result_version: 0, outcome: "ACCEPTED" };

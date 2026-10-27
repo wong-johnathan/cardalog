@@ -51,7 +51,7 @@ export const ListingCloseRequestSchema = z.strictObject({
 export const ListingPhotoSchema = z.strictObject({
   photo_id: IdSchema,
   object_key: z.string().min(1).max(1024),
-  position: z.number().int().min(1).max(15),
+  position: z.number().int().min(0).max(14),
   label: z.string().max(200),
 });
 
@@ -157,7 +157,7 @@ export const PhotoPresignRequestSchema = z.strictObject({
   listing_id: IdSchema,
   content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
   size_bytes: z.number().int().min(1).max(5 * 1024 * 1024),
-  position: z.number().int().min(1).max(15),
+  position: z.number().int().min(0).max(14),
   label: z.string().max(200).optional(),
 });
 
@@ -168,7 +168,7 @@ export const PhotoPresignSchema = z.strictObject({
   upload_url: z.string().url(),
   upload_method: z.literal("PUT"),
   content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
-  position: z.number().int().min(1).max(15),
+  position: z.number().int().min(0).max(14),
   label: z.string().max(200),
   finalize_token: PreviewTokenSchema,
   expires_at: UtcInstantSchema,

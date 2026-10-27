@@ -32,6 +32,7 @@ export const guardColumns = {
   Variant: ["id", "printing_id", "finish"], Printing: ["id", "card_id"], Card: ["id", "game_code"],
   KeepOverride: ["user_id", "variant_id", "keep"], VariantPolicy: ["user_id", "game_code", "keep_default"],
   Listing: ["id", "seller_id", "variant_id", "version", "quantity", "condition", "unit_price_cents", "status"],
+  ListingPhoto: ["id", "listing_id", "object_key", "position", "label"],
   Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version", "quantity", "condition", "agreed_unit_price_cents"],
   ReservationRevision: ["id", "quantity", "agreed_unit_price_cents", "revision_no", "reservation_id", "prior_revision_id", "effective_cost_total_cents", "recorded_quantity", "defaulted_quantity"],
   Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id", "source_tx_id", "quantity", "version", "condition", "cost_version", "unit_cost_cents", "cost_provenance"],
@@ -52,7 +53,7 @@ async function assertTriggerInventory(c: pg.Client, schema: string, priv: string
   const jobs=`${schema}_jobs`;
   const expected = protectedTables.map((table) => ({ schema, table, name:"guard_admit", fn:table==='MutationPrincipal'?'principal_v2':table==='DeletionRecord'?'subject_admit_v1':['User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame'].includes(table)?'auth_admit_v1':"admit_v1", type:31, deferred:false }));
   expected.push({ schema, table:"MutationReceipt", name:"guard_fresh_receipt", fn:"fresh_receipt_v1", type:5, deferred:false });
-  for (const table of ["Listing","StockVersion","StockAdjustment","Outbox","Reservation","ReservationRevision","ReservationAllocation","CostCorrection","Lot","Transfer","SaleAllocation","LedgerEntry","DeletionRecord"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
+  for (const table of ["Listing","ListingPhoto","StockVersion","StockAdjustment","Outbox","Reservation","ReservationRevision","ReservationAllocation","CostCorrection","Lot","Transfer","SaleAllocation","LedgerEntry","DeletionRecord"]) expected.push({ schema, table:table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
   const lifecycle = { schema:priv, table:"context", name:"guard_lifecycle", fn:"lifecycle_v1", type:21, deferred:true };
   const rows = (await c.query<{ schema:string; table:string; name:string; fn:string; type:number; deferred:boolean; safe:boolean }>(`SELECT n.nspname schema,r.relname "table",t.tgname name,p.proname fn,t.tgtype::int type,t.tgdeferrable deferred,
     t.tgenabled='O' AND NOT t.tgisinternal AND t.tgnargs=0 AND t.tgattr=''::int2vector AND t.tgqual IS NULL

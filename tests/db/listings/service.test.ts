@@ -1,5 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { listingsFixture } from "./fixture";
+
+vi.mock("server-only", () => ({}));
 
 describe("B5 listings service (LISTING recipe)", () => {
   test("create commits under availability and reads back exact counts", async () => {
@@ -105,7 +107,7 @@ describe("B5 listings service (LISTING recipe)", () => {
         expected_stock_version: 0, idempotency_key: "owner-boundary",
       });
       await expect(f.buyerService.edit({
-        listing_id: created.current.listing_id, quantity: 0, unit_price_cents: "1",
+        listing_id: created.current.listing_id, quantity: 1, unit_price_cents: "1",
         expected_version: 0, idempotency_key: "steal",
       })).rejects.toThrow("NOT_FOUND");
       await expect(f.buyerService.readSeller(created.current.listing_id)).rejects.toThrow("NOT_FOUND");
