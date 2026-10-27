@@ -34,8 +34,12 @@ export async function withDisposablePostgres(env, action) {
   const cluster = new EmbeddedPostgres({
     databaseDir: join(directory, "data"), user: "cardalog_test", password, port,
     persistent: false, createPostgresUser: false, authMethod: "scram-sha-256",
-    initdbFlags: ["--locale=C", "--lc-messages=C", "--encoding=UTF8"],
-    postgresFlags: ["-h", "127.0.0.1", "-k", directory],
+    // Only this disposable ephemeral test cluster opts out of crash durability:
+    // created/destroyed per suite run; no test asserts crash durability.
+    // Production configuration and explicitly supplied endpoints are untouched.
+    initdbFlags: ["--locale=C", "--lc-messages=C", "--encoding=UTF8", "--no-sync"],
+    postgresFlags: ["-h", "127.0.0.1", "-k", directory,
+      "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"],
     onLog: () => {}, onError: (error) => console.error("PostgreSQL:", error),
   });
   try {
