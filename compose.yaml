@@ -1,0 +1,38 @@
+name: cardalog-local
+services:
+  db:
+    image: postgres:17.6-bookworm
+    environment:
+      POSTGRES_USER: cardalog
+      POSTGRES_PASSWORD: cardalog
+      POSTGRES_DB: cardalog_test
+    ports:
+      - '127.0.0.1:5432:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cardalog -d cardalog_test']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://cardalog:cardalog@db:5432/cardalog_test
+      AI_MODE: simulation
+      AUTH_PASSWORD_ENABLED: 'false'
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+  worker:
+    build: .
+    command: ['node', 'dist/worker/index.js']
+    environment:
+      DATABASE_URL: postgresql://cardalog:cardalog@db:5432/cardalog_test
+      AI_MODE: simulation
+    depends_on:
+      db:
+        condition: service_healthy
+# Synthetic disposable development only. No production credentials/volumes.

@@ -1,0 +1,536 @@
+{
+  "AuthToken": {
+    "kind": "r",
+    "columns": [
+      "consumed_at",
+      "expires_at",
+      "id",
+      "kind",
+      "token_hash",
+      "user_id"
+    ]
+  },
+  "Card": {
+    "kind": "r",
+    "columns": [
+      "game_code",
+      "gameplay_fields",
+      "id",
+      "name"
+    ]
+  },
+  "Conversation": {
+    "kind": "r",
+    "columns": [
+      "buyer_id",
+      "id",
+      "listing_id",
+      "seller_id"
+    ]
+  },
+  "CostCorrection": {
+    "kind": "r",
+    "columns": [
+      "actor_id",
+      "after_cents",
+      "after_provenance",
+      "before_cents",
+      "before_provenance",
+      "created_at",
+      "created_receipt_id",
+      "id",
+      "lot_id",
+      "prior_cost_version",
+      "reason"
+    ]
+  },
+  "DeletionRecord": {
+    "kind": "r",
+    "columns": [
+      "attempts",
+      "cursor",
+      "effective_deleted_at",
+      "fence",
+      "lease_until",
+      "phase",
+      "purge_at",
+      "run_id",
+      "subject_id"
+    ]
+  },
+  "FinancialCorrection": {
+    "kind": "r",
+    "columns": [
+      "actor_id",
+      "after",
+      "before",
+      "created_at",
+      "created_receipt_id",
+      "id",
+      "ledger_entry_id",
+      "reason"
+    ]
+  },
+  "Game": {
+    "kind": "r",
+    "columns": [
+      "code",
+      "display_name"
+    ]
+  },
+  "KeepOverride": {
+    "kind": "r",
+    "columns": [
+      "keep",
+      "user_id",
+      "variant_id"
+    ]
+  },
+  "LedgerEntry": {
+    "kind": "r",
+    "columns": [
+      "condition",
+      "cost_cents",
+      "created_at",
+      "evidence",
+      "gross_cents",
+      "id",
+      "kind",
+      "proceeds_cents",
+      "quantity",
+      "reservation_id",
+      "transfer_id",
+      "user_id",
+      "variant_id"
+    ]
+  },
+  "Listing": {
+    "kind": "r",
+    "columns": [
+      "condition",
+      "currency",
+      "id",
+      "location",
+      "note",
+      "quantity",
+      "seller_id",
+      "status",
+      "unit_price_cents",
+      "variant_id",
+      "version"
+    ]
+  },
+  "ListingPhoto": {
+    "kind": "r",
+    "columns": [
+      "id",
+      "label",
+      "listing_id",
+      "object_key",
+      "position"
+    ]
+  },
+  "Lot": {
+    "kind": "r",
+    "columns": [
+      "acquired_at",
+      "condition",
+      "cost_provenance",
+      "cost_version",
+      "fifo_tie_id",
+      "id",
+      "quantity",
+      "source_tx_id",
+      "unit_cost_cents",
+      "user_id",
+      "variant_id",
+      "version"
+    ]
+  },
+  "Message": {
+    "kind": "r",
+    "columns": [
+      "body",
+      "conversation_id",
+      "created_at",
+      "id",
+      "kind",
+      "sender_id"
+    ]
+  },
+  "ModerationAction": {
+    "kind": "r",
+    "columns": [
+      "action",
+      "created_at",
+      "effect",
+      "id",
+      "operator_id",
+      "reason",
+      "report_id"
+    ]
+  },
+  "MutationPrincipal": {
+    "kind": "r",
+    "columns": [
+      "id",
+      "kind",
+      "service_name",
+      "user_id"
+    ]
+  },
+  "MutationReceipt": {
+    "kind": "r",
+    "columns": [
+      "client_key",
+      "command",
+      "created_at",
+      "id",
+      "outcome",
+      "payload_hash",
+      "principal_id",
+      "resource_id",
+      "resource_kind",
+      "result_version"
+    ]
+  },
+  "Outbox": {
+    "kind": "r",
+    "columns": [
+      "attempts",
+      "effect_id",
+      "effect_type",
+      "event_ordinal",
+      "event_type",
+      "id",
+      "payload",
+      "status"
+    ]
+  },
+  "PreferredGame": {
+    "kind": "r",
+    "columns": [
+      "game_code",
+      "user_id"
+    ]
+  },
+  "PricePoint": {
+    "kind": "r",
+    "columns": [
+      "as_of",
+      "currency",
+      "id",
+      "ingested_at",
+      "quote_type",
+      "source",
+      "source_scope",
+      "value_cents",
+      "variant_id"
+    ]
+  },
+  "Printing": {
+    "kind": "r",
+    "columns": [
+      "card_id",
+      "collector_number",
+      "faces",
+      "id",
+      "is_promo",
+      "language",
+      "release_date",
+      "set_code"
+    ]
+  },
+  "Quarantine": {
+    "kind": "r",
+    "columns": [
+      "created_at",
+      "game_code",
+      "id",
+      "mapping_version",
+      "payload_ref",
+      "reason",
+      "source",
+      "source_id"
+    ]
+  },
+  "ReadWatermark": {
+    "kind": "r",
+    "columns": [
+      "conversation_id",
+      "last_read_message_id",
+      "user_id"
+    ]
+  },
+  "ReadableRetainedEvidence": {
+    "kind": "v",
+    "columns": [
+      "encrypted_payload",
+      "evidence_kind",
+      "key_ref",
+      "opaque_evidence_id",
+      "purge_at",
+      "subject_id"
+    ]
+  },
+  "Reference": {
+    "kind": "r",
+    "columns": [
+      "author_id",
+      "body",
+      "id",
+      "subject_id"
+    ]
+  },
+  "Report": {
+    "kind": "r",
+    "columns": [
+      "id",
+      "reason",
+      "reporter_id",
+      "status",
+      "target_id",
+      "target_kind"
+    ]
+  },
+  "Reservation": {
+    "kind": "r",
+    "columns": [
+      "agreed_unit_price_cents",
+      "buyer_id",
+      "cancellation_reason",
+      "completed_at",
+      "completed_cause",
+      "condition",
+      "created_receipt_id",
+      "current_revision_id",
+      "due_at",
+      "id",
+      "listing_id",
+      "original_revision_id",
+      "quantity",
+      "seller_id",
+      "sold_at",
+      "status",
+      "variant_id",
+      "version"
+    ]
+  },
+  "ReservationAllocation": {
+    "kind": "r",
+    "columns": [
+      "condition",
+      "cost_provenance",
+      "defaulted",
+      "effective_unit_cost_cents",
+      "id",
+      "lot_cost_version",
+      "lot_id",
+      "lot_version_at_accept",
+      "ordinal",
+      "quantity",
+      "reservation_id",
+      "revision_id",
+      "seller_id",
+      "source_unit_cost_cents",
+      "variant_id"
+    ]
+  },
+  "ReservationRevision": {
+    "kind": "r",
+    "columns": [
+      "accepted_at",
+      "actor_id",
+      "agreed_unit_price_cents",
+      "cause",
+      "cost_correction_id",
+      "defaulted_quantity",
+      "effective_cost_total_cents",
+      "id",
+      "prior_revision_id",
+      "quantity",
+      "recorded_quantity",
+      "reservation_id",
+      "revision_no"
+    ]
+  },
+  "RetainedEvidence": {
+    "kind": "r",
+    "columns": [
+      "encrypted_payload",
+      "evidence_kind",
+      "key_ref",
+      "opaque_evidence_id",
+      "purge_at",
+      "subject_id"
+    ]
+  },
+  "Review": {
+    "kind": "r",
+    "columns": [
+      "body",
+      "id",
+      "rating",
+      "reservation_id",
+      "reviewer_id"
+    ]
+  },
+  "SaleAllocation": {
+    "kind": "r",
+    "columns": [
+      "condition",
+      "cost_provenance",
+      "defaulted",
+      "effective_unit_cost_cents",
+      "id",
+      "lot_id",
+      "quantity",
+      "reservation_allocation_id",
+      "source_unit_cost_cents",
+      "transfer_id",
+      "variant_id"
+    ]
+  },
+  "Session": {
+    "kind": "r",
+    "columns": [
+      "expires_at",
+      "id",
+      "revoked_at",
+      "token_hash",
+      "user_id"
+    ]
+  },
+  "ShareSetting": {
+    "kind": "r",
+    "columns": [
+      "inventory_public",
+      "profile_public",
+      "updated_at",
+      "user_id"
+    ]
+  },
+  "SourceIdentity": {
+    "kind": "r",
+    "columns": [
+      "game_code",
+      "source",
+      "source_id",
+      "target_id",
+      "target_kind"
+    ]
+  },
+  "StockAdjustment": {
+    "kind": "r",
+    "columns": [
+      "actor_id",
+      "created_at",
+      "created_receipt_id",
+      "id",
+      "kind",
+      "reason",
+      "user_id"
+    ]
+  },
+  "StockAdjustmentAllocation": {
+    "kind": "r",
+    "columns": [
+      "adjustment_id",
+      "condition",
+      "cost_provenance",
+      "lot_id",
+      "quantity",
+      "source_unit_cost_cents",
+      "variant_id"
+    ]
+  },
+  "StockVersion": {
+    "kind": "r",
+    "columns": [
+      "user_id",
+      "variant_id",
+      "version"
+    ]
+  },
+  "Transfer": {
+    "kind": "r",
+    "columns": [
+      "buyer_cost_cents",
+      "completed_cause",
+      "condition",
+      "created_at",
+      "created_receipt_id",
+      "from_user_id",
+      "id",
+      "quantity",
+      "reservation_id",
+      "reservation_revision_id",
+      "to_user_id",
+      "variant_id"
+    ]
+  },
+  "User": {
+    "kind": "r",
+    "columns": [
+      "auth_provider",
+      "created_at",
+      "disabled_at",
+      "email_norm",
+      "google_sub",
+      "id",
+      "operator",
+      "password_hash"
+    ]
+  },
+  "UserProfile": {
+    "kind": "r",
+    "columns": [
+      "contact_visibility",
+      "contacts",
+      "display_name",
+      "user_id"
+    ]
+  },
+  "Variant": {
+    "kind": "r",
+    "columns": [
+      "finish",
+      "id",
+      "language",
+      "printing_id"
+    ]
+  },
+  "VariantPolicy": {
+    "kind": "r",
+    "columns": [
+      "game_code",
+      "keep_default",
+      "user_id"
+    ]
+  },
+  "WorkerJob": {
+    "kind": "r",
+    "columns": [
+      "accepted_count",
+      "attempted_count",
+      "attempts",
+      "code_version",
+      "completed_at",
+      "cursor",
+      "fence",
+      "id",
+      "kind",
+      "last_error",
+      "lease_until",
+      "mapping_version",
+      "quarantine_count",
+      "retried_count",
+      "retries",
+      "run_id",
+      "snapshot_version",
+      "source",
+      "started_at",
+      "status"
+    ]
+  }
+}
