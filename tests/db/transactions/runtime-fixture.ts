@@ -8,13 +8,21 @@ import { kernelFixture } from "./kernel-fixture";
 import { reverseDeal } from "./reverse-deal";
 import { jobSignatures, provisionJobOwner } from "../../../prisma/provision-job-owner";
 import { observeCommittedWrites } from "./write-observer";
+import { seed } from '../schema/fixtures';
 
-export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string; outboxOnly?: boolean; absentBuyerStock?: boolean; reverseDeal?: boolean } = {}) {
+export async function runtimeFixture(options: { freshOwner?: boolean; connectionString?: string; outboxOnly?: boolean; absentBuyerStock?: boolean; reverseDeal?: boolean; sharedSellerFixture?:boolean } = {}) {
+  const started=performance.now();
+  const mark=(stage:string)=>console.info('runtime fixture stage',JSON.stringify({stage,ms:performance.now()-started}));
+  mark('fixture.start');
   const f = await kernelFixture();
+  mark('fixture.kernel-seed-ready');
   const buyerSession=randomUUID();
   await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,\'buyer-token\',now()+interval \'1 hour\',NULL)',[buyerSession,f.ids.buyer]);
   if(options.absentBuyerStock) await f.db.c.query('DELETE FROM "StockVersion" WHERE user_id=$1',[f.ids.buyer]);
   const reverseIds=options.reverseDeal ? await reverseDeal(f.db.c,f.ids) : undefined;
+  const extraIds=options.sharedSellerFixture?await seed(f.db.c,{seller:f.ids.seller,principal:f.ids.principal,name:'shared-seller-second-variant'}):undefined;
+  const unrelatedIds=options.sharedSellerFixture?await seed(f.db.c,{seller:f.ids.seller,principal:f.ids.principal,name:'shared-seller-unrelated-variant'}):undefined;
+  if(extraIds)await f.db.c.query('DELETE FROM "StockVersion" WHERE user_id=$1',[extraIds.buyer]);
   if (options.freshOwner) {
     const user=randomUUID();
     await f.db.c.query('INSERT INTO "User"(id) VALUES ($1)',[user]);
@@ -41,10 +49,11 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
   const a = new pg.Client(settings); const b = new pg.Client(settings);
   let flushWrites:(()=>Promise<void>)|undefined;
   const cleanup = async () => {
+    mark('fixture.close.start');
     await runtime.$disconnect(); await a.end(); await b.end(); await f.db.c.query("ROLLBACK");
     if(flushWrites) await flushWrites();
     await f.close();
-    try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
+    try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end();mark('fixture.close.end'); }
   };
   try {
     // End the explicitly isolated migrator seed phase BEFORE provisioning.
@@ -58,6 +67,7 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     await provisionValidatorOwners(f.db.c,f.db.schema,validators);
     await provisionGuardOwner(f.db.c,f.db.schema,guard);
     await provisionJobOwner(f.db.c,f.db.schema,jobOwner,guard);
+    mark('fixture.provisioned');
     // Synthetic commands ONLY in uniquely isolated test schemas. Migration
     // ships an empty registry and never enables Fixture commands in production.
     if (!/^test_[0-9a-f]{32}$/.test(f.db.schema)) throw new Error("FIXTURE_SCHEMA_REQUIRED");
@@ -81,8 +91,11 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     await f.db.c.query(`GRANT UPDATE ON "Reservation","Lot" TO "${role}"`);
     await f.db.c.query("COMMIT");
 
+    mark('fixture.observer.start');
     flushWrites=await observeCommittedWrites(f.db.c,f.db.schema);
+    mark('fixture.observer.end');
     await a.connect(); await b.connect();
-    return { ...f,jobOwner,reverseIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
+    mark('fixture.ready');
+    return { ...f,jobOwner,reverseIds,extraIds,unrelatedIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
   } catch (error) { await cleanup(); throw error; }
 }

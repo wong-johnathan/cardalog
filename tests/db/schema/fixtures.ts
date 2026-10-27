@@ -21,10 +21,11 @@ export async function database() {
   await c.query("COMMIT");
   return { c, schema, close: async () => { await c.query("ROLLBACK"); await c.query(`DROP SCHEMA "${schema}" CASCADE`); await c.query(`DROP SCHEMA "${schema}_guard" CASCADE`); await c.query(`DROP SCHEMA "${schema}_jobs" CASCADE`); await c.end(); } };
 }
-export async function seed(c: pg.Client) {
+export async function seed(c: pg.Client, shared?: {seller:ReturnType<typeof randomUUID>;principal:ReturnType<typeof randomUUID>;name:string}) {
   const ids = { seller: randomUUID(), buyer: randomUUID(), variant: randomUUID(), card: randomUUID(), printing: randomUUID(),
     lot: randomUUID(), listing: randomUUID(), reservation: randomUUID(), revision: randomUUID(), allocation: randomUUID(),
     principal: randomUUID(), receipt: randomUUID() };
+  if(shared){ids.seller=shared.seller;ids.principal=shared.principal;}
   // Isolated migrator-only synthetic pre-guard history. PostgreSQL cannot ALTER
   // a table with pending deferred events, so bracket the seed transaction with
   // DDL transactions and restore in finally. Never use this on a runtime DB.
@@ -38,10 +39,13 @@ export async function seed(c: pg.Client) {
   }
   await c.query("BEGIN");
   try {
-  await c.query('INSERT INTO "User"(id) VALUES ($1),($2)', [ids.seller, ids.buyer]);
-  await c.query('INSERT INTO "MutationPrincipal" VALUES ($1,\'USER\',$2,NULL)', [ids.principal,ids.seller]);
-  await c.query('INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome) VALUES ($1,$2,\'Reserve.v1\',\'fixture\',$3,\'Reservation\',$4,0,\'ACCEPTED\')', [ids.receipt,ids.principal,"a".repeat(64),ids.reservation]);
-  await c.query('INSERT INTO "Card"(id,game_code,name) VALUES ($1,\'MTG\',\'fixture\')', [ids.card]);
+  if(shared)await c.query('INSERT INTO "User"(id) VALUES ($1)',[ids.buyer]);
+  else {
+    await c.query('INSERT INTO "User"(id) VALUES ($1),($2)', [ids.seller, ids.buyer]);
+    await c.query('INSERT INTO "MutationPrincipal" VALUES ($1,\'USER\',$2,NULL)', [ids.principal,ids.seller]);
+  }
+  await c.query('INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome) VALUES ($1,$2,\'Reserve.v1\',$5,$3,\'Reservation\',$4,0,\'ACCEPTED\')', [ids.receipt,ids.principal,"a".repeat(64),ids.reservation,shared?.name??'fixture']);
+  await c.query('INSERT INTO "Card"(id,game_code,name) VALUES ($1,\'MTG\',$2)', [ids.card,shared?.name??'fixture']);
   await c.query('INSERT INTO "Printing"(id,card_id,set_code,collector_number,language) VALUES ($1,$2,\'SET\',\'01a\',\'en\')', [ids.printing,ids.card]);
   await c.query('INSERT INTO "Variant" VALUES ($1,$2,\'NORMAL\',\'en\')', [ids.variant,ids.printing]);
   await c.query('INSERT INTO "StockVersion" VALUES ($1,$3,0),($2,$3,0)', [ids.seller,ids.buyer,ids.variant]);

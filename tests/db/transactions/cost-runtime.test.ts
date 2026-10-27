@@ -141,28 +141,71 @@ test('cost correction fault rolls back audit, accepted successors, lot and recei
 
 type F=Awaited<ReturnType<typeof fixture>>;
 type Definition=GuardedDefinition<{value:number},unknown>;
+test('serialized pre-discover child rejection preserves original failure and joins both children',async()=>{
+  const f=await fixture(250);
+  try {
+    const start=performance.now();
+    await expect(serialized(f,f.definition,{...f.definition,command:'invalid-command'})).rejects.toThrow('INVALID_COMMAND');
+    expect(performance.now()-start).toBeLessThan(5000);
+    // A is deliberately released to COMMIT, not rolled back. B never enters.
+    expect((await f.a.query('SELECT count(*)::int n FROM "CostCorrection"')).rows[0].n).toBe(1);
+    expect((await f.a.query('SELECT client_key FROM "MutationReceipt" WHERE command=\'CostFixture.v1\'')).rows).toEqual([{client_key:'race-first'}]);
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "${f.db.schema}_guard".context WHERE client_key='race-second'`)).rows[0].n).toBe(0);
+    await f.db.c.query('BEGIN');
+    expect((await f.db.c.query('SELECT id FROM "User" WHERE id=$1 FOR UPDATE NOWAIT',[f.ids.seller])).rowCount).toBe(1);
+    expect((await f.db.c.query('SELECT id FROM "Lot" WHERE id=$1 FOR UPDATE NOWAIT',[f.ids.lot])).rowCount).toBe(1);
+    expect((await f.db.c.query('SELECT version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2 FOR UPDATE NOWAIT',[f.ids.seller,f.ids.variant])).rowCount).toBe(1);
+    expect((await f.db.c.query('SELECT id FROM "Listing" WHERE id=ANY($1::uuid[]) FOR UPDATE NOWAIT',[[f.ids.listing,f.other.listing]])).rowCount).toBe(2);
+    expect((await f.db.c.query('SELECT id FROM "Reservation" WHERE id=ANY($1::uuid[]) FOR UPDATE NOWAIT',[[f.ids.reservation,f.other.reservation]])).rowCount).toBe(2);
+    await f.db.c.query('ROLLBACK');
+  } finally {await f.close();}
+});
 async function serialized(f:F,first:Definition,second:Definition,secondForbidden=false) {
   let announce!:()=>void, release!:()=>void, foundPid!:(pid:number)=>void;
   const entered=new Promise<void>(r=>{announce=r;});
   const held=new Promise<void>(r=>{release=r;});
   const pidReady=new Promise<number>(r=>{foundPid=r;});
-  const a=executeGuarded(f.runtime,{...first,validateNew:async(tx,input)=>{await first.validateNew(tx,input);announce();await held;}},'race-first',{value:1});
+  const stages:{stage:string;ms:number}[]=[],started=performance.now();
+  const mark=(stage:string)=>stages.push({stage,ms:performance.now()-started});
+  const ownedPids=new Set<number>();
+  let diagnostic:Promise<void>|undefined;
+  const snapshot=async()=>{
+    const pids=[...ownedPids];
+    if(!pids.length)return;
+    const waits=(await f.db.c.query('SELECT pid,wait_event_type,wait_event,pg_blocking_pids(pid) blockers FROM pg_stat_activity WHERE pid=ANY($1::int[])',[pids])).rows;
+    const locks=(await f.db.c.query('SELECT pid,locktype,mode,granted,relation::regclass::text relation FROM pg_locks WHERE pid=ANY($1::int[])',[pids])).rows;
+    console.info('serialized owned near-deadline',JSON.stringify({ms:performance.now()-started,waits,locks}));
+  };
+  const timer=setTimeout(()=>{diagnostic=snapshot().catch(()=>{mark('diagnostic.failed');});},12000);timer.unref();
+  mark('first.start');
+  const a=executeGuarded(f.runtime,{...first,discover:async(tx,input)=>{const [row]=await tx.$queryRawUnsafe<{pid:number}[]>('SELECT pg_backend_pid() pid');ownedPids.add(row!.pid);mark('first.discovery');return first.discover(tx,input);},authorize:async(tx,input)=>{mark('first.entry.complete');await first.authorize(tx,input);},validateNew:async(tx,input)=>{await first.validateNew(tx,input);mark('first.prepare.READY');announce();await held;},project:async(tx,effect,input)=>{const current=await first.project(tx,effect,input);mark('first.DML.receipt.project.complete');return current;}},'race-first',{value:1});
   const settledA=a.then(value=>({value}),error=>({error}));
   let settledB:Promise<unknown>|undefined;
   try {
-    await Promise.race([entered,settledA.then(()=>{throw new Error('first never reached READY');})]);
-    const b=executeGuarded(f.runtime,{...second,discover:async(tx,input)=>{const [row]=await tx.$queryRawUnsafe<{pid:number}[]>('SELECT pg_backend_pid() pid');foundPid(row!.pid);return second.discover(tx,input);}},'race-second',{value:1});
+    await Promise.race([entered,settledA.then(result=>{if('error' in result)throw result.error;throw new Error('first never reached READY');})]);
+    mark('second.start');
+    const b=executeGuarded(f.runtime,{...second,discover:async(tx,input)=>{const [row]=await tx.$queryRawUnsafe<{pid:number}[]>('SELECT pg_backend_pid() pid');ownedPids.add(row!.pid);mark('second.PID.discovery');foundPid(row!.pid);return second.discover(tx,input);},authorize:async(tx,input)=>{mark('second.entry.complete');await second.authorize(tx,input);},validateNew:async(tx,input)=>{mark('second.prepare.READY');await second.validateNew(tx,input);},project:async(tx,effect,input)=>{const current=await second.project(tx,effect,input);mark('second.DML.receipt.project.complete');return current;}},'race-second',{value:1});
     settledB=b.then(value=>({value}),error=>({error}));
-    const pid=await pidReady;
+    const pid=await Promise.race([pidReady,settledB.then(result=>{
+      if(result && typeof result==='object' && 'error' in result)throw result.error;
+      throw new Error('second settled before required PID discovery');
+    })]);
     let blocked=false;
     for(let n=0;n<100;n++) {blocked=(await f.db.c.query('SELECT cardinality(pg_blocking_pids($1))>0 blocked',[pid])).rows[0].blocked;if(blocked)break;await delay(10);}
+    mark('second.blocker-observed');
     expect(blocked).toBe(true);
-    release();
+    mark('release.normal');release();
     const [firstResult,secondResult]=await Promise.all([settledA,settledB]);
     expect(firstResult).toHaveProperty('value');
     if(secondForbidden) expect(secondResult).toMatchObject({error:{message:expect.stringContaining('FORBIDDEN')}});
     else expect(secondResult).toHaveProperty('value');
-  } finally {release();await settledA;await settledB;}
+  } finally {
+    clearTimeout(timer);
+    mark('release');release();
+    await Promise.all([settledA.then(()=>mark('first.settled')),settledB?.then(()=>mark('second.settled'))]);
+    await diagnostic;
+    console.info('serialized stages',JSON.stringify(stages));
+  }
 }
 
 function confirmation(f:F):Definition {
