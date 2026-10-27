@@ -37,6 +37,7 @@ export async function provisionJobOwner(c:pg.Client,schema:string,owner:string,g
     await c.query(`GRANT SELECT(xid,backend,login,phase,command,recipe,job_id,job_run,job_fence) ON ${q(g)}.context TO ${q(owner)}`);
     await c.query(`GRANT SELECT(login,command,recipe,revision) ON ${q(g)}.command TO ${q(owner)}`);
     await c.query(`GRANT SELECT(recipe,relation_name,operation) ON ${q(g)}.permission TO ${q(owner)}`);
+    await c.query(`GRANT SELECT(xid,relation_name,operation,tuple),DELETE ON ${q(g)}.ticket TO ${q(owner)}`);
     await c.query(`GRANT USAGE ON SCHEMA ${q(jobs)} TO ${q(guard)}`);
     await c.query(`GRANT SELECT(xid,backend,login,phase,operation,ticket,admitted),UPDATE(ticket,admitted) ON ${q(jobs)}.context TO ${q(guard)}`);
     await c.query(`GRANT SELECT(login,subject_id) ON ${q(jobs)}.subject_capability TO ${q(guard)}`);

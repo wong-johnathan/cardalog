@@ -22,6 +22,7 @@ test('installed table/operation/recipe inventory is closed to observed objects a
       INVENTORY:['../inventory/mutations.test.ts','../inventory/guards.test.ts','../inventory/privacy.test.ts'],
       ADJUST:['deal-runtime.test.ts','deals-b4.test.ts'],CANCEL:['deal-runtime.test.ts','deals-b4.test.ts'],FINANCIAL_CORRECTION:['deal-runtime.test.ts','deals-b4.test.ts'],
       MESSAGE:['../social/service.test.ts'],TRUST:['../social/service.test.ts'],REPORT:['../social/service.test.ts'],MODERATION:['../social/service.test.ts'],
+      INGESTION:['../ingestion/ingestion.test.ts'],
       SESSION_LOGIN:['../auth/auth-lifecycle.test.ts'],SESSION_LOGOUT:['../auth/auth-lifecycle.test.ts'],TOKEN_ISSUE:['../auth/auth-lifecycle.test.ts'],
       PASSWORD_RESET:['../auth/auth-lifecycle.test.ts'],PASSWORD_CHANGE:['../auth/auth-lifecycle.test.ts'],TOKEN_CONSUME:['../auth/auth-lifecycle.test.ts'],
       PREFERENCES:['../auth/auth-lifecycle.test.ts'],
