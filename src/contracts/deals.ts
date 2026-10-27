@@ -22,6 +22,7 @@ const AgreedPriceSchema = z.string().refine((value) => {
 
 export const ReservePreviewRequestSchema = z.strictObject({
   listing_id: IdSchema,
+  buyer_id: IdSchema,
   quantity: QuantitySchema,
   agreed_unit_price_cents: AgreedPriceSchema,
   expected_listing_version: VersionSchema,

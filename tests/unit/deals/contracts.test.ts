@@ -9,29 +9,30 @@ const key = "deal-key";
 const listing = "00000000-0000-4000-8000-000000000001";
 const reservation = "00000000-0000-4000-8000-000000000002";
 const lot = "00000000-0000-4000-8000-000000000003";
+const buyer = "00000000-0000-4000-8000-000000000004";
 
 describe("deals contract boundary matrix", () => {
   test("reserve preview request accepts valid shape", () => {
     expect(ReservePreviewRequestSchema.safeParse({
-      listing_id: listing, quantity: 3, agreed_unit_price_cents: "2500",
+      listing_id: listing, buyer_id: buyer, quantity: 3, agreed_unit_price_cents: "2500",
       expected_listing_version: 0, expected_stock_version: 0,
     }).success).toBe(true);
   });
   test("reserve preview rejects extra fields, negative/float price, zero quantity", () => {
     expect(ReservePreviewRequestSchema.safeParse({
-      listing_id: listing, quantity: 3, agreed_unit_price_cents: "2500",
+      listing_id: listing, buyer_id: buyer, quantity: 3, agreed_unit_price_cents: "2500",
       expected_listing_version: 0, expected_stock_version: 0, owner: "x",
     }).success).toBe(false);
     expect(ReservePreviewRequestSchema.safeParse({
-      listing_id: listing, quantity: 3, agreed_unit_price_cents: "-5",
+      listing_id: listing, buyer_id: buyer, quantity: 3, agreed_unit_price_cents: "-5",
       expected_listing_version: 0, expected_stock_version: 0,
     }).success).toBe(false);
     expect(ReservePreviewRequestSchema.safeParse({
-      listing_id: listing, quantity: 0, agreed_unit_price_cents: "2500",
+      listing_id: listing, buyer_id: buyer, quantity: 0, agreed_unit_price_cents: "2500",
       expected_listing_version: 0, expected_stock_version: 0,
     }).success).toBe(false);
     expect(ReservePreviewRequestSchema.safeParse({
-      listing_id: listing, quantity: 3, agreed_unit_price_cents: "25.50",
+      listing_id: listing, buyer_id: buyer, quantity: 3, agreed_unit_price_cents: "25.50",
       expected_listing_version: 0, expected_stock_version: 0,
     }).success).toBe(false);
   });
