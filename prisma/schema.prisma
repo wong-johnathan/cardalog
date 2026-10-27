@@ -1,0 +1,751 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/server/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model AuthToken {
+  id          String    @id @db.Uuid
+  user_id     String    @db.Uuid
+  kind        String
+  token_hash  String    @unique
+  expires_at  DateTime  @db.Timestamptz(6)
+  consumed_at DateTime? @db.Timestamptz(6)
+  User        User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model Card {
+  id              String     @id @db.Uuid
+  game_code       GameCode
+  name            String
+  gameplay_fields Json       @default("{}")
+  Game            Game       @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  Printing        Printing[]
+
+  @@unique([game_code, name])
+  @@unique([id, game_code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Conversation {
+  id                                String          @id @db.Uuid
+  listing_id                        String          @db.Uuid
+  buyer_id                          String          @db.Uuid
+  seller_id                         String          @db.Uuid
+  User_Conversation_buyer_idToUser  User            @relation("Conversation_buyer_idToUser", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Listing                           Listing         @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  User_Conversation_seller_idToUser User            @relation("Conversation_seller_idToUser", fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Message                           Message[]
+  ReadWatermark                     ReadWatermark[]
+
+  @@unique([listing_id, buyer_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model CostCorrection {
+  id                  String                @id @db.Uuid
+  lot_id              String                @db.Uuid
+  before_cents        BigInt?
+  after_cents         BigInt?
+  before_provenance   CostProvenance
+  after_provenance    CostProvenance
+  prior_cost_version  Int
+  reason              String
+  actor_id            String                @db.Uuid
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  created_receipt_id  String                @unique @db.Uuid
+  User                User                  @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  MutationReceipt     MutationReceipt       @relation(fields: [created_receipt_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Lot                 Lot                   @relation(fields: [lot_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ReservationRevision ReservationRevision[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model DeletionRecord {
+  subject_id           String             @id @db.Uuid
+  effective_deleted_at DateTime?          @db.Timestamptz(6)
+  purge_at             DateTime?          @db.Timestamptz(6)
+  phase                String
+  cursor               String?
+  attempts             Int                @default(0)
+  fence                BigInt             @default(0)
+  run_id               String?            @db.Uuid
+  lease_until          DateTime?          @db.Timestamptz(6)
+  User                 User               @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  RetainedEvidence     RetainedEvidence[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model FinancialCorrection {
+  id                 String          @id @db.Uuid
+  ledger_entry_id    String          @db.Uuid
+  before             Json
+  after              Json
+  reason             String
+  actor_id           String          @db.Uuid
+  created_at         DateTime        @default(now()) @db.Timestamptz(6)
+  created_receipt_id String          @unique @db.Uuid
+  User               User            @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  MutationReceipt    MutationReceipt @relation(fields: [created_receipt_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  LedgerEntry        LedgerEntry     @relation(fields: [ledger_entry_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model Game {
+  code           GameCode         @id
+  display_name   String
+  Card           Card[]
+  PreferredGame  PreferredGame[]
+  Quarantine     Quarantine[]
+  SourceIdentity SourceIdentity[]
+  VariantPolicy  VariantPolicy[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model KeepOverride {
+  user_id    String  @db.Uuid
+  variant_id String  @db.Uuid
+  keep       Int?
+  User       User    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant    Variant @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, variant_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model LedgerEntry {
+  id                  String                @id @db.Uuid
+  user_id             String                @db.Uuid
+  kind                String
+  variant_id          String                @db.Uuid
+  condition           Condition
+  quantity            Int
+  proceeds_cents      BigInt
+  cost_cents          BigInt
+  gross_cents         BigInt
+  reservation_id      String?               @db.Uuid
+  transfer_id         String?               @db.Uuid
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  evidence            Json                  @default("{}")
+  FinancialCorrection FinancialCorrection[]
+  Reservation         Reservation?          @relation(fields: [reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Transfer            Transfer?             @relation(fields: [transfer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  User                User                  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant             Variant               @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([transfer_id, user_id, kind])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Listing {
+  id               String         @id @db.Uuid
+  seller_id        String         @db.Uuid
+  variant_id       String         @db.Uuid
+  condition        Condition
+  quantity         Int
+  unit_price_cents BigInt
+  currency         String         @default("USD")
+  location         String?
+  note             String?
+  status           ListingStatus
+  version          Int            @default(0)
+  Conversation     Conversation[]
+  User             User           @relation(fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant          Variant        @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ListingPhoto     ListingPhoto[]
+  Reservation      Reservation[]
+
+  @@unique([id, seller_id, variant_id, condition])
+  @@index([seller_id, variant_id, condition, status], map: "listing_stock")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ListingPhoto {
+  id         String  @id @db.Uuid
+  listing_id String  @db.Uuid
+  object_key String  @unique
+  position   Int
+  label      String
+  Listing    Listing @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([listing_id, position])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Lot {
+  id                        String                      @id @db.Uuid
+  user_id                   String                      @db.Uuid
+  variant_id                String                      @db.Uuid
+  condition                 Condition
+  quantity                  Int
+  unit_cost_cents           BigInt?
+  cost_provenance           CostProvenance
+  cost_version              Int                         @default(0)
+  acquired_at               DateTime                    @db.Timestamptz(6)
+  fifo_tie_id               String                      @db.Uuid
+  source_tx_id              String?                     @unique @db.Uuid
+  version                   Int                         @default(0)
+  CostCorrection            CostCorrection[]
+  User                      User                        @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant                   Variant                     @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Transfer                  Transfer?                   @relation(fields: [source_tx_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "lot_source_transfer_fk")
+  ReservationAllocation     ReservationAllocation[]
+  SaleAllocation            SaleAllocation[]
+  StockAdjustmentAllocation StockAdjustmentAllocation[]
+
+  @@unique([id, user_id, variant_id, condition])
+  @@index([user_id, variant_id, condition, acquired_at, fifo_tie_id, id], map: "lot_fifo")
+}
+
+model Message {
+  id              String          @id @db.Uuid
+  conversation_id String          @db.Uuid
+  sender_id       String?         @db.Uuid
+  kind            String
+  body            String?
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  Conversation    Conversation    @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  User            User?           @relation(fields: [sender_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ReadWatermark   ReadWatermark[]
+
+  @@unique([id, conversation_id])
+}
+
+model ModerationAction {
+  id          String   @id @db.Uuid
+  report_id   String   @db.Uuid
+  operator_id String?  @db.Uuid
+  action      String
+  effect      String
+  reason      String
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  User        User?    @relation(fields: [operator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Report      Report   @relation(fields: [report_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model MutationPrincipal {
+  id              String            @id @db.Uuid
+  kind            PrincipalKind
+  user_id         String?           @unique @db.Uuid
+  service_name    String?           @unique
+  User            User?             @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  MutationReceipt MutationReceipt[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model MutationReceipt {
+  id                  String               @id @db.Uuid
+  principal_id        String               @db.Uuid
+  command             String
+  client_key          String
+  payload_hash        String
+  resource_kind       String
+  resource_id         String               @db.Uuid
+  result_version      Int
+  outcome             String
+  created_at          DateTime             @default(now()) @db.Timestamptz(6)
+  CostCorrection      CostCorrection?
+  FinancialCorrection FinancialCorrection?
+  MutationPrincipal   MutationPrincipal    @relation(fields: [principal_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Reservation         Reservation?
+  StockAdjustment     StockAdjustment?
+  Transfer            Transfer?
+
+  @@unique([principal_id, command, client_key])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Outbox {
+  id            String @id @db.Uuid
+  event_type    String
+  payload       Json
+  effect_type   String
+  effect_id     String @db.Uuid
+  event_ordinal Int
+  status        String
+  attempts      Int    @default(0)
+
+  @@unique([effect_type, effect_id, event_type, event_ordinal])
+}
+
+model PreferredGame {
+  user_id   String    @id @db.Uuid
+  game_code GameCode?
+  Game      Game?     @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  User      User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model PricePoint {
+  id           String   @id @db.Uuid
+  variant_id   String   @db.Uuid
+  source       String
+  currency     String
+  quote_type   String
+  source_scope String
+  value_cents  BigInt?
+  as_of        DateTime @db.Timestamptz(6)
+  ingested_at  DateTime @default(now()) @db.Timestamptz(6)
+  Variant      Variant  @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([variant_id, source, currency, quote_type, as_of])
+  @@index([variant_id, currency, quote_type, as_of(sort: Desc)], map: "price_current")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Printing {
+  id               String    @id @db.Uuid
+  card_id          String    @db.Uuid
+  set_code         String
+  collector_number String
+  language         String
+  release_date     DateTime? @db.Date
+  is_promo         Boolean   @default(false)
+  faces            Json      @default("[]")
+  Card             Card      @relation(fields: [card_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant          Variant[]
+
+  @@unique([card_id, set_code, collector_number, language])
+  @@unique([id, language])
+  @@index([set_code], map: "printing_set")
+}
+
+model Quarantine {
+  id              String   @id @db.Uuid
+  game_code       GameCode
+  source          String
+  source_id       String
+  reason          String
+  payload_ref     String?
+  mapping_version String
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  Game            Game     @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model ReadWatermark {
+  user_id              String       @db.Uuid
+  conversation_id      String       @db.Uuid
+  last_read_message_id String       @db.Uuid
+  Conversation         Conversation @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Message              Message      @relation(fields: [last_read_message_id, conversation_id], references: [id, conversation_id], onDelete: NoAction, onUpdate: NoAction)
+  User                 User         @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, conversation_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Reference {
+  id                              String  @id @db.Uuid
+  author_id                       String  @db.Uuid
+  subject_id                      String  @db.Uuid
+  body                            String?
+  User_Reference_author_idToUser  User    @relation("Reference_author_idToUser", fields: [author_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  User_Reference_subject_idToUser User    @relation("Reference_subject_idToUser", fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model Report {
+  id               String             @id @db.Uuid
+  reporter_id      String?            @db.Uuid
+  target_kind      String
+  target_id        String             @db.Uuid
+  reason           String
+  status           String
+  ModerationAction ModerationAction[]
+  User             User?              @relation(fields: [reporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model Reservation {
+  id                                                                           String                  @id @db.Uuid
+  listing_id                                                                   String                  @db.Uuid
+  buyer_id                                                                     String                  @db.Uuid
+  seller_id                                                                    String                  @db.Uuid
+  variant_id                                                                   String                  @db.Uuid
+  condition                                                                    Condition
+  quantity                                                                     Int
+  agreed_unit_price_cents                                                      BigInt
+  status                                                                       ReservationStatus
+  sold_at                                                                      DateTime                @db.Timestamptz(6)
+  due_at                                                                       DateTime                @db.Timestamptz(6)
+  completed_at                                                                 DateTime?               @db.Timestamptz(6)
+  completed_cause                                                              String?
+  cancellation_reason                                                          String?
+  original_revision_id                                                         String                  @db.Uuid
+  current_revision_id                                                          String                  @db.Uuid
+  created_receipt_id                                                           String                  @unique @db.Uuid
+  version                                                                      Int                     @default(0)
+  LedgerEntry                                                                  LedgerEntry[]
+  User_Reservation_buyer_idToUser                                              User                    @relation("Reservation_buyer_idToUser", fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  MutationReceipt                                                              MutationReceipt         @relation(fields: [created_receipt_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Listing                                                                      Listing                 @relation(fields: [listing_id, seller_id, variant_id, condition], references: [id, seller_id, variant_id, condition], onDelete: NoAction, onUpdate: NoAction)
+  User_Reservation_seller_idToUser                                             User                    @relation("Reservation_seller_idToUser", fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant                                                                      Variant                 @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ReservationRevision_Reservation_id_current_revision_idToReservationRevision  ReservationRevision     @relation("Reservation_id_current_revision_idToReservationRevision", fields: [id, current_revision_id], references: [reservation_id, id], onDelete: NoAction, onUpdate: NoAction, map: "reservation_current_revision_fk")
+  ReservationRevision_Reservation_id_original_revision_idToReservationRevision ReservationRevision     @relation("Reservation_id_original_revision_idToReservationRevision", fields: [id, original_revision_id], references: [reservation_id, id], onDelete: NoAction, onUpdate: NoAction, map: "reservation_original_revision_fk")
+  ReservationAllocation                                                        ReservationAllocation[]
+  ReservationRevision_ReservationRevision_reservation_idToReservation          ReservationRevision[]   @relation("ReservationRevision_reservation_idToReservation")
+  Review                                                                       Review[]
+  Transfer                                                                     Transfer?
+
+  @@unique([id, current_revision_id])
+  @@unique([id, original_revision_id])
+  @@unique([id, seller_id, variant_id, condition])
+  @@index([buyer_id, status, id], map: "reservation_buyer")
+  @@index([due_at, id], map: "reservation_due", where: raw("(status = 'PENDING'::\"ReservationStatus\")"))
+  @@index([seller_id, variant_id, condition, status, current_revision_id], map: "reservation_pins")
+  @@index([seller_id, status, id], map: "reservation_seller")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ReservationAllocation {
+  id                        String              @id @db.Uuid
+  reservation_id            String              @db.Uuid
+  revision_id               String              @db.Uuid
+  lot_id                    String              @db.Uuid
+  seller_id                 String              @db.Uuid
+  variant_id                String              @db.Uuid
+  condition                 Condition
+  ordinal                   Int
+  quantity                  Int
+  source_unit_cost_cents    BigInt?
+  cost_provenance           CostProvenance
+  effective_unit_cost_cents BigInt
+  defaulted                 Boolean
+  lot_cost_version          Int
+  lot_version_at_accept     Int
+  Lot                       Lot                 @relation(fields: [lot_id, seller_id, variant_id, condition], references: [id, user_id, variant_id, condition], onDelete: NoAction, onUpdate: NoAction)
+  ReservationRevision       ReservationRevision @relation(fields: [reservation_id, revision_id], references: [reservation_id, id], onDelete: NoAction, onUpdate: NoAction)
+  Reservation               Reservation         @relation(fields: [reservation_id, seller_id, variant_id, condition], references: [id, seller_id, variant_id, condition], onDelete: NoAction, onUpdate: NoAction)
+  SaleAllocation            SaleAllocation?
+
+  @@unique([revision_id, lot_id])
+  @@unique([revision_id, ordinal])
+  @@index([lot_id, revision_id], map: "allocation_lot")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ReservationRevision {
+  id                                                                   String                  @id @db.Uuid
+  reservation_id                                                       String                  @db.Uuid
+  revision_no                                                          Int
+  quantity                                                             Int
+  agreed_unit_price_cents                                              BigInt
+  effective_cost_total_cents                                           BigInt
+  recorded_quantity                                                    Int
+  defaulted_quantity                                                   Int
+  actor_id                                                             String                  @db.Uuid
+  cause                                                                String
+  prior_revision_id                                                    String?                 @db.Uuid
+  cost_correction_id                                                   String?                 @db.Uuid
+  accepted_at                                                          DateTime                @default(now()) @db.Timestamptz(6)
+  Reservation_Reservation_id_current_revision_idToReservationRevision  Reservation?            @relation("Reservation_id_current_revision_idToReservationRevision")
+  Reservation_Reservation_id_original_revision_idToReservationRevision Reservation?            @relation("Reservation_id_original_revision_idToReservationRevision")
+  ReservationAllocation                                                ReservationAllocation[]
+  User                                                                 User                    @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CostCorrection                                                       CostCorrection?         @relation(fields: [cost_correction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Reservation_ReservationRevision_reservation_idToReservation          Reservation             @relation("ReservationRevision_reservation_idToReservation", fields: [reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ReservationRevision                                                  ReservationRevision?    @relation("ReservationRevisionToReservationRevision", fields: [reservation_id, prior_revision_id], references: [reservation_id, id], onDelete: NoAction, onUpdate: NoAction)
+  other_ReservationRevision                                            ReservationRevision[]   @relation("ReservationRevisionToReservationRevision")
+  Transfer                                                             Transfer?
+
+  @@unique([reservation_id, id])
+  @@unique([reservation_id, revision_no])
+}
+
+model RetainedEvidence {
+  subject_id         String         @db.Uuid
+  evidence_kind      String
+  opaque_evidence_id String         @db.Uuid
+  encrypted_payload  Bytes
+  key_ref            String
+  purge_at           DateTime       @db.Timestamptz(6)
+  DeletionRecord     DeletionRecord @relation(fields: [subject_id], references: [subject_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([subject_id, evidence_kind, opaque_evidence_id])
+  @@index([purge_at], map: "retained_cutoff")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Review {
+  id             String      @id @db.Uuid
+  reservation_id String      @db.Uuid
+  reviewer_id    String      @db.Uuid
+  rating         Int
+  body           String?
+  Reservation    Reservation @relation(fields: [reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  User           User        @relation(fields: [reviewer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([reservation_id, reviewer_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model SaleAllocation {
+  id                        String                @id @db.Uuid
+  transfer_id               String                @db.Uuid
+  reservation_allocation_id String                @unique @db.Uuid
+  lot_id                    String                @db.Uuid
+  variant_id                String                @db.Uuid
+  condition                 Condition
+  quantity                  Int
+  source_unit_cost_cents    BigInt?
+  cost_provenance           CostProvenance
+  effective_unit_cost_cents BigInt
+  defaulted                 Boolean
+  Lot                       Lot                   @relation(fields: [lot_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ReservationAllocation     ReservationAllocation @relation(fields: [reservation_allocation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Transfer                  Transfer              @relation(fields: [transfer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant                   Variant               @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([transfer_id, lot_id])
+}
+
+model Session {
+  id         String    @id @db.Uuid
+  user_id    String    @db.Uuid
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  User       User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model ShareSetting {
+  user_id          String   @id @db.Uuid
+  profile_public   Boolean  @default(false)
+  inventory_public Boolean  @default(false)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+  User             User     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model SourceIdentity {
+  game_code   GameCode
+  source      String
+  source_id   String
+  target_kind String
+  target_id   String   @db.Uuid
+  Game        Game     @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([game_code, source, source_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model StockAdjustment {
+  id                                  String                      @id @db.Uuid
+  user_id                             String                      @db.Uuid
+  kind                                String
+  reason                              String
+  actor_id                            String                      @db.Uuid
+  created_at                          DateTime                    @default(now()) @db.Timestamptz(6)
+  created_receipt_id                  String                      @unique @db.Uuid
+  User_StockAdjustment_actor_idToUser User                        @relation("StockAdjustment_actor_idToUser", fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  MutationReceipt                     MutationReceipt             @relation(fields: [created_receipt_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  User_StockAdjustment_user_idToUser  User                        @relation("StockAdjustment_user_idToUser", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  StockAdjustmentAllocation           StockAdjustmentAllocation[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model StockAdjustmentAllocation {
+  adjustment_id          String          @db.Uuid
+  lot_id                 String          @db.Uuid
+  variant_id             String          @db.Uuid
+  condition              Condition
+  quantity               Int
+  source_unit_cost_cents BigInt?
+  cost_provenance        CostProvenance
+  StockAdjustment        StockAdjustment @relation(fields: [adjustment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Lot                    Lot             @relation(fields: [lot_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant                Variant         @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([adjustment_id, lot_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model StockVersion {
+  user_id    String  @db.Uuid
+  variant_id String  @db.Uuid
+  version    Int     @default(0)
+  User       User    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant    Variant @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, variant_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Transfer {
+  id                               String              @id @db.Uuid
+  reservation_id                   String              @unique @db.Uuid
+  reservation_revision_id          String              @db.Uuid
+  from_user_id                     String              @db.Uuid
+  to_user_id                       String              @db.Uuid
+  variant_id                       String              @db.Uuid
+  condition                        Condition
+  quantity                         Int
+  buyer_cost_cents                 BigInt
+  completed_cause                  String
+  created_at                       DateTime            @default(now()) @db.Timestamptz(6)
+  created_receipt_id               String              @unique @db.Uuid
+  LedgerEntry                      LedgerEntry[]
+  Lot                              Lot?
+  SaleAllocation                   SaleAllocation[]
+  MutationReceipt                  MutationReceipt     @relation(fields: [created_receipt_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  User_Transfer_from_user_idToUser User                @relation("Transfer_from_user_idToUser", fields: [from_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Reservation                      Reservation         @relation(fields: [reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ReservationRevision              ReservationRevision @relation(fields: [reservation_id, reservation_revision_id], references: [reservation_id, id], onDelete: NoAction, onUpdate: NoAction)
+  User_Transfer_to_user_idToUser   User                @relation("Transfer_to_user_idToUser", fields: [to_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant                          Variant             @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([reservation_id, reservation_revision_id])
+}
+
+model User {
+  id                                             String                @id @db.Uuid
+  email_norm                                     String?               @unique
+  auth_provider                                  String?
+  google_sub                                     String?               @unique
+  password_hash                                  String?
+  disabled_at                                    DateTime?             @db.Timestamptz(6)
+  operator                                       Boolean               @default(false)
+  created_at                                     DateTime              @default(now()) @db.Timestamptz(6)
+  AuthToken                                      AuthToken[]
+  Conversation_Conversation_buyer_idToUser       Conversation[]        @relation("Conversation_buyer_idToUser")
+  Conversation_Conversation_seller_idToUser      Conversation[]        @relation("Conversation_seller_idToUser")
+  CostCorrection                                 CostCorrection[]
+  DeletionRecord                                 DeletionRecord?
+  FinancialCorrection                            FinancialCorrection[]
+  KeepOverride                                   KeepOverride[]
+  LedgerEntry                                    LedgerEntry[]
+  Listing                                        Listing[]
+  Lot                                            Lot[]
+  Message                                        Message[]
+  ModerationAction                               ModerationAction[]
+  MutationPrincipal                              MutationPrincipal?
+  PreferredGame                                  PreferredGame?
+  ReadWatermark                                  ReadWatermark[]
+  Reference_Reference_author_idToUser            Reference[]           @relation("Reference_author_idToUser")
+  Reference_Reference_subject_idToUser           Reference[]           @relation("Reference_subject_idToUser")
+  Report                                         Report[]
+  Reservation_Reservation_buyer_idToUser         Reservation[]         @relation("Reservation_buyer_idToUser")
+  Reservation_Reservation_seller_idToUser        Reservation[]         @relation("Reservation_seller_idToUser")
+  ReservationRevision                            ReservationRevision[]
+  Review                                         Review[]
+  Session                                        Session[]
+  ShareSetting                                   ShareSetting?
+  StockAdjustment_StockAdjustment_actor_idToUser StockAdjustment[]     @relation("StockAdjustment_actor_idToUser")
+  StockAdjustment_StockAdjustment_user_idToUser  StockAdjustment[]     @relation("StockAdjustment_user_idToUser")
+  StockVersion                                   StockVersion[]
+  Transfer_Transfer_from_user_idToUser           Transfer[]            @relation("Transfer_from_user_idToUser")
+  Transfer_Transfer_to_user_idToUser             Transfer[]            @relation("Transfer_to_user_idToUser")
+  UserProfile                                    UserProfile?
+  VariantPolicy                                  VariantPolicy[]
+}
+
+model UserProfile {
+  user_id            String @id @db.Uuid
+  display_name       String
+  contacts           Json   @default("{}")
+  contact_visibility Json   @default("{}")
+  User               User   @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Variant {
+  id                        String                      @id @db.Uuid
+  printing_id               String                      @db.Uuid
+  finish                    String
+  language                  String
+  KeepOverride              KeepOverride[]
+  LedgerEntry               LedgerEntry[]
+  Listing                   Listing[]
+  Lot                       Lot[]
+  PricePoint                PricePoint[]
+  Reservation               Reservation[]
+  SaleAllocation            SaleAllocation[]
+  StockAdjustmentAllocation StockAdjustmentAllocation[]
+  StockVersion              StockVersion[]
+  Transfer                  Transfer[]
+  Printing                  Printing                    @relation(fields: [printing_id, language], references: [id, language], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([printing_id, finish, language])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model VariantPolicy {
+  user_id      String   @db.Uuid
+  game_code    GameCode
+  keep_default Int
+  Game         Game     @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+  User         User     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, game_code])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model WorkerJob {
+  id               String    @id @db.Uuid
+  kind             String
+  source           String
+  run_id           String    @db.Uuid
+  cursor           String?
+  lease_until      DateTime? @db.Timestamptz(6)
+  fence            BigInt    @default(0)
+  status           String
+  retries          Int       @default(0)
+  attempts         Int       @default(0)
+  attempted_count  Int       @default(0)
+  accepted_count   Int       @default(0)
+  quarantine_count Int       @default(0)
+  retried_count    Int       @default(0)
+  snapshot_version String?
+  mapping_version  String?
+  code_version     String?
+  last_error       String?
+  started_at       DateTime? @db.Timestamptz(6)
+  completed_at     DateTime? @db.Timestamptz(6)
+
+  @@unique([kind, source, run_id])
+  @@unique([kind, source], map: "worker_active_partition", where: raw("(status = 'RUNNING'::text)"))
+}
+
+enum Condition {
+  NM
+  LP
+  MP
+  HP
+  DAMAGED
+}
+
+enum CostProvenance {
+  UNKNOWN
+  RECORDED_ZERO
+  RECORDED
+}
+
+enum GameCode {
+  MTG
+  POKEMON
+  GA
+  RIFTBOUND
+  LORCANA
+}
+
+enum ListingStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum PrincipalKind {
+  USER
+  WORKER
+}
+
+enum ReservationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
