@@ -52,7 +52,7 @@ test('auth-ui network/non-JSON/forbidden/validation failures, disabled disclosur
   await page.goto('/reset-password/confirm?reason=disabled');await expect(page.getByText('This account is unavailable. Protected actions are blocked.')).toBeVisible();
   for(const next of ['network','non-json','FORBIDDEN','VALIDATION']){
     fault=next;await fill(page,cases[3].payload);await page.locator('.auth-panel button[type="submit"]').click();
-    await expect(page.locator('.auth-panel [role="alert"]')).toContainText(next==='FORBIDDEN'?'may be disabled':next==='VALIDATION'?'not accepted':'No successful change is assumed');
+    await expect(page.locator('.auth-panel [role="alert"]')).toContainText(next==='FORBIDDEN'?'stale security token':next==='VALIDATION'?'not accepted':'No successful change is assumed');
     await cleared(page);await expect(page.locator('.auth-panel [role="alert"]')).toBeFocused();
   }
   expect(writes).toBe(4);await page.reload();await cleared(page);expect(writes).toBe(4);

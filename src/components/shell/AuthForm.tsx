@@ -4,6 +4,33 @@ import {PasswordLoginRequestSchema,PasswordRegisterRequestSchema,PasswordResetRe
 import {safeReturn} from './safe-return';
 import {useAuth} from './AppShell';
 
+// Double-submit CSRF echo (B2 double-submit pattern, TECHNICAL_DESIGN §8). The
+// server primes a readable (non-HttpOnly) SameSite=Lax `cardalog_csrf` cookie on
+// GET /api/auth/session and rotates it on login/register. Every mutating auth
+// request must echo that cookie value in the `X-CSRF-Token` header for B2's
+// mutationGuard (src/server/auth/csrf.ts); the httpOnly session token is separate
+// and never participates. These names are the closed B2 contract — keep in sync.
+const CSRF_COOKIE_NAME='cardalog_csrf';
+const CSRF_HEADER_NAME='X-CSRF-Token';
+function readCsrfToken():string|null{
+  if(typeof document==='undefined')return null;
+  for(const part of document.cookie.split(';')){
+    const trimmed=part.trim();const eq=trimmed.indexOf('=');
+    if(eq===-1)continue;
+    if(trimmed.slice(0,eq)===CSRF_COOKIE_NAME){try{return decodeURIComponent(trimmed.slice(eq+1));}catch{return null;}}
+  }
+  return null;
+}
+async function ensureCsrfToken():Promise<string|null>{
+  const present=readCsrfToken();
+  if(present)return present;
+  // Cookie not primed yet (e.g. session GET still in flight on first visit).
+  // Prime it via a session refresh, which sets the readable CSRF cookie, then
+  // re-read. A failed prime falls through to a clear 403 error on submit.
+  try{await fetch('/api/auth/session',{cache:'no-store',credentials:'same-origin'});}catch{/* submit surfaces the error */}
+  return readCsrfToken();
+}
+
 export type AuthMode='login'|'register'|'reset-request'|'reset-confirm'|'change'|'verify';
 const modes={
   login:{title:'Sign in',action:'Sign in with email',endpoint:'login',schema:PasswordLoginRequestSchema,fields:['email','password']},
@@ -62,13 +89,16 @@ export function AuthForm({mode,passwordEnabled,returnTo,reason}:{mode:AuthMode;p
     }
     inFlight.current=true;setBusy(true);
     try{
-      const response=await fetch(`/api/auth/password/${config.endpoint}`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(parsed.data)});
+      const csrf=await ensureCsrfToken();
+      const headers:Record<string,string>={'Content-Type':'application/json'};
+      if(csrf)headers[CSRF_HEADER_NAME]=csrf;
+      const response=await fetch(`/api/auth/password/${config.endpoint}`,{method:'POST',headers,credentials:'same-origin',cache:'no-store',body:JSON.stringify(parsed.data)});
       // Clear credential/token inputs after every attempt, including failure.
       for(const element of Array.from(form.elements)){if(element instanceof HTMLInputElement && (element.type==='password'||element.name==='token'))element.value='';}
       const body=await response.json();
       if(!response.ok || body.ok!==true){
         const code=body.error?.code;
-        report(code==='UNAUTHENTICATED'?'Sign-in was not accepted, or your session expired. Check your details and try again.':code==='FORBIDDEN'?'This action is unavailable. Password authentication may be disabled or this account may not have access.':code==='VALIDATION'?'The request was not accepted. Check the fields and enter your credentials again.':'This action could not be confirmed. No success is assumed. Try again.');
+        report(code==='UNAUTHENTICATED'?'Sign-in was not accepted, or your session expired. Check your details and try again.':code==='FORBIDDEN'?'Your request was rejected. This may be a stale security token — try again, or reload the page.':code==='VALIDATION'?'The request was not accepted. Check the fields and enter your credentials again.':'This action could not be confirmed. No success is assumed. Try again.');
         return;
       }
       if(mode==='login'||mode==='register'){
