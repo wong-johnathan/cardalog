@@ -1,0 +1,13 @@
+import { defineConfig } from "vitest/config";
+
+const suite = process.env.CARDALOG_TEST_SUITE;
+if (suite !== "db" && suite !== "load") throw new Error("Explicit db or load suite required");
+export default defineConfig({
+  test: {
+    environment: "node",
+    include: [`tests/${suite}/**/*.test.ts`],
+    passWithNoTests: false,
+    maxWorkers: 2,
+    testTimeout: 30000,
+  },
+});
