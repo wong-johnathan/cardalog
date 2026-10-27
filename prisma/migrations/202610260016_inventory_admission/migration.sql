@@ -14,7 +14,7 @@ INSERT INTO @g@.permission VALUES ('INVENTORY','Lot','INSERT'),('INVENTORY','Lot
 -- All physical row identities/versions/FIFO allocations are computed here after
 -- prepare_write_v1 has acquired the complete, fixed owner stock domain.
 CREATE FUNCTION @a@.plan_inventory_v1(body jsonb) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
-DECLARE c @g@.context; op text:=body->>'operation'; stamp timestamptz:=pg_catalog.clock_timestamp(); l @a@."Lot"; before_row jsonb; after_row jsonb; audit jsonb; keep_row jsonb; owned integer; keep_count integer; budget integer; requested integer; remain integer; take integer; pinned integer; condition_budget jsonb:='{}'; cond @a@."Condition"; cents bigint; provenance @a@."CostProvenance"; allowed text[]; r record;
+DECLARE c @g@.context; op text:=body->>'operation'; stamp timestamptz:=pg_catalog.clock_timestamp(); l @a@."Lot"; before_row jsonb; after_row jsonb; audit jsonb; keep_row jsonb; owned integer; keep_count integer; budget integer; requested integer; remain integer; take integer; pinned integer; condition_budget jsonb:='{}'; cond @a@."Condition"; cents bigint; provenance @a@."CostProvenance"; allowed text[]; v_unused_record record;
 BEGIN
  IF pg_catalog.current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION USING ERRCODE='0A000',MESSAGE='unsupported transaction isolation'; END IF;
  SELECT * INTO c FROM @g@.context WHERE xid=pg_catalog.pg_current_xact_id() AND backend=pg_catalog.pg_backend_pid() AND login=session_user AND recipe='INVENTORY' AND phase='READY';

@@ -29,7 +29,7 @@ export const guardColumns = {
   Variant: ["id", "printing_id", "finish"], Printing: ["id", "card_id"], Card: ["id", "game_code"],
   KeepOverride: ["user_id", "variant_id", "keep"], VariantPolicy: ["user_id", "game_code", "keep_default"],
   Listing: ["id", "seller_id", "variant_id", "version", "quantity", "condition", "unit_price_cents", "status"],
-  Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version", "quantity"],
+  Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version", "quantity", "condition"],
   ReservationRevision: ["id", "quantity", "agreed_unit_price_cents", "revision_no"],
   Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id", "source_tx_id", "quantity", "version", "condition", "cost_version", "unit_cost_cents", "cost_provenance"],
   ReservationAllocation: ["id", "reservation_id", "revision_id", "lot_id", "quantity", "seller_id", "variant_id", "condition", "ordinal", "lot_version_at_accept", "source_unit_cost_cents", "cost_provenance", "effective_unit_cost_cents", "defaulted", "lot_cost_version"],
