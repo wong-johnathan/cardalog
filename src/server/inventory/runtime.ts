@@ -5,6 +5,7 @@ import { readSessionToken } from "../auth/cookie";
 import { hashOpaqueToken } from "../auth/token";
 import { InventoryService, type InventoryActor } from "./service";
 import { handleInventoryRequest, type InventoryAction } from "./http";
+import { handleValuationRequest, InventoryValuationReader } from "./valuation";
 
 let runtime: { db: PrismaClient; key: Buffer } | undefined;
 function getRuntime() {
@@ -36,4 +37,13 @@ export function inventoryRoute(request: Request, action: InventoryAction) {
     const actor = await resolveInventoryActor(db, req);
     return actor ? new InventoryService(db, actor, key) : null;
   } });
+}
+
+export function valuationRoute(request: Request) {
+  return handleValuationRequest(request, async req => {
+    if (!readSessionToken(req.headers.get("cookie"))) return null;
+    const { db } = getRuntime();
+    const actor = await resolveInventoryActor(db, req);
+    return actor ? new InventoryValuationReader(db, actor) : null;
+  });
 }
