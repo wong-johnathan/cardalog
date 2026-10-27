@@ -71,6 +71,15 @@
     "parallel": "u",
     "body_sha256": "be607442ec783c4fb546a606049eea4aeba0f32dd39038f39d5b569105313722"
   },
+  "app.enter_inventory_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "b9546ea97b6f8e9eb60123704896e03245e3eadf95b82c9a3e63dbbf0d659999"
+  },
   "app.enter_owner_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)": {
     "result": "uuid",
     "language": "plpgsql",
@@ -169,6 +178,15 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "74409b89bea8e54f7a5c3c670016b6efcd6154c4cf1d77177d99ccd327552a9a"
+  },
+  "app.plan_inventory_v1(jsonb)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "b82b379a37460424aeaa9d027a92af8e19e19c4a79b64d37f07dc89c859ff82a"
   },
   "app.prepare_deal_domain_v1()": {
     "result": "void",
@@ -278,6 +296,15 @@
     "parallel": "u",
     "body_sha256": "aeba8ca0823ca30bd509fa5421c46e3f2b82b50592ca1a5c873e75bef31dd72c"
   },
+  "app.seal_inventory_v1(uuid)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "fa0b7ea30ac762fa88862435f9b52549a31c516df34c9d28ec44493edf896f2f"
+  },
   "app.seal_registration_v1(uuid)": {
     "result": "void",
     "language": "plpgsql",
@@ -303,7 +330,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "69609249cf50ce6251d1ffd5c572d1fcfb4906c73de392fea9999e503de9efa5"
+    "body_sha256": "805f73ad66c40601e1e9bff7d403eb91c43b96fd3bac61692bef9485c2773b86"
   },
   "app.stable_lot()": {
     "result": "trigger",
@@ -402,7 +429,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "3e79f3a6b568d56c08463940ba467221fb61d6d9b4a5937238a5547511dc21cb"
+    "body_sha256": "d3355907f6de2cb105855fd5486d23fdb624d6d8217723862331144337ac71c6"
   },
   "guard.auth_admit_v1()": {
     "result": "trigger",

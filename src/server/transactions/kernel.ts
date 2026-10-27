@@ -54,7 +54,8 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     const plan = await definition.discover(tx,input); // Nonlocking identity discovery.
     // Only installed fixed recipes; no cooperative fallback or arbitrary scope
     // arrays become database authority. COMPLETE derives parties from its row.
-    if (plan.kind !== "OWNER" && plan.kind !== "COMPLETE" && plan.kind !== "DEAL" && plan.kind !== "COST_RECONCILE" && plan.kind !== "DISABLE_CLEANUP") throw new Error("UNSUPPORTED_GUARD_RECIPE");
+    if (plan.kind !== "OWNER" && plan.kind !== "INVENTORY" && plan.kind !== "COMPLETE" && plan.kind !== "DEAL" && plan.kind !== "COST_RECONCILE" && plan.kind !== "DISABLE_CLEANUP") throw new Error("UNSUPPORTED_GUARD_RECIPE");
+    if (plan.kind === "INVENTORY" && (definition.identity.kind !== "USER" || definition.identity.user_id !== plan.owner || plan.lot_ids.length || plan.listing_ids.length || plan.reservation_ids.length)) throw new Error("FORBIDDEN");
     if (definition.identity.kind === "WORKER" && !((plan.kind === "COMPLETE" && definition.identity.job) || (plan.kind === "DISABLE_CLEANUP" && definition.identity.service_name === "disable-cleanup.v1" && !definition.identity.job))) throw new Error("FORBIDDEN");
     if (plan.kind === "DISABLE_CLEANUP" && (definition.identity.kind !== "WORKER" || plan.reservation_ids.length !== 1)) throw new Error("INVALID_CLEANUP_TARGET");
     if (plan.kind === "OWNER" && (definition.identity.kind !== "USER" || definition.identity.user_id !== plan.owner)) throw new Error("FORBIDDEN");
@@ -74,6 +75,9 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
       : definition.identity.kind === "WORKER" && plan.kind === "COMPLETE" ? await tx.$queryRawUnsafe<{principal:string}[]>(
       'SELECT enter_worker_v1($1,$2,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10,$11,$12::uuid) principal',
       definition.command,definition.identity.service_name,definition.identity.job!.id,definition.identity.job!.run_id,definition.identity.job!.fence,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "INVENTORY" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
+      'SELECT enter_inventory_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6,$7,$8::uuid) principal',
+      definition.command,definition.identity.user_id,definition.identity.session_id,plan.owner,plan.variant,key,hash,id)
       : definition.identity.kind === "USER" && plan.kind === "OWNER" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
       'SELECT enter_auth_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6,$7,$8::uuid) principal',
       definition.command,definition.identity.user_id,definition.identity.session_id,plan.owner,plan.variant,key,hash,id)

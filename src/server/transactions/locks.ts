@@ -5,6 +5,7 @@ export type Tx = Prisma.TransactionClient;
 type Rows = Readonly<{ listing_ids: readonly string[]; reservation_ids: readonly string[]; lot_ids: readonly string[] }>;
 export type LockPlan = Rows & (
   | { kind: "OWNER"; owner: string; variant: string }
+  | { kind: "INVENTORY"; owner: string; variant: string }
   | { kind: "COMPLETE"; seller: string; buyer: string; variant: string }
   | { kind: "DEAL"; seller: string; buyer: string; variant: string; new_revision_id?: string }
   | { kind: "COST_RECONCILE"; seller: string; variant: string }
@@ -13,8 +14,8 @@ export type LockPlan = Rows & (
 export function lockScopes(plan: LockPlan) {
   if ((plan.kind === "DEAL" || plan.kind === "COMPLETE" || plan.kind === "DISABLE_CLEANUP") && plan.seller === plan.buyer) throw new Error("INVALID_PARTIES");
   if (plan.kind === "DISABLE_CLEANUP" && plan.disabled !== plan.seller && plan.disabled !== plan.buyer) throw new Error("INVALID_DISABLED_SCOPE");
-  const users = plan.kind === "OWNER" ? [plan.owner] : plan.kind === "COST_RECONCILE" ? [plan.seller] : plan.kind === "DISABLE_CLEANUP" ? [plan.disabled] : [plan.seller, plan.buyer];
-  const owners = plan.kind === "COMPLETE" ? [plan.seller,plan.buyer] : plan.kind === "OWNER" ? [plan.owner] : [plan.seller];
+  const users = plan.kind === "OWNER" || plan.kind === "INVENTORY" ? [plan.owner] : plan.kind === "COST_RECONCILE" ? [plan.seller] : plan.kind === "DISABLE_CLEANUP" ? [plan.disabled] : [plan.seller, plan.buyer];
+  const owners = plan.kind === "COMPLETE" ? [plan.seller,plan.buyer] : plan.kind === "OWNER" || plan.kind === "INVENTORY" ? [plan.owner] : [plan.seller];
   return { users: [...new Set(users)].sort(), stocks: [...new Set(owners)].sort().map((owner) => ({ owner, variant: plan.variant })) };
 }
 export async function lockUsers(tx: Tx, plan: LockPlan) {
