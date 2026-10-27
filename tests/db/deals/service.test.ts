@@ -440,6 +440,46 @@ it('due worker rollback, retained lease and expired-lease restart use a fresh fe
   } finally {await f.close();}
 });
 
+it('due worker never starts a sixth automatic attempt',async () => {
+  const f=await dealsFixture(0);
+  try {
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER stable_reservation');
+    await f.db.c.query('UPDATE "Reservation" SET sold_at=now()-interval \'721 hours\',due_at=now()-interval \'1 hour\' WHERE id=$1',[f.ids.reservation]);
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER stable_reservation');
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER guard_admit');
+    await f.a.query('SELECT * FROM claim_job_v1(\'auto-transfer\',$1::text,60)',[f.ids.reservation]);
+    await f.db.c.query('ALTER TABLE "WorkerJob" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "WorkerJob" SET lease_until=clock_timestamp()-interval \'1 second\',attempts=5');
+    await f.db.c.query('ALTER TABLE "WorkerJob" ENABLE TRIGGER guard_admit');
+    expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:0,completed:0,already_terminal:0,failed:1});
+    expect((await f.a.query('SELECT attempts,fence::text FROM "WorkerJob"')).rows).toEqual([{attempts:5,fence:"1"}]);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(0);
+  } finally {await f.close();}
+});
+
+it.each(['seller','buyer'] as const)('due worker cannot transfer a disabled %s and leaves pins unchanged',async party => {
+  const f=await dealsFixture(0);
+  try {
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER stable_reservation');
+    await f.db.c.query('UPDATE "Reservation" SET sold_at=now()-interval \'721 hours\',due_at=now()-interval \'1 hour\' WHERE id=$1',[f.ids.reservation]);
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER stable_reservation');
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1',[f.ids[party]]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    const before=(await f.a.query('SELECT * FROM "ReservationAllocation"')).rows;
+    expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:1,completed:0,already_terminal:0,failed:1});
+    expect((await f.a.query('SELECT status FROM "Reservation" WHERE id=$1',[f.ids.reservation])).rows).toEqual([{status:"PENDING"}]);
+    expect((await f.a.query('SELECT * FROM "ReservationAllocation"')).rows).toEqual(before);
+    expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{quantity:5}]);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(0);
+    // Safety only: disabled-party cleanup/release remains an explicit residual,
+    // not a success silently inferred from the failure count.
+  } finally {await f.close();}
+});
+
 it.each([false,true])('production confirm recovers an actually lost COMMIT ACK, unavailable=%s',async unavailable => {
   const f=await dealsFixture(0);
   const proxy=await commitAckProxy(f.roleUrl);

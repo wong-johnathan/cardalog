@@ -33,7 +33,9 @@ export async function runDueTransfers(db: PrismaClient): Promise<DueTransferResu
         'SELECT lease_until<=clock_timestamp() expired,attempts,status FROM "WorkerJob" WHERE kind=\'auto-transfer\' AND source=$1::text ORDER BY started_at DESC LIMIT 1', id,
       );
       if (prior && (!prior.expired || prior.status !== "RUNNING")) continue;
-
+      // DATA_DESIGN §186-187: at most five automatic attempts. Exhaustion
+      // retains PENDING pins; no blind release or unbounded takeover loop.
+      if (prior && prior.attempts >= 5) { failed += 1; continue; }
       const [claim] = await db.$queryRawUnsafe<{ job_id: string; run_id: string; fence: string }[]>(
         prior
           ? 'SELECT job_id,run_id,fence::text FROM takeover_job_v1(\'auto-transfer\',$1::text,$2::int)'
