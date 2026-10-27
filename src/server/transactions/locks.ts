@@ -10,11 +10,16 @@ export type LockPlan = Rows & (
   | { kind: "DEAL"; seller: string; buyer: string; variant: string; new_revision_id?: string }
   | { kind: "COST_RECONCILE"; seller: string; variant: string }
   | { kind: "DISABLE_CLEANUP"; disabled: string; seller: string; buyer: string; variant: string }
+  | { kind: "ADJUST"; seller: string; buyer: string; variant: string }
+  | { kind: "CANCEL"; seller: string; buyer: string; variant: string }
+  | { kind: "FINANCIAL_CORRECTION"; seller: string; variant: string; ledger_entry_id: string }
 );
 export function lockScopes(plan: LockPlan) {
-  if ((plan.kind === "DEAL" || plan.kind === "COMPLETE" || plan.kind === "DISABLE_CLEANUP") && plan.seller === plan.buyer) throw new Error("INVALID_PARTIES");
+  if ((plan.kind === "DEAL" || plan.kind === "COMPLETE" || plan.kind === "DISABLE_CLEANUP" || plan.kind === "ADJUST" || plan.kind === "CANCEL") && plan.seller === plan.buyer) throw new Error("INVALID_PARTIES");
   if (plan.kind === "DISABLE_CLEANUP" && plan.disabled !== plan.seller && plan.disabled !== plan.buyer) throw new Error("INVALID_DISABLED_SCOPE");
-  const users = plan.kind === "OWNER" || plan.kind === "INVENTORY" ? [plan.owner] : plan.kind === "COST_RECONCILE" ? [plan.seller] : plan.kind === "DISABLE_CLEANUP" ? [plan.disabled] : [plan.seller, plan.buyer];
+  const users = plan.kind === "OWNER" || plan.kind === "INVENTORY" ? [plan.owner]
+    : plan.kind === "COST_RECONCILE" || plan.kind === "FINANCIAL_CORRECTION" ? [plan.seller]
+    : plan.kind === "DISABLE_CLEANUP" ? [plan.disabled] : [plan.seller, plan.buyer];
   const owners = plan.kind === "COMPLETE" ? [plan.seller,plan.buyer] : plan.kind === "OWNER" || plan.kind === "INVENTORY" ? [plan.owner] : [plan.seller];
   return { users: [...new Set(users)].sort(), stocks: [...new Set(owners)].sort().map((owner) => ({ owner, variant: plan.variant })) };
 }

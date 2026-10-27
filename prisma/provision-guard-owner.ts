@@ -5,6 +5,8 @@ import { assertFunctionBodies } from './function-body-contract';
 const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const entrySignatures = [
   "enter_inventory_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)", "plan_inventory_v1(jsonb)",
+  "enter_cancel_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)", "enter_adjust_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
+  "enter_financial_v1(text,uuid,uuid,uuid,uuid,uuid,text,text,uuid)", "plan_adjust_v1(jsonb)",
   "enter_auth_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_complete_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_deal_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
@@ -18,7 +20,7 @@ export const entrySignatures = [
   "prepare_subject_v1()", "seal_subject_v1(uuid)", "finish_subject_recovery_v1(uuid)",
   "prepare_write_v1()", "seal_write_v1(uuid)", "finish_recovery_v1(uuid)",
 ] as const;
-export const guardHelperSignatures=["enter_owner_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)","enter_complete_domain_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)","seal_domain_v1(uuid)","finish_domain_recovery_v1(uuid)","lock_identity_keys_v1(text,text,text,text,uuid)","enter_subject_domain_v1(text,uuid,uuid,bigint,text,text,uuid,boolean)","prepare_stock_domain_v1()","seal_deal_v1(uuid)","prepare_deal_domain_v1()","seal_cost_v1(uuid)","seal_cleanup_v1(uuid)","seal_inventory_v1(uuid)"] as const;
+export const guardHelperSignatures=["enter_owner_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)","enter_complete_domain_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)","seal_domain_v1(uuid)","finish_domain_recovery_v1(uuid)","lock_identity_keys_v1(text,text,text,text,uuid)","enter_subject_domain_v1(text,uuid,uuid,bigint,text,text,uuid,boolean)","prepare_stock_domain_v1()","seal_deal_v1(uuid)","prepare_deal_domain_v1()","seal_cost_v1(uuid)","seal_cleanup_v1(uuid)","seal_inventory_v1(uuid)","seal_cancel_v1(uuid)","seal_adjust_v1(uuid)","seal_financial_v1(uuid)","prepare_deal_domain_v2()"] as const;
 export const guardColumns = {
   User: ["id", "disabled_at", "email_norm", "google_sub", "operator"], Session: ["id", "user_id", "revoked_at", "expires_at"],
   AuthToken: ["id","user_id","kind","consumed_at","expires_at"],
@@ -29,13 +31,14 @@ export const guardColumns = {
   Variant: ["id", "printing_id", "finish"], Printing: ["id", "card_id"], Card: ["id", "game_code"],
   KeepOverride: ["user_id", "variant_id", "keep"], VariantPolicy: ["user_id", "game_code", "keep_default"],
   Listing: ["id", "seller_id", "variant_id", "version", "quantity", "condition", "unit_price_cents", "status"],
-  Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version", "quantity", "condition"],
-  ReservationRevision: ["id", "quantity", "agreed_unit_price_cents", "revision_no"],
+  Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version", "quantity", "condition", "agreed_unit_price_cents"],
+  ReservationRevision: ["id", "quantity", "agreed_unit_price_cents", "revision_no", "reservation_id", "prior_revision_id", "effective_cost_total_cents", "recorded_quantity", "defaulted_quantity"],
   Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id", "source_tx_id", "quantity", "version", "condition", "cost_version", "unit_cost_cents", "cost_provenance"],
   ReservationAllocation: ["id", "reservation_id", "revision_id", "lot_id", "quantity", "seller_id", "variant_id", "condition", "ordinal", "lot_version_at_accept", "source_unit_cost_cents", "cost_provenance", "effective_unit_cost_cents", "defaulted", "lot_cost_version"],
   CostCorrection: ["id", "lot_id", "before_cents", "after_cents", "before_provenance", "after_provenance", "prior_cost_version", "reason", "actor_id", "created_at", "created_receipt_id"],
+  FinancialCorrection: ["id", "ledger_entry_id", "created_receipt_id"],
   Transfer: ["id", "reservation_id", "created_receipt_id"],
-  SaleAllocation: ["transfer_id"], LedgerEntry: ["transfer_id", "reservation_id"],
+  SaleAllocation: ["transfer_id"], LedgerEntry: ["id", "user_id", "variant_id", "transfer_id", "reservation_id"],
   WorkerJob: ["id","run_id","fence","status","lease_until"],
   DeletionRecord: ["subject_id","effective_deleted_at","purge_at","phase","cursor","attempts","fence","run_id","lease_until"],
   StockAdjustment: ["id", "user_id", "kind", "reason", "actor_id", "created_at", "created_receipt_id"], Outbox: ["id"],
@@ -107,7 +110,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
     await c.query(`GRANT USAGE,CREATE ON SCHEMA ${q(schema)} TO ${q(owner)}`);
     await c.query(`ALTER SCHEMA ${q(priv)} OWNER TO ${q(owner)}`);
-    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth","planned_deal","planned_cost","cost_member","inventory_plan","inventory_lot"]) {
+    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth","planned_deal","planned_cost","cost_member","inventory_plan","inventory_lot","planned_adjust","adjust_member"]) {
       await c.query(`ALTER TABLE ${q(priv)}.${q(table)} OWNER TO ${q(owner)}`);
     }
     for (const fn of ["lifecycle_v1()","admit_v1()","auth_admit_v1()","subject_admit_v1()","fresh_receipt_v1()","effect_v1()","principal_v2()"] as const) {
