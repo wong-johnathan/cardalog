@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect,it,vi } from "vitest";
 vi.mock('server-only',()=>({}));
 import { runtimeFixture } from './runtime-fixture';
+import { subjectClock,subjectEntryBody,subjectError,saveSubjectClock } from './subject-clock';
 import { provisionGuardOwner } from '../../../prisma/provision-guard-owner';
 import { provisionJobOwner } from '../../../prisma/provision-job-owner';
 import { denyClone,saveScopeDenials,scopeDenial,type ScopeDenial } from './scope-denial';
@@ -101,22 +102,68 @@ it('subject effect and same-key recovery require the actual current held run/fen
  }finally{await f.a.query('ROLLBACK');await f.close();}
 });
 it('subject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry',async()=>{
- const f=await fixture();try {
-  await bootstrap(f);const c=(await f.a.query('SELECT * FROM claim_subject_v1($1,1)',[f.ids.seller])).rows[0],p=plan();
-  await f.a.query('BEGIN');await enterEffect(f,p,c.run_id,c.fence);await receipt(f,p,'EFFECT');
+ const f=await fixture();const clocks:Record<string,unknown>={};try {
+  await bootstrap(f);const p=plan();
+  // One fixed simple-protocol batch removes scheduling gaps without changing
+  // claim(1). Explicit COMMIT ends JOB authority before the effect transaction.
+  // Only generated UUID literals are interpolated; no arbitrary SQL/payload API.
+  const subject=f.ids.seller,key=p.key,id=p.receipt;
+  if(![subject,key,id].every(v=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)))throw new Error('FIXTURE_UUID_REQUIRED');
+  const snapshot=(stage:string)=>`SELECT '${stage}' snapshot_stage,clock_timestamp()::text db_clock,now()::text transaction_clock,
+   lease_until::text,extract(epoch FROM lease_until-clock_timestamp())::float8 gap_seconds,run_id,fence::text,phase,attempts,cursor FROM "DeletionRecord" WHERE subject_id='${subject}'`;
+  try{
+   const results=await f.a.query(`BEGIN;SELECT * FROM claim_subject_v1('${subject}',1);${snapshot('initial_claim_return')};COMMIT;
+    BEGIN;${process.env.B1_SUBJECT_DIAGNOSTIC==='initial'?'SELECT pg_sleep(1.2);':''}${snapshot('initial_before_entry')};
+    SELECT enter_subject_effect_v1('SubjectEffectFixture.v1','${subject}',
+     (SELECT run_id FROM "DeletionRecord" WHERE subject_id='${subject}'),(SELECT fence FROM "DeletionRecord" WHERE subject_id='${subject}'),
+     '${key}','${'e'.repeat(64)}','${id}');
+    SELECT prepare_subject_v1();UPDATE "DeletionRecord" SET cursor='${id}',attempts=attempts+1 WHERE subject_id='${subject}';
+    INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome)
+     SELECT '${id}',id,'SubjectEffectFixture.v1','${key}','${'e'.repeat(64)}','DeletionRecord','${subject}',1,'CHECKPOINTED' FROM "MutationPrincipal" WHERE service_name='deletion.v1';
+    ${snapshot('initial_effect')}`) as unknown as {rows:Record<string,unknown>[]}[];
+   const claim=results[1]?.rows[0];if(!claim)throw new Error('CLAIM_RESULT_REQUIRED');
+   for(const result of results){const row=result.rows[0];if(row?.snapshot_stage){clocks[row.snapshot_stage as string]=row;expect(row.run_id).toBe(claim.run_id);expect(row.fence).toBe(claim.fence);}}
+  }catch(error){
+   clocks.error=subjectError(error);clocks.installed_entry=await subjectEntryBody(f.db.c,f.db.schema);
+   const current=(await f.db.c.query('SELECT run_id,fence FROM "DeletionRecord" WHERE subject_id=$1',[subject])).rows[0];
+   clocks.initial_failed=await subjectClock(f.db.c,subject,current.run_id,current.fence);throw error;
+  }
   await f.a.query('SELECT pg_sleep(GREATEST(0,extract(epoch FROM lease_until-clock_timestamp()))+0.02) FROM "DeletionRecord"');
   await expect(f.a.query('SELECT seal_subject_v1($1)',[p.receipt])).rejects.toMatchObject({code:'42501'});await f.a.query('ROLLBACK');
   expect((await f.a.query('SELECT attempts,cursor FROM "DeletionRecord"')).rows).toEqual([{attempts:0,cursor:null}]);
-  const n=(await f.a.query('SELECT * FROM takeover_subject_v1($1,1)',[f.ids.seller])).rows[0];
-  await f.a.query('BEGIN');await enterEffect(f,p,n.run_id,n.fence);await receipt(f,p,'EFFECT');await f.a.query('SELECT seal_subject_v1($1)',[p.receipt]);await f.a.query('COMMIT');
+  // Positive round trips are not a 1s performance requirement. Five seconds
+  // exceeds 3x the measured 1.483s window. Expiry below uses the actual DB lease.
+  // Diagnostic mode retains 1s solely to reproduce the installed rejection.
+  const positiveLease=process.env.B1_SUBJECT_DIAGNOSTIC==='1'?1:5;
+  const n=(await f.a.query('SELECT * FROM takeover_subject_v1($1,$2)',[f.ids.seller,positiveLease])).rows[0];
+  clocks.positive_lease_seconds=positiveLease;
+  const returned=performance.now();
+  clocks.takeover_return=await subjectClock(f.a,f.ids.seller,n.run_id,n.fence);
+  // Explicit diagnostic only: reproduce an expired positive-entry window.
+  // Default normal execution never introduces this controlled delay.
+  if(process.env.B1_SUBJECT_DIAGNOSTIC)await f.a.query('SELECT pg_sleep(1.2)');
+  clocks.before_entry=await subjectClock(f.a,f.ids.seller,n.run_id,n.fence);
+  clocks.takeover_to_entry_ms=performance.now()-returned;
+  await f.a.query('BEGIN');
+  try {await enterEffect(f,p,n.run_id,n.fence);}catch(error){
+   clocks.error=subjectError(error);clocks.installed_entry=await subjectEntryBody(f.db.c,f.db.schema);throw error;
+  }
+  clocks.entry_accepted=await subjectClock(f.a,f.ids.seller,n.run_id,n.fence);
+  await receipt(f,p,'EFFECT');await f.a.query('SELECT seal_subject_v1($1)',[p.receipt]);await f.a.query('COMMIT');
+  clocks.committed=await subjectClock(f.a,f.ids.seller,n.run_id,n.fence);
+  expect(clocks.committed).toMatchObject({attempts:1,cursor:p.receipt,run_matches:true,fence_matches:true});
+  expect((await f.a.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE id=$1',[p.receipt])).rows[0].n).toBe(1);
   await f.a.query('BEGIN');await enterEffect(f,{...p,receipt:randomUUID()},n.run_id,n.fence);
   await f.a.query('SELECT pg_sleep(GREATEST(0,extract(epoch FROM lease_until-clock_timestamp()))+0.02) FROM "DeletionRecord"');
+  clocks.recovery_expired=await subjectClock(f.a,f.ids.seller,n.run_id,n.fence);
+  expect((clocks.recovery_expired as {gap_seconds:number}).gap_seconds).toBeLessThan(0);
   for(const fn of ['finish_subject_recovery_v1','finish_recovery_v1']) {
    await f.a.query('SAVEPOINT deny_expired');
    await expect(f.a.query(`SELECT ${fn}($1)`,[p.receipt])).rejects.toMatchObject({code:'42501'});
    await f.a.query('ROLLBACK TO deny_expired');
   }
- }finally{await f.a.query('ROLLBACK');await f.close();}
+  clocks.both_recovery_finalizers_denied=true;
+ }finally{await f.a.query('ROLLBACK');try{await saveSubjectClock(f.db.schema,clocks);}finally{await f.close();}}
 });
 it('sealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits',async()=>{
  const f=await fixture();let takeover:Promise<unknown>|undefined;try {
