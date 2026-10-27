@@ -1,0 +1,9 @@
+node_modules
+.next
+dist
+.git
+.env*
+.verification
+.disposable-db
+playwright-report
+test-results

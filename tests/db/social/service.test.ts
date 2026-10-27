@@ -1,0 +1,117 @@
+import { describe, expect, test, vi } from "vitest";
+import { socialFixture } from "./fixture";
+
+vi.mock("server-only", () => ({}));
+
+describe("B6 social (MESSAGE/TRUST/REPORT/MODERATION recipes)", () => {
+  test("enquiry creates a conversation with a system message and buyer watermark, idempotently", async () => {
+    const f = await socialFixture();
+    try {
+      const input = { listing_id: f.ids.listing, idempotency_key: "enquire-1" } as const;
+      const first = await f.buyerMessages.enquire(input);
+      expect(first.accepted.outcome).toBe("ACCEPTED");
+      const thread = first.current;
+      expect(thread.buyer_id).toBe(f.ids.buyer);
+      expect(thread.seller_id).toBe(f.ids.seller);
+      expect(thread.messages.length).toBe(1);
+      expect(thread.messages[0]!.kind).toBe("SYSTEM");
+      expect(thread.unread_count).toBe(0); // buyer's own watermark already marks it read
+      const second = await f.buyerMessages.enquire(input);
+      expect(second.receipt_id).toBe(first.receipt_id);
+      const n = await f.db.c.query('SELECT count(*)::int n FROM "Conversation" WHERE listing_id=$1 AND buyer_id=$2', [f.ids.listing, f.ids.buyer]);
+      expect(n.rows[0].n).toBe(1);
+    } finally { await f.close(); }
+  });
+
+  test("a seller cannot enquire on their own listing", async () => {
+    const f = await socialFixture();
+    try {
+      await expect(f.sellerMessages.enquire({ listing_id: f.ids.listing, idempotency_key: "own" })).rejects.toThrow("FORBIDDEN");
+    } finally { await f.close(); }
+  });
+
+  test("non-participants cannot send to or read a thread and must not learn it exists", async () => {
+    const f = await socialFixture();
+    try {
+      const created = await f.buyerMessages.enquire({ listing_id: f.ids.listing, idempotency_key: "c" });
+      const cid = created.current.conversation_id;
+      await expect(f.thirdMessages.send({ conversation_id: cid, body: "snoop", idempotency_key: "s1" })).rejects.toThrow("NOT_FOUND");
+      await expect(f.thirdMessages.readThread(cid)).rejects.toThrow("NOT_FOUND");
+    } finally { await f.close(); }
+  });
+
+  test("participants can message and read; watermark tracks unread", async () => {
+    const f = await socialFixture();
+    try {
+      const created = await f.buyerMessages.enquire({ listing_id: f.ids.listing, idempotency_key: "t" });
+      const cid = created.current.conversation_id;
+      await f.buyerMessages.send({ conversation_id: cid, body: "is this available?", idempotency_key: "m1" });
+      await f.sellerMessages.send({ conversation_id: cid, body: "yes it is", idempotency_key: "m2" });
+      const buyerView = await f.buyerMessages.readThread(cid);
+      expect(buyerView.messages.length).toBe(3); // system + 2 text
+      expect(buyerView.unread_count).toBe(1); // seller's reply only
+      const sellerView = await f.sellerMessages.readThread(cid);
+      expect(sellerView.unread_count).toBe(1); // buyer's message
+    } finally { await f.close(); }
+  });
+
+  test("a completed participant may leave one review; non-participants cannot", async () => {
+    const f = await socialFixture();
+    try {
+      const rev = await f.sellerTrust.createReview({ reservation_id: f.ids.reservation, rating: 5, body: "smooth deal", idempotency_key: "r1" });
+      expect(rev.current.rating).toBe(5);
+      // buyer is the other participant, also allowed once.
+      const rev2 = await f.buyerTrust.createReview({ reservation_id: f.ids.reservation, rating: 4, body: null, idempotency_key: "r2" });
+      expect(rev2.current.rating).toBe(4);
+      await expect(f.thirdTrust.createReview({ reservation_id: f.ids.reservation, rating: 3, body: null, idempotency_key: "r3" })).rejects.toThrow("FORBIDDEN");
+    } finally { await f.close(); }
+  });
+
+  test("references reject self and accept non-self", async () => {
+    const f = await socialFixture();
+    try {
+      await expect(f.sellerTrust.createReference({ subject_id: f.ids.seller, body: "self", idempotency_key: "rf1" })).rejects.toThrow("FORBIDDEN");
+      const ref = await f.sellerTrust.createReference({ subject_id: f.ids.buyer, body: "good buyer", idempotency_key: "rf2" });
+      expect(ref.current.author_id).toBe(f.ids.seller);
+      expect(ref.current.subject_id).toBe(f.ids.buyer);
+    } finally { await f.close(); }
+  });
+
+  test("reports are ordinary-user creatable but the queue is operator-only", async () => {
+    const f = await socialFixture();
+    try {
+      const rep = await f.buyerModeration.createReport({ target_kind: "LISTING", target_id: f.ids.listing, reason: "misleading photo", idempotency_key: "rp1" });
+      expect(rep.current.status).toBe("OPEN");
+      await expect(f.buyerModeration.listReports()).rejects.toThrow("FORBIDDEN");
+      const reports = await f.operatorModeration.listReports();
+      expect(reports.some((r) => r.report_id === rep.current.report_id)).toBe(true);
+    } finally { await f.close(); }
+  });
+
+  test("an operator can hide a reported listing; a non-operator cannot act", async () => {
+    const f = await socialFixture();
+    try {
+      const rep = await f.buyerModeration.createReport({ target_kind: "LISTING", target_id: f.ids.listing, reason: "prohibited", idempotency_key: "rp2" });
+      await expect(f.buyerModeration.act({ report_id: rep.current.report_id, action: "HIDE_LISTING", reason: "hide it", idempotency_key: "a1" })).rejects.toThrow("FORBIDDEN");
+      const act = await f.operatorModeration.act({ report_id: rep.current.report_id, action: "HIDE_LISTING", reason: "hide it", idempotency_key: "a2" });
+      expect(act.current.action).toBe("HIDE_LISTING");
+      const listing = await f.db.c.query('SELECT status FROM "Listing" WHERE id=$1', [f.ids.listing]);
+      expect(listing.rows[0].status).toBe("CLOSED");
+      const report = await f.db.c.query('SELECT status FROM "Report" WHERE id=$1', [rep.current.report_id]);
+      expect(report.rows[0].status).toBe("RESOLVED");
+    } finally { await f.close(); }
+  });
+
+  test("an operator can disable a reported user and revoke their sessions", async () => {
+    const f = await socialFixture();
+    try {
+      const rep = await f.buyerModeration.createReport({ target_kind: "USER", target_id: f.third, reason: "harassment", idempotency_key: "rp3" });
+      const act = await f.operatorModeration.act({ report_id: rep.current.report_id, action: "DISABLE_USER", reason: "ban", idempotency_key: "a3" });
+      expect(act.current.action).toBe("DISABLE_USER");
+      const user = await f.db.c.query('SELECT disabled_at IS NOT NULL disabled FROM "User" WHERE id=$1', [f.third]);
+      expect(user.rows[0].disabled).toBe(true);
+      const sessions = await f.db.c.query('SELECT count(*)::int n FROM "Session" WHERE user_id=$1 AND revoked_at IS NULL', [f.third]);
+      expect(sessions.rows[0].n).toBe(0);
+    } finally { await f.close(); }
+  });
+});
