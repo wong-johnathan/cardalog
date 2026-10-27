@@ -1,7 +1,8 @@
 import type pg from "pg";
 import { assertFunctionBodies } from './function-body-contract';
 const q=(s:string)=>`"${s.replaceAll('"','""')}"`;
-export const jobSignatures=["claim_job_v1(text,text,integer)","renew_job_v1(text,text,uuid,bigint,integer)","takeover_job_v1(text,text,integer)","claim_subject_v1(uuid,integer)","renew_subject_v1(uuid,uuid,bigint,integer)","takeover_subject_v1(uuid,integer)"] as const;
+export const jobSignatures=["claim_job_v1(text,text,integer)","renew_job_v1(text,text,uuid,bigint,integer)","takeover_job_v1(text,text,integer)","claim_subject_v1(uuid,integer)","renew_subject_v1(uuid,uuid,bigint,integer)","takeover_subject_v1(uuid,integer)","record_job_failure_v1(uuid,uuid,bigint,text)"] as const;
+const jobUpdateColumns=["run_id","fence","attempts","lease_until","retries","last_error","cursor","status","quarantine_count","completed_at"] as const;
 const subjectColumns=["subject_id","effective_deleted_at","purge_at","phase","cursor","attempts","fence","run_id","lease_until"] as const;
 export const jobColumns=["id","kind","source","run_id","cursor","lease_until","fence","status","retries","attempts","attempted_count","accepted_count","quarantine_count","retried_count","snapshot_version","mapping_version","code_version","last_error","started_at","completed_at"] as const;
 // Migrator-only, dedicated NOLOGIN job owner. No User/domain read or lock rights.
@@ -31,7 +32,7 @@ export async function provisionJobOwner(c:pg.Client,schema:string,owner:string,g
     for(const fn of ["admit_v1()","lifecycle_v1()","lease_v1(text,text,text,uuid,bigint,integer)","subject_lease_v1(text,uuid,uuid,bigint,integer)"]) await c.query(`ALTER FUNCTION ${q(jobs)}.${fn} OWNER TO ${q(owner)}`);
     for(const fn of jobSignatures) await c.query(`ALTER FUNCTION ${q(schema)}.${fn} OWNER TO ${q(owner)}`);
     await c.query(`REVOKE CREATE ON SCHEMA ${q(schema)} FROM ${q(owner)}`);
-    await c.query(`GRANT SELECT (${jobColumns.map(q).join(",")}),INSERT (${jobColumns.map(q).join(",")}),UPDATE(run_id,fence,attempts,lease_until) ON ${q(schema)}."WorkerJob" TO ${q(owner)}`);
+    await c.query(`GRANT SELECT (${jobColumns.map(q).join(",")}),INSERT (${jobColumns.map(q).join(",")}),UPDATE(${jobUpdateColumns.map(q).join(",")}) ON ${q(schema)}."WorkerJob" TO ${q(owner)}`);
     await c.query(`GRANT SELECT (${subjectColumns.map(q).join(',')}),UPDATE(run_id,fence,lease_until) ON ${q(schema)}."DeletionRecord" TO ${q(owner)}`);
     await c.query(`GRANT SELECT(xid,backend,login,phase,command,recipe,job_id,job_run,job_fence) ON ${q(g)}.context TO ${q(owner)}`);
     await c.query(`GRANT SELECT(login,command,recipe,revision) ON ${q(g)}.command TO ${q(owner)}`);
@@ -42,7 +43,7 @@ export async function provisionJobOwner(c:pg.Client,schema:string,owner:string,g
     await c.query(`GRANT SELECT(login,service,kind,source) ON ${q(jobs)}.capability TO ${q(guard)}`);
     await c.query(`GRANT SELECT(kind,source,job_id) ON ${q(jobs)}.partition TO ${q(guard)}`);
     const rights=await c.query<{table_name:string;col:string;reads:boolean;inserts:boolean;updates:boolean;broad:boolean}>(`SELECT t.relname table_name,a.attname col,has_column_privilege($1,t.oid,a.attnum,'SELECT') reads,has_column_privilege($1,t.oid,a.attnum,'INSERT') inserts,has_column_privilege($1,t.oid,a.attnum,'UPDATE') updates,has_table_privilege($1,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') broad FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_attribute a ON a.attrelid=t.oid WHERE n.nspname=$2 AND t.relkind IN ('r','p','v') AND a.attnum>0 AND NOT a.attisdropped`,[owner,schema]);
-    if(rights.rows.some(r=>r.broad || r.reads!==(['WorkerJob','DeletionRecord'].includes(r.table_name)) || r.inserts!==(r.table_name==='WorkerJob') || r.updates!==((r.table_name==='WorkerJob' && ['run_id','fence','attempts','lease_until'].includes(r.col)) || (r.table_name==='DeletionRecord' && ['run_id','fence','lease_until'].includes(r.col))))) throw new Error("JOB_COLUMN_DRIFT");
+    if(rights.rows.some(r=>r.broad || r.reads!==(['WorkerJob','DeletionRecord'].includes(r.table_name)) || r.inserts!==(r.table_name==='WorkerJob') || r.updates!==((r.table_name==='WorkerJob' && (jobUpdateColumns as readonly string[]).includes(r.col)) || (r.table_name==='DeletionRecord' && ['run_id','fence','lease_until'].includes(r.col))))) throw new Error("JOB_COLUMN_DRIFT");
     await c.query("COMMIT");
   } catch(error) {await c.query("ROLLBACK");throw error;}
 }

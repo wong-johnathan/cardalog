@@ -28,7 +28,16 @@ export async function runDueTransfers(db: PrismaClient): Promise<DueTransferResu
   );
   let claimed = 0, completed = 0, already_terminal = 0, failed = 0;
   for (const { id } of due) {
+    let claim: { job_id: string; run_id: string; fence: string } | undefined;
     try {
+      const [disabled] = await db.$queryRawUnsafe<{ id: string }[]>(
+        'SELECT u.id FROM "User" u JOIN "Reservation" r ON u.id IN (r.seller_id,r.buyer_id) WHERE r.id=$1::uuid AND u.disabled_at IS NOT NULL ORDER BY u.id LIMIT 1', id,
+      );
+      if (disabled) {
+        await cleanupDisabled(db, id, disabled.id);
+        already_terminal += 1; // terminal without a transfer (not a completion)
+        continue;
+      }
       const [prior] = await db.$queryRawUnsafe<{ expired: boolean; attempts: number; status: string }[]>(
         'SELECT lease_until<=clock_timestamp() expired,attempts,status FROM "WorkerJob" WHERE kind=\'auto-transfer\' AND source=$1::text ORDER BY started_at DESC LIMIT 1', id,
       );
@@ -36,7 +45,7 @@ export async function runDueTransfers(db: PrismaClient): Promise<DueTransferResu
       // DATA_DESIGN §186-187: at most five automatic attempts. Exhaustion
       // retains PENDING pins; no blind release or unbounded takeover loop.
       if (prior && prior.attempts >= 5) { failed += 1; continue; }
-      const [claim] = await db.$queryRawUnsafe<{ job_id: string; run_id: string; fence: string }[]>(
+      [claim] = await db.$queryRawUnsafe<{ job_id: string; run_id: string; fence: string }[]>(
         prior
           ? 'SELECT job_id,run_id,fence::text FROM takeover_job_v1(\'auto-transfer\',$1::text,$2::int)'
           : 'SELECT job_id,run_id,fence::text FROM claim_job_v1(\'auto-transfer\',$1::text,$2::int)', id, LEASE_SECONDS,
@@ -48,7 +57,18 @@ export async function runDueTransfers(db: PrismaClient): Promise<DueTransferResu
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (message === "DEAL_CHANGED" || message === "NOT_FOUND") already_terminal += 1;
-      else failed += 1;
+      else {
+        failed += 1;
+        if (claim) {
+          // Separate job-only guarded transaction AFTER domain rollback. Never
+          // persist exception text (it may contain SQL, identity or money).
+          // An unavailable primary/stale fence cannot be acknowledged as saved;
+          // leave the lease for restart, reporting the attempt as failed.
+          try {
+            await db.$queryRawUnsafe('SELECT record_job_failure_v1($1::uuid,$2::uuid,$3::bigint,$4::text)::text', claim.job_id, claim.run_id, claim.fence, "COMPLETION_FAILED");
+          } catch { /* no durable acknowledgement; existing lease fences retry */ }
+        }
+      }
     }
   }
   return { scanned: due.length, claimed, completed, already_terminal, failed };
@@ -86,6 +106,29 @@ async function readReservation(tx: Tx, reservationId: string): Promise<Reservati
   const [r] = await tx.$queryRawUnsafe<ReservationRow[]>('SELECT seller_id seller,buyer_id buyer,variant_id variant,listing_id listing,status FROM "Reservation" WHERE id=$1::uuid', reservationId);
   if (!r) throw new Error("NOT_FOUND");
   return r;
+}
+
+// Existing cleanup recipe independently checks subject capability and disabled
+// state, locking only that subject. No counterpart User lock or stock replay.
+async function cleanupDisabled(db: PrismaClient, reservationId: string, disabled: string) {
+  return executeGuarded(db, {
+    command: "DueDisabledCleanup.v1", schema: DueSchema,
+    identity: { kind: "WORKER", service_name: "disable-cleanup.v1", checkCapability: async () => {} },
+    discover: async (tx): Promise<LockPlan> => {
+      const r=await readReservation(tx,reservationId);
+      return {kind:"DISABLE_CLEANUP",disabled,seller:r.seller,buyer:r.buyer,variant:r.variant,listing_ids:[r.listing],reservation_ids:[reservationId],lot_ids:[]};
+    },
+    authorize: async () => {}, validateNew: async () => {},
+    mutate: async (tx,id) => {
+      const r=await readReservation(tx,reservationId);
+      const rows=await tx.$queryRawUnsafe<{version:number}[]>('UPDATE "Reservation" SET status=\'CANCELLED\',cancellation_reason=\'DISABLED_PARTY\',version=version+1 WHERE id=$1::uuid AND status=\'PENDING\' RETURNING version',reservationId);
+      if(!rows.length) throw new Error("DEAL_CHANGED");
+      await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid',r.seller,r.variant);
+      await tx.$executeRawUnsafe('INSERT INTO "Outbox" VALUES ($1::uuid,\'Cancelled\',\'{}\',\'Reservation\',$2::uuid,0,\'PENDING\',0)',id,reservationId);
+      return {resource_kind:"Reservation",resource_id:reservationId,result_version:rows[0]!.version,outcome:"CANCELLED"};
+    },
+    project: async (tx) => ({status:(await readReservation(tx,reservationId)).status}),
+  },`disabled-transfer:${reservationId}`,{reservation_id:reservationId});
 }
 
 // Canonical terminal bundle: identical DML to the buyer-confirm path. The

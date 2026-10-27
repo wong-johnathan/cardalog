@@ -7,6 +7,7 @@ it("019 upgrades an existing 017/018 planner preserving owner, ACL and all other
   const c = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
   await c.connect();
   const schema = `upgrade_${randomUUID().replaceAll("-", "")}`;
+  const jobOwner=`ujo_${randomUUID().replaceAll("-", "")}`,worker=`uw_${randomUUID().replaceAll("-", "")}`;
   try {
     await c.query(`CREATE SCHEMA "${schema}"; SET search_path TO "${schema}"`);
     const migrations = (await readdir("prisma/migrations")).filter(n => !n.includes(".")).sort();
@@ -17,7 +18,13 @@ it("019 upgrades an existing 017/018 planner preserving owner, ACL and all other
     expect(original.prosrc).not.toContain("'prior_revision_id',v_cur_rev");
     await c.query(await read(migrations[17]!));
     expect((await query()).rows[0]).toEqual(original);
+    // Representative already-provisioned ownership/entry ACLs, before019.
+    await c.query(`CREATE ROLE "${jobOwner}" NOLOGIN;CREATE ROLE "${worker}" NOLOGIN`);
+    await c.query(`ALTER FUNCTION "${schema}_jobs".lease_v1(text,text,text,uuid,bigint,integer) OWNER TO "${jobOwner}"`);
+    await c.query(`GRANT EXECUTE ON FUNCTION claim_job_v1(text,text,integer) TO "${worker}"`);
     await c.query(await read(migrations[18]!));
+    expect((await c.query(`SELECT pg_get_userbyid(p.proowner) owner,p.prosecdef,has_function_privilege($1,p.oid,'EXECUTE') worker_exec,NOT EXISTS(SELECT 1 FROM aclexplode(p.proacl) x WHERE x.grantee=0 AND privilege_type='EXECUTE') no_public FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$2 AND p.proname='record_job_failure_v1'`,[worker,schema])).rows).toEqual([{owner:jobOwner,prosecdef:true,worker_exec:true,no_public:true}]);
+    expect((await c.query('SELECT has_column_privilege($1,$2,\'last_error\',\'UPDATE\') writes,has_column_privilege($1,$2,\'accepted_count\',\'UPDATE\') cannot_forge_success',[jobOwner,`"${schema}"."WorkerJob"`])).rows).toEqual([{writes:true,cannot_forge_success:false}]);
     const repaired = (await query()).rows[0];
     expect(repaired.proowner).toBe(original.proowner);
     expect(repaired.proacl).toBe(original.proacl);
@@ -29,6 +36,7 @@ it("019 upgrades an existing 017/018 planner preserving owner, ACL and all other
   } finally {
     await c.query("ROLLBACK");
     for (const name of [schema, `${schema}_guard`, `${schema}_jobs`]) await c.query(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    for(const role of [jobOwner,worker])await c.query(`DROP ROLE IF EXISTS "${role}"`);
     await c.end();
   }
 });

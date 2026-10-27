@@ -40,7 +40,7 @@ export const guardColumns = {
   FinancialCorrection: ["id", "ledger_entry_id", "created_receipt_id"],
   Transfer: ["id", "reservation_id", "created_receipt_id"],
   SaleAllocation: ["transfer_id"], LedgerEntry: ["id", "user_id", "variant_id", "transfer_id", "reservation_id"],
-  WorkerJob: ["id","run_id","fence","status","lease_until"],
+  WorkerJob: ["id","run_id","fence","status","lease_until","cursor"],
   DeletionRecord: ["subject_id","effective_deleted_at","purge_at","phase","cursor","attempts","fence","run_id","lease_until"],
   StockAdjustment: ["id", "user_id", "kind", "reason", "actor_id", "created_at", "created_receipt_id"], Outbox: ["id"],
   StockAdjustmentAllocation: ["adjustment_id", "lot_id", "variant_id", "condition", "quantity", "source_unit_cost_cents", "cost_provenance"],

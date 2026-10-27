@@ -16,5 +16,23 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "7163336ab6b43fe25a93265797df4de1f2bf464627610978ed54c6b82903507d"
+  },
+  "app.enter_worker_v1(text,text,uuid,uuid,bigint,uuid,uuid,uuid,uuid,text,text,uuid)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "f7ba738d4c8cc412e8db1e4008703742f799915b3a1a3620a1a80dc18fc68a28"
+  },
+  "app.record_job_failure_v1(uuid,uuid,bigint,text)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "2b930e62b468546c56b8cfdc89e40b2a8bd15589a6c213e6daefc59e341644e8"
   }
 }

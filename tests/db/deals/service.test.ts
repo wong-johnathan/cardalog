@@ -14,6 +14,8 @@ import { observeCommittedWrites } from "../transactions/write-observer";
 import { InventoryValuationReader } from "../../../src/server/inventory/valuation";
 import { getRuntime } from "../../../src/server/deals/runtime";
 import { GET as statusRoute } from "../../../app/api/transactions/status/route";
+import { POST as reservePreviewRoute } from "../../../app/api/transactions/preview/route";
+import { POST as reserveRoute } from "../../../app/api/transactions/reserve/route";
 import { POST as adjustPreviewRoute } from "../../../app/api/transactions/[id]/preview/route";
 import { POST as adjustRoute } from "../../../app/api/transactions/[id]/adjust/route";
 import { POST as costRoute } from "../../../app/api/transactions/[id]/cost-correction/route";
@@ -234,8 +236,12 @@ it("ADJUST preview counts other active pins and rejects the sixth copy / zero fr
 });
 
 it("COST_CORRECTION preserves other lot prices across every affected pending deal", async () => {
-  const second = randomUUID();
+  const second = randomUUID(), otherBuyer=randomUUID();
   const f = await dealsFixture(3, async f => {
+    await f.db.c.query('INSERT INTO "User"(id) VALUES ($1)',[otherBuyer]);
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER stable_reservation');
+    await f.db.c.query('UPDATE "Reservation" SET buyer_id=$1 WHERE id=$2',[otherBuyer,f.ids.reservation]);
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER stable_reservation');
     await f.db.c.query('INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) VALUES ($1,$2,$3,\'NM\',2,200,\'RECORDED\',now()+interval \'1 hour\',$1)', [second,f.ids.seller,f.ids.variant]);
     await f.db.c.query('UPDATE "Lot" SET quantity=4 WHERE id=$1', [f.ids.lot]);
   });
@@ -249,6 +255,7 @@ it("COST_CORRECTION preserves other lot prices across every affected pending dea
     const request = { lot_id: f.ids.lot, cost, reason: "invoice", expected_stock_version: 1, expected_lot_version: 0, expected_cost_version: 0, preview_token: preview.preview_token, idempotency_key: "cost-multi" };
     const result = await f.seller.costCorrection(request);
     expect(result.current).toEqual({ lot_id: f.ids.lot, before: { unit_cost: { amount_cents: "100", currency: "USD" }, cost_provenance: "RECORDED" }, after: cost, cost_version: 1, affected_revisions: 2 });
+    expect((await f.a.query('SELECT buyer_id,version FROM "Reservation" ORDER BY buyer_id')).rows).toEqual([{buyer_id:otherBuyer,version:1},{buyer_id:f.ids.buyer,version:1}].sort((a,b)=>a.buyer_id.localeCompare(b.buyer_id)));
     expect(await f.seller.costCorrection(request)).toEqual(result);
     const allocations = (await f.a.query('SELECT a.lot_id,a.quantity,a.source_unit_cost_cents::text cost,a.lot_cost_version FROM "ReservationAllocation" a JOIN "Reservation" r ON r.current_revision_id=a.revision_id WHERE r.id=$1 ORDER BY a.ordinal', [reserved.current.reservation_id])).rows;
     expect(allocations).toEqual([{ lot_id: f.ids.lot, quantity: 2, cost: "120", lot_cost_version: 1 }, { lot_id: second, quantity: 1, cost: "200", lot_cost_version: 0 }]);
@@ -384,6 +391,258 @@ it("cost UNKNOWN and explicit zero stay distinct; stale stock/refused actors lea
   } finally {await f.close();}
 });
 
+it.each(['adjust','cost','financial'] as const)('production %s refuses foreign owner, mismatched session, revoked/disabled actor without effects',async method => {
+  const f=await dealsFixture(0);
+  try {
+    const ap=await f.seller.previewAdjust({reservation_id:f.ids.reservation,quantity:1,expected_reservation_version:0,expected_stock_version:0});
+    const cb={lot_id:f.ids.lot,cost:{unit_cost:{amount_cents:"120",currency:"USD" as const},cost_provenance:"RECORDED" as const},reason:"invoice",expected_stock_version:0,expected_lot_version:0,expected_cost_version:0};
+    const cp=await f.seller.previewCostCorrection(cb);
+    let ledger=randomUUID();
+    if(method==="financial") {
+      // Pending stock has no completed ledger to correct.
+      await expect(f.seller.financialCorrection({ledger_entry_id:ledger,after:{proceeds_cents:"300",cost_cents:"200",gross_cents:"100"},reason:"invoice",idempotency_key:"missing"})).rejects.toThrow("NOT_FOUND");
+      await f.buyer.confirm({reservation_id:f.ids.reservation,expected_version:0,confirmed_quantity:2,confirmed_unit_price_cents:"150",idempotency_key:"prepare-fin"});
+      ledger=(await f.a.query('SELECT id FROM "LedgerEntry"')).rows[0].id;
+    }
+    const invoke=(s:DealsService)=>method==="adjust"?s.adjust({preview_token:ap.preview_token,idempotency_key:"deny"}):method==="cost"?s.costCorrection({...cb,preview_token:cp.preview_token,idempotency_key:"deny"}):s.financialCorrection({ledger_entry_id:ledger,after:{proceeds_cents:"320",cost_cents:"200",gross_cents:"120"},reason:"invoice",idempotency_key:"deny"});
+    const snapshot=async()=>Object.fromEntries(await Promise.all(["Lot","StockVersion","Reservation","ReservationRevision","ReservationAllocation","CostCorrection","FinancialCorrection","Transfer","LedgerEntry","Outbox","MutationReceipt"].map(async table=>[table,(await f.a.query(`SELECT * FROM "${table}" ORDER BY 1`)).rows])));
+    const before=await snapshot();
+    // A stolen signed preview is owner-bound before discovery. Financial input
+    // has no preview, so its foreign ledger is hidden as NOT_FOUND instead.
+    await expect(invoke(f.buyer)).rejects.toThrow(method==="financial"?"NOT_FOUND":"FORBIDDEN");
+    if(method==="cost")await expect(f.buyer.previewCostCorrection(cb)).rejects.toThrow("NOT_FOUND");
+    await expect(invoke(new DealsService(f.runtime,{user_id:f.ids.seller,session_id:f.buyerSession},f.key))).rejects.toThrow();
+    await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "Session" SET revoked_at=now() WHERE id=$1',[f.session]);
+    await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
+    await expect(invoke(f.seller)).rejects.toThrow();
+    await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "Session" SET revoked_at=NULL WHERE id=$1',[f.session]);
+    await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET disabled_at=now() WHERE id=$1',[f.ids.seller]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    await expect(invoke(f.seller)).rejects.toThrow();
+    expect(await snapshot()).toEqual(before);
+  } finally {await f.close();}
+});
+
+it.each(['adjust','cost'] as const)('production %s rejects a preview whose pending target completed, with no correction/audit residue',async method => {
+  const f=await dealsFixture(0);
+  try {
+    const ap=await f.seller.previewAdjust({reservation_id:f.ids.reservation,quantity:1,expected_reservation_version:0,expected_stock_version:0});
+    const cb={lot_id:f.ids.lot,cost:{unit_cost:{amount_cents:"120",currency:"USD" as const},cost_provenance:"RECORDED" as const},reason:"invoice",expected_stock_version:0,expected_lot_version:0,expected_cost_version:0};
+    const cp=await f.seller.previewCostCorrection(cb);
+    await f.buyer.confirm({reservation_id:f.ids.reservation,expected_version:0,confirmed_quantity:2,confirmed_unit_price_cents:"150",idempotency_key:"terminal"});
+    const before=(await f.a.query('SELECT * FROM "Lot" ORDER BY id')).rows;
+    await expect(method==="adjust"?f.seller.adjust({preview_token:ap.preview_token,idempotency_key:"wrong-state"}):f.seller.costCorrection({...cb,preview_token:cp.preview_token,idempotency_key:"wrong-state"})).rejects.toThrow();
+    expect((await f.a.query('SELECT * FROM "Lot" ORDER BY id')).rows).toEqual(before);
+    for(const table of ["CostCorrection","FinancialCorrection"])expect((await f.a.query(`SELECT count(*)::int n FROM "${table}"`)).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE client_key=\'wrong-state\'')).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT count(*)::int n FROM "ReservationRevision"')).rows[0].n).toBe(1);
+  } finally {await f.close();}
+});
+
+it('due threshold refuses future clock and consumes current adjusted/corrected revision once due',async () => {
+  const f=await dealsFixture(0);
+  try {
+    const ap=await f.seller.previewAdjust({reservation_id:f.ids.reservation,quantity:1,expected_reservation_version:0,expected_stock_version:0});
+    await f.seller.adjust({preview_token:ap.preview_token,idempotency_key:"due-adjust"});
+    const base={lot_id:f.ids.lot,cost:{unit_cost:{amount_cents:"120",currency:"USD" as const},cost_provenance:"RECORDED" as const},reason:"invoice",expected_stock_version:1,expected_lot_version:0,expected_cost_version:0};
+    const cp=await f.seller.previewCostCorrection(base);
+    await f.seller.costCorrection({...base,preview_token:cp.preview_token,idempotency_key:"due-cost"});
+    const accepted=(await f.a.query('SELECT current_revision_id,sold_at,due_at FROM "Reservation"')).rows[0];
+    expect(await runDueTransfers(f.runtime)).toEqual({scanned:0,claimed:0,completed:0,already_terminal:0,failed:0});
+    expect((await f.a.query('SELECT count(*)::int n FROM "WorkerJob"')).rows[0].n).toBe(0);
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER stable_reservation');
+    // Set exactly to the database clock, not a JS timer or an injected result.
+    await f.db.c.query('UPDATE "Reservation" SET due_at=statement_timestamp(),sold_at=statement_timestamp()-interval \'720 hours\' WHERE id=$1',[f.ids.reservation]);
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER stable_reservation');
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER guard_admit');
+    expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:1,completed:1,already_terminal:0,failed:0});
+    expect((await f.a.query('SELECT reservation_revision_id,quantity FROM "Transfer"')).rows).toEqual([{reservation_revision_id:accepted.current_revision_id,quantity:1}]);
+    expect((await f.a.query('SELECT proceeds_cents::text,cost_cents::text,gross_cents::text FROM "LedgerEntry"')).rows).toEqual([{proceeds_cents:"150",cost_cents:"120",gross_cents:"30"}]);
+    expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{quantity:4}]);
+  } finally {await f.close();}
+});
+
+it.each([
+  ['adjust','INSERT INTO "ReservationRevision"'],['adjust','INSERT INTO "ReservationAllocation"'],['adjust','UPDATE "Reservation"'],['adjust','UPDATE "StockVersion"'],['adjust','INSERT INTO "Outbox"'],['adjust','INSERT INTO "MutationReceipt"'],
+  ['cost','INSERT INTO "CostCorrection"'],['cost','UPDATE "Lot"'],['cost','INSERT INTO "ReservationRevision"'],['cost','INSERT INTO "ReservationAllocation"'],['cost','UPDATE "Reservation"'],['cost','UPDATE "StockVersion"'],['cost','INSERT INTO "Outbox"'],['cost','INSERT INTO "MutationReceipt"'],
+  ['financial','INSERT INTO "FinancialCorrection"'],['financial','INSERT INTO "Outbox"'],['financial','INSERT INTO "MutationReceipt"'],
+] as const)('production %s correction rolls back after %s',async (method,needle) => {
+  const f=await dealsFixture(0);
+  try {
+    if(method==="financial") await f.buyer.confirm({reservation_id:f.ids.reservation,expected_version:0,confirmed_quantity:2,confirmed_unit_price_cents:"150",idempotency_key:"setup"});
+    const snapshot=async()=>Object.fromEntries(await Promise.all(["Lot","StockVersion","Reservation","ReservationRevision","ReservationAllocation","CostCorrection","FinancialCorrection","Transfer","SaleAllocation","LedgerEntry","Outbox","MutationReceipt"].map(async table=>[table,(await f.a.query(`SELECT * FROM "${table}" ORDER BY 1`)).rows])));
+    const before=await snapshot(),injected=interruptAfter(f.runtime,needle);
+    const service=new DealsService(injected.client,{user_id:f.ids.seller,session_id:f.session},f.key);
+    let call:Promise<unknown>;
+    if(method==="adjust") {
+      const p=await f.seller.previewAdjust({reservation_id:f.ids.reservation,quantity:1,expected_reservation_version:0,expected_stock_version:0});
+      call=service.adjust({preview_token:p.preview_token,idempotency_key:"fault-correction"});
+    } else if(method==="cost") {
+      const base={lot_id:f.ids.lot,cost:{unit_cost:{amount_cents:"120",currency:"USD" as const},cost_provenance:"RECORDED" as const},reason:"invoice",expected_stock_version:0,expected_lot_version:0,expected_cost_version:0};
+      const p=await f.seller.previewCostCorrection(base);
+      call=service.costCorrection({...base,preview_token:p.preview_token,idempotency_key:"fault-correction"});
+    } else {
+      const ledger=(await f.a.query('SELECT id FROM "LedgerEntry"')).rows[0].id;
+      call=service.financialCorrection({ledger_entry_id:ledger,after:{proceeds_cents:"320",cost_cents:"200",gross_cents:"120"},reason:"invoice",idempotency_key:"fault-correction"});
+    }
+    await expect(call).rejects.toThrow("INJECTED_BOUNDARY");
+    expect(injected.reached()).toBe(true);
+    expect(await snapshot()).toEqual(before);
+  } finally {await f.close();}
+});
+
+it('production confirm handles an actual deferred foreign-key COMMIT failure with no accepted effect',async () => {
+  const f=await dealsFixture(0);
+  let reached=false;
+  try {
+    // Test-only post-seal deferred dependency. It executes on the same client
+    // after production seal; PostgreSQL, not a thrown stub, rejects COMMIT.
+    await f.db.c.query('CREATE TABLE commit_probe(id uuid REFERENCES "User" DEFERRABLE INITIALLY DEFERRED)');
+    await f.db.c.query(`GRANT INSERT ON commit_probe TO "${f.role}"`);
+    const db=new Proxy(f.runtime,{get(target,property){
+      if(property!=="$transaction") {const member=Reflect.get(target,property);return typeof member==="function"?member.bind(target):member;}
+      return (callback:(tx:Tx)=>Promise<unknown>,options:object)=>target.$transaction(tx=>callback(new Proxy(tx,{get(t,p){
+        const member=Reflect.get(t,p);
+        if(p==="$queryRawUnsafe")return async (...args:unknown[])=>{
+          const result=await member.apply(t,args);
+          if(String(args[0]).includes('SELECT seal_write_v1(')) {
+            await t.$executeRawUnsafe('SET CONSTRAINTS ALL DEFERRED');
+            await t.$executeRawUnsafe('INSERT INTO commit_probe VALUES ($1::uuid)',randomUUID());
+            reached=true;
+          }
+          return result;
+        };
+        return typeof member==="function"?member.bind(t):member;
+      }})),options);
+    }});
+    const buyer=new DealsService(db,{user_id:f.ids.buyer,session_id:f.buyerSession},f.key);
+    await expect(buyer.confirm({reservation_id:f.ids.reservation,expected_version:0,confirmed_quantity:2,confirmed_unit_price_cents:"150",idempotency_key:"commit-fk"})).rejects.toThrow();
+    expect(reached).toBe(true);
+    expect((await f.db.c.query('SELECT count(*)::int n FROM commit_probe')).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT status,version FROM "Reservation"')).rows).toEqual([{status:"PENDING",version:0}]);
+    expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{quantity:5}]);
+    for(const table of ["Transfer","SaleAllocation","LedgerEntry","Outbox"])expect((await f.a.query(`SELECT count(*)::int n FROM "${table}"`)).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE client_key=\'commit-fk\'')).rows[0].n).toBe(0);
+  } finally {await f.close();}
+});
+
+// Latch the real winner after lock acquisition; observe the other backend in
+// pg_blocking_pids before allowing commit. No Promise timing is a winner proof.
+function heldTransaction(db:PrismaClient,hold:boolean) {
+  let release!:()=>void,ready!:(pid:number)=>void;
+  const gate=new Promise<void>(r=>{release=r;});
+  const entered=new Promise<number>(r=>{ready=r;});
+  const client=new Proxy(db,{get(target,property){
+    if(property!=="$transaction") {const member=Reflect.get(target,property);return typeof member==="function"?member.bind(target):member;}
+    return (callback:(tx:Tx)=>Promise<unknown>,options:object)=>target.$transaction(async tx=>{
+      const [backend]=await tx.$queryRawUnsafe<{pid:number}[]>('SELECT pg_backend_pid() pid');
+      if(!hold) ready(backend!.pid);
+      return callback(new Proxy(tx,{get(t,p){
+        const member=Reflect.get(t,p);
+        if(p==="$queryRawUnsafe") return async (...args:unknown[])=>{
+          const result=await member.apply(t,args);
+          if(hold && String(args[0]).includes('SELECT prepare_write_v1()')) {ready(backend!.pid);await gate;}
+          return result;
+        };
+        return typeof member==="function"?member.bind(t):member;
+      }}));
+    },options);
+  }});
+  return {client,entered,release};
+}
+
+it.each(['cancel','adjust','cost','worker'] as const)('observed production confirm/%s race forces BOTH winner orders and exact loser rollback',async other => {
+  // Separate fixtures ensure both winner directions actually execute.
+  for(const confirmFirst of [true,false]) {
+    const f=await dealsFixture(0),winner=heldTransaction(f.runtime,true),loser=heldTransaction(f.runtime,false);
+    let first:Promise<unknown>|undefined,second:Promise<unknown>|undefined;
+    try {
+      if(other==="worker") {
+        await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER guard_admit');
+        await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER stable_reservation');
+        await f.db.c.query('UPDATE "Reservation" SET sold_at=now()-interval \'721 hours\',due_at=now()-interval \'1 hour\'');
+        await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER stable_reservation');
+        await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER guard_admit');
+      }
+      const ap=await f.seller.previewAdjust({reservation_id:f.ids.reservation,quantity:1,expected_reservation_version:0,expected_stock_version:0});
+      const cb={lot_id:f.ids.lot,cost:{unit_cost:{amount_cents:"120",currency:"USD" as const},cost_provenance:"RECORDED" as const},reason:"invoice",expected_stock_version:0,expected_lot_version:0,expected_cost_version:0};
+      const cp=await f.seller.previewCostCorrection(cb);
+      const run=(db:PrismaClient,confirm:boolean):Promise<unknown>=>{
+        if(confirm) return new DealsService(db,{user_id:f.ids.buyer,session_id:f.buyerSession},f.key).confirm({reservation_id:f.ids.reservation,expected_version:0,confirmed_quantity:2,confirmed_unit_price_cents:"150",idempotency_key:"race-confirm"});
+        const s=new DealsService(db,{user_id:f.ids.seller,session_id:f.session},f.key);
+        if(other==="cancel") return s.cancel({reservation_id:f.ids.reservation,expected_version:0,idempotency_key:"race-cancel"});
+        if(other==="adjust") return s.adjust({preview_token:ap.preview_token,idempotency_key:"race-adjust"});
+        if(other==="cost") return s.costCorrection({...cb,preview_token:cp.preview_token,idempotency_key:"race-cost"});
+        return runDueTransfers(db);
+      };
+      first=run(winner.client,confirmFirst);
+      const firstResult=first.then(v=>({ok:true,value:v}),e=>({ok:false,value:e}));
+      const winningPid=await winner.entered;
+      second=run(loser.client,!confirmFirst);
+      const secondResult=second.then(v=>({ok:true,value:v}),e=>({ok:false,value:e}));
+      const losingPid=await loser.entered;
+      let blocked=false;
+      const until=Date.now()+1500;
+      while(Date.now()<until) {
+        blocked=(await f.db.c.query('SELECT $1::int=ANY(pg_blocking_pids($2::int)) blocked',[winningPid,losingPid])).rows[0].blocked;
+        if(blocked)break;
+        await new Promise(r=>setTimeout(r,10));
+      }
+      expect(blocked).toBe(true);
+      winner.release();
+      expect((await firstResult).ok).toBe(true);
+      const lost=await secondResult;
+      if(other==="worker" && confirmFirst) expect(lost).toMatchObject({ok:true,value:{completed:0,already_terminal:1,failed:0}});
+      else {expect(lost.ok).toBe(false);expect(String(lost.value)).toMatch(/DEAL_CHANGED|PREVIEW_STALE|LOCK_PLAN_CHANGED/);}
+      const completed=confirmFirst||other==="worker";
+      expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(completed?1:0);
+      expect((await f.a.query('SELECT count(*)::int n FROM "LedgerEntry"')).rows[0].n).toBe(completed?1:0);
+      expect((await f.a.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE id<>$1',[f.ids.receipt])).rows[0].n).toBe(1);
+      expect((await f.a.query('SELECT count(*)::int n FROM "Outbox"')).rows[0].n).toBe(1);
+      expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows[0].quantity).toBe(completed?3:5);
+      expect((await f.a.query('SELECT count(*)::int n FROM "CostCorrection"')).rows[0].n).toBe(!confirmFirst&&other==="cost"?1:0);
+    } finally {winner.release();await Promise.allSettled([first,second]);await f.close();}
+  }
+});
+
+it.each([false,true])('shared-lot production deliveries force buyer order reversed=%s without overpinning',async reversed => {
+  const other=randomUUID();
+  const f=await dealsFixture(3,async f=>{await f.db.c.query('INSERT INTO "User"(id) VALUES ($1)',[other]);});
+  const winner=heldTransaction(f.runtime,true),loser=heldTransaction(f.runtime,false);
+  let first:Promise<unknown>|undefined,second:Promise<unknown>|undefined;
+  try {
+    const requests=[];
+    for(const buyer of [f.ids.buyer,other])requests.push(await f.seller.previewReserve({listing_id:f.ids.listing,buyer_id:buyer,quantity:3,agreed_unit_price_cents:"150",expected_listing_version:0,expected_stock_version:0}));
+    if(reversed)requests.reverse();
+    const service=(db:PrismaClient)=>new DealsService(db,{user_id:f.ids.seller,session_id:f.session},f.key);
+    first=service(winner.client).reserve({preview_token:requests[0]!.preview_token,idempotency_key:"winner"});
+    const firstResult=first.then(v=>({ok:true,value:v}),e=>({ok:false,value:e}));
+    const winningPid=await winner.entered;
+    second=service(loser.client).reserve({preview_token:requests[1]!.preview_token,idempotency_key:"loser"});
+    const secondResult=second.then(v=>({ok:true,value:v}),e=>({ok:false,value:e}));
+    const losingPid=await loser.entered;
+    let blocked=false;
+    const until=Date.now()+1500;
+    while(Date.now()<until) {
+      blocked=(await f.db.c.query('SELECT $1::int=ANY(pg_blocking_pids($2::int)) blocked',[winningPid,losingPid])).rows[0].blocked;
+      if(blocked)break;
+      await new Promise(r=>setTimeout(r,10));
+    }
+    expect(blocked).toBe(true);winner.release();
+    expect((await firstResult).ok).toBe(true);
+    const lost=await secondResult;expect(lost.ok).toBe(false);expect(String(lost.value)).toMatch(/PREVIEW_STALE/);
+    expect((await f.a.query('SELECT sum(a.quantity)::int pinned FROM "ReservationAllocation" a JOIN "Reservation" r ON r.current_revision_id=a.revision_id WHERE r.status=\'PENDING\'')).rows).toEqual([{pinned:5}]);
+    expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{quantity:5}]);
+    expect((await f.a.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE client_key=\'loser\'')).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Outbox"')).rows[0].n).toBe(1);
+  } finally {winner.release();await Promise.allSettled([first,second]);await f.close();}
+});
+
 // Injection wraps the real checked-out transaction; every executed statement
 // goes to Postgres, never a fabricated query result or alternate recipe.
 function interruptAfter(db: PrismaClient, needle: string) {
@@ -430,6 +689,7 @@ it('due worker rollback, retained lease and expired-lease restart use a fresh fe
     expect(await runDueTransfers(injected.client)).toEqual({scanned:1,claimed:1,completed:0,already_terminal:0,failed:1});
     expect(injected.reached()).toBe(true);
     expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT retries,last_error,cursor=\'failed:\'||run_id::text blocked,lease_until>clock_timestamp() backoff FROM "WorkerJob"')).rows).toEqual([{retries:1,last_error:"COMPLETION_FAILED",blocked:true,backoff:true}]);
     expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:0,completed:0,already_terminal:0,failed:0});
     await f.db.c.query('ALTER TABLE "WorkerJob" DISABLE TRIGGER guard_admit');
     await f.db.c.query('UPDATE "WorkerJob" SET lease_until=clock_timestamp()-interval \'1 second\'');
@@ -437,6 +697,88 @@ it('due worker rollback, retained lease and expired-lease restart use a fresh fe
     expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:1,completed:1,already_terminal:0,failed:0});
     expect((await f.a.query('SELECT fence::text,attempts,accepted_count,cursor FROM "WorkerJob"')).rows).toEqual([{fence:"2",attempts:2,accepted_count:1,cursor:"done"}]);
     expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(1);
+  } finally {await f.close();}
+});
+
+it('fenced job failure is redacted, idempotent, delayed, bounded and denies late success or foreign callers',async () => {
+  const f=await dealsFixture(0);
+  try {
+    let claim=(await f.a.query('SELECT * FROM claim_job_v1(\'auto-transfer\',$1::text,60)',[f.ids.reservation])).rows[0];
+    const record=(c=claim,reason="COMPLETION_FAILED") => f.a.query('SELECT record_job_failure_v1($1::uuid,$2::uuid,$3::bigint,$4::text)',[c.job_id,c.run_id,c.fence,reason]);
+    await expect(record({...claim,run_id:randomUUID()})).rejects.toMatchObject({code:"42501"});
+    await expect(record({...claim,fence:"999"})).rejects.toMatchObject({code:"42501"});
+    await expect(record(claim,"secret invoice / SQL must never persist")).rejects.toMatchObject({code:"42501"});
+    await f.db.c.query(`DELETE FROM "${f.db.schema}_jobs".capability WHERE source=$1`,[f.ids.reservation]);
+    await expect(record()).rejects.toMatchObject({code:"42501"});
+    await f.allowAutoTransfer(f.ids.reservation);
+    for(let attempt=1;attempt<=5;attempt++) {
+      await record();
+      const state=(await f.a.query('SELECT *,extract(epoch FROM lease_until-clock_timestamp())::float8 delay FROM "WorkerJob"')).rows[0];
+      expect(state.retries).toBe(attempt);
+      expect(state.last_error).toBe("COMPLETION_FAILED");
+      expect(state.delay).toBeGreaterThan(30*2**(attempt-1)-3);
+      expect(state.delay).toBeLessThanOrEqual(30*2**(attempt-1)+15);
+      const before=(await f.a.query('SELECT * FROM "WorkerJob"')).rows;
+      await record();
+      expect((await f.a.query('SELECT * FROM "WorkerJob"')).rows).toEqual(before);
+      await expect(f.a.query('SELECT * FROM takeover_job_v1(\'auto-transfer\',$1::text,60)',[f.ids.reservation])).rejects.toMatchObject({code:"42501"});
+      await expect(f.a.query('SELECT enter_worker_v1(\'DueTransfer.v1\',\'auto-transfer.v1\',$1,$2,$3,$4,$5,$6,$7,\'late\',$8,$9)',[claim.job_id,claim.run_id,claim.fence,f.ids.reservation,f.ids.seller,f.ids.buyer,f.ids.variant,"a".repeat(64),randomUUID()])).rejects.toMatchObject({code:"42501"});
+      if(attempt<5) {
+        await f.db.c.query('ALTER TABLE "WorkerJob" DISABLE TRIGGER guard_admit');
+        await f.db.c.query('UPDATE "WorkerJob" SET lease_until=clock_timestamp()-interval \'1 second\'');
+        await f.db.c.query('ALTER TABLE "WorkerJob" ENABLE TRIGGER guard_admit');
+        const old=claim;
+        claim=(await f.a.query('SELECT * FROM takeover_job_v1(\'auto-transfer\',$1::text,60)',[f.ids.reservation])).rows[0];
+        await expect(record(old)).rejects.toMatchObject({code:"42501"});
+      }
+    }
+    expect((await f.a.query('SELECT status,retries,attempts,quarantine_count,completed_at IS NOT NULL terminal FROM "WorkerJob"')).rows).toEqual([{status:"FAILED",retries:5,attempts:5,quarantine_count:1,terminal:true}]);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(0);
+    await expect(f.a.query('UPDATE "WorkerJob" SET last_error=\'forged\'')).rejects.toMatchObject({code:"42501"});
+  } finally {await f.close();}
+});
+
+it('production due failures exhaust durably after five rolled-back attempts and restart cannot walk terminal state back',async () => {
+  const f=await dealsFixture(0);
+  try {
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER stable_reservation');
+    await f.db.c.query('UPDATE "Reservation" SET sold_at=now()-interval \'721 hours\',due_at=now()-interval \'1 hour\'');
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER stable_reservation');
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER guard_admit');
+    for(let attempt=1;attempt<=5;attempt++) {
+      const injected=interruptAfter(f.runtime,'INSERT INTO "Transfer"');
+      expect(await runDueTransfers(injected.client)).toEqual({scanned:1,claimed:1,completed:0,already_terminal:0,failed:1});
+      expect(injected.reached()).toBe(true);
+      expect((await f.a.query('SELECT attempts,retries,last_error FROM "WorkerJob"')).rows).toEqual([{attempts:attempt,retries:attempt,last_error:"COMPLETION_FAILED"}]);
+      if(attempt<5) {
+        expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:0,completed:0,already_terminal:0,failed:0});
+        // Advance the disposable fixture through its persisted backoff; never
+        // change the production lease/backoff policy to make a test finish.
+        await f.db.c.query('ALTER TABLE "WorkerJob" DISABLE TRIGGER guard_admit');
+        await f.db.c.query('UPDATE "WorkerJob" SET lease_until=clock_timestamp()-interval \'1 second\'');
+        await f.db.c.query('ALTER TABLE "WorkerJob" ENABLE TRIGGER guard_admit');
+      }
+    }
+    const terminal=(await f.a.query('SELECT * FROM "WorkerJob"')).rows;
+    expect(terminal[0]).toMatchObject({status:"FAILED",quarantine_count:1,retries:5,attempts:5});
+    expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:0,completed:0,already_terminal:0,failed:0});
+    expect((await f.a.query('SELECT * FROM "WorkerJob"')).rows).toEqual(terminal);
+    expect((await f.a.query('SELECT status FROM "Reservation"')).rows).toEqual([{status:"PENDING"}]);
+    expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{quantity:5}]);
+    for(const table of ["Transfer","SaleAllocation","LedgerEntry","Outbox"])expect((await f.a.query(`SELECT count(*)::int n FROM "${table}"`)).rows[0].n).toBe(0);
+  } finally {await f.close();}
+});
+
+it('job failure rejects an expired claim without changing job or domain state',async () => {
+  const f=await dealsFixture(0);
+  try {
+    const claim=(await f.a.query('SELECT * FROM claim_job_v1(\'auto-transfer\',$1::text,1)',[f.ids.reservation])).rows[0];
+    await f.a.query('SELECT pg_sleep(1.05)');
+    const before=(await f.a.query('SELECT * FROM "WorkerJob"')).rows;
+    await expect(f.a.query('SELECT record_job_failure_v1($1,$2,$3,\'COMPLETION_FAILED\')',[claim.job_id,claim.run_id,claim.fence])).rejects.toMatchObject({code:"42501"});
+    expect((await f.a.query('SELECT * FROM "WorkerJob"')).rows).toEqual(before);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(0);
   } finally {await f.close();}
 });
 
@@ -458,7 +800,7 @@ it('due worker never starts a sixth automatic attempt',async () => {
   } finally {await f.close();}
 });
 
-it.each(['seller','buyer'] as const)('due worker cannot transfer a disabled %s and leaves pins unchanged',async party => {
+it.each(['seller','buyer'] as const)('due worker cleans up a disabled %s without transfer or stock replay',async party => {
   const f=await dealsFixture(0);
   try {
     await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER guard_admit');
@@ -469,14 +811,17 @@ it.each(['seller','buyer'] as const)('due worker cannot transfer a disabled %s a
     await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
     await f.db.c.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1',[f.ids[party]]);
     await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'DueDisabledCleanup.v1','DISABLE_CLEANUP',1)`,[f.role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_jobs".subject_capability VALUES ($1,$2)`,[f.role,f.ids[party]]);
     const before=(await f.a.query('SELECT * FROM "ReservationAllocation"')).rows;
-    expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:1,completed:0,already_terminal:0,failed:1});
-    expect((await f.a.query('SELECT status FROM "Reservation" WHERE id=$1',[f.ids.reservation])).rows).toEqual([{status:"PENDING"}]);
+    expect(await runDueTransfers(f.runtime)).toEqual({scanned:1,claimed:0,completed:0,already_terminal:1,failed:0});
+    expect((await f.a.query('SELECT status,cancellation_reason FROM "Reservation" WHERE id=$1',[f.ids.reservation])).rows).toEqual([{status:"CANCELLED",cancellation_reason:"DISABLED_PARTY"}]);
     expect((await f.a.query('SELECT * FROM "ReservationAllocation"')).rows).toEqual(before);
     expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{quantity:5}]);
     expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(0);
-    // Safety only: disabled-party cleanup/release remains an explicit residual,
-    // not a success silently inferred from the failure count.
+    expect((await f.a.query('SELECT count(*)::int n FROM "ReservationAllocation" a JOIN "Reservation" r ON r.id=a.reservation_id WHERE r.status IN (\'PENDING\',\'PROCESSING\')')).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT version FROM "StockVersion" WHERE user_id=$1',[f.ids.seller])).rows[0].version).toBe(1);
+    expect(await runDueTransfers(f.runtime)).toEqual({scanned:0,claimed:0,completed:0,already_terminal:0,failed:0});
   } finally {await f.close();}
 });
 
@@ -515,6 +860,11 @@ it("real routes: cookie owner/buyer/unrelated/operator, errors, correction recei
       await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
     }
     const post = (body: unknown, token="deals-fixture-seller", origin="https://cardalog.test") => new Request("https://cardalog.test/api/transactions/x",{method:"POST",headers:{"content-type":"application/json",origin,...(token?{cookie:`cardalog_session=${token}`}:{})},body:JSON.stringify(body)});
+    // Exercise the remaining thin reserve routes with real sessions as well.
+    const reservePreview={listing_id:f.ids.listing,buyer_id:f.ids.buyer,quantity:1,agreed_unit_price_cents:"150",expected_listing_version:0,expected_stock_version:0};
+    for(const token of ["deals-fixture-buyer","unrelated","operator"])expect((await reservePreviewRoute(post(reservePreview,token))).status).toBe(404);
+    // Closed listing has no stock exposed; owner gets the domain refusal.
+    expect((await reservePreviewRoute(post(reservePreview))).status).toBe(409);
     const get = (token:string) => new Request(`https://cardalog.test/api/transactions/status?reservation_id=${f.ids.reservation}`,{headers:token?{cookie:`cardalog_session=${token}`}:{}});
     for (const [token, expected] of [["",401],["unrelated",404],["operator",404],["deals-fixture-buyer",200],["deals-fixture-seller",200]] as const) {
       const res=await statusRoute(get(token)); expect(res.status).toBe(expected);
@@ -523,7 +873,7 @@ it("real routes: cookie owner/buyer/unrelated/operator, errors, correction recei
       if(token!=="deals-fixture-seller") expect(JSON.stringify(json)).not.toMatch(/current_revision|cost_provenance|lot_id|effective_cost_total/);
     }
     const ap={reservation_id:f.ids.reservation,quantity:1,expected_reservation_version:0,expected_stock_version:0};
-    for(const handler of [adjustPreviewRoute,adjustRoute,costRoute,financialRoute,confirmRoute,cancelRoute]) {
+    for(const handler of [reservePreviewRoute,reserveRoute,adjustPreviewRoute,adjustRoute,costRoute,financialRoute,confirmRoute,cancelRoute]) {
       expect((await handler(post({},""))).status).toBe(401);
       expect((await handler(post({},"deals-fixture-seller","https://hostile.test"))).status).toBe(403);
       expect((await handler(post({}))).status).toBe(422);

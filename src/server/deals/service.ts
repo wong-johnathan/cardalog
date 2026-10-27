@@ -129,11 +129,12 @@ export class DealsService {
     const input = ReservePreviewRequestSchema.parse(raw);
     return this.db.$transaction(async (tx) => {
       await this.authorize(tx);
-      const [listing] = await tx.$queryRawUnsafe<{ id: string; seller_id: string; variant_id: string; condition: Condition; unit_price_cents: string; version: number; status: string }[]>(
-        'SELECT id,seller_id,variant_id,condition,unit_price_cents::text,version,status FROM "Listing" WHERE id=$1::uuid', input.listing_id,
+      const [listing] = await tx.$queryRawUnsafe<{ id: string; seller_id: string; variant_id: string; condition: Condition; quantity: number; unit_price_cents: string; version: number; status: string }[]>(
+        'SELECT id,seller_id,variant_id,condition,quantity,unit_price_cents::text,version,status FROM "Listing" WHERE id=$1::uuid', input.listing_id,
       );
       if (!listing || listing.seller_id !== this.actor.user_id) throw new Error("NOT_FOUND");
       if (listing.status !== "ACTIVE" || listing.version !== input.expected_listing_version || listing.unit_price_cents !== input.agreed_unit_price_cents) throw new Error("PREVIEW_STALE");
+      if(input.quantity>listing.quantity)throw new Error("STOCK_PROTECTED");
       const [buyer] = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "User" WHERE id=$1::uuid AND disabled_at IS NULL', input.buyer_id);
       if (!buyer || input.buyer_id === this.actor.user_id) throw new Error("VALIDATION");
       const [stock] = await tx.$queryRawUnsafe<{ version: number }[]>('SELECT version FROM "StockVersion" WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, listing.variant_id);
@@ -207,7 +208,10 @@ export class DealsService {
         return { resource_kind: "Reservation", resource_id: token.reservation_id, result_version: 0, outcome: "ACCEPTED" };
       },
       project: (tx) => this.projectSellerReservation(tx, token.reservation_id),
-    }, input.idempotency_key, input);
+    }, input.idempotency_key, input).catch((error:unknown)=>{
+      if(error instanceof Error && error.message.includes("LOCK_PLAN_CHANGED"))throw new Error("PREVIEW_STALE",{cause:error});
+      throw error;
+    });
   }
 
   // --- Party cancellation (CANCEL recipe) --------------------------------------
