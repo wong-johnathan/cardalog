@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import bodyContract from "../../../prisma/function-body-contract.json";
 vi.mock("server-only", () => ({}));
 import { provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { runtimeFixture } from "./runtime-fixture";
@@ -25,8 +27,17 @@ it("guard owner, future EXECUTE defaults, private function and column drift are 
       has_column_privilege($3,c.oid,a.attnum,'UPDATE') guard_update
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
       WHERE n.nspname=$1 AND c.relkind IN ('r','v') AND a.attnum>0 AND NOT a.attisdropped ORDER BY 1,2`,[f.db.schema,f.role,f.guard])).rows;
-    expect(functions.filter((r)=>r.runtime_execute).map((r)=>r.name).sort()).toEqual(["claim_job_v1","claim_subject_v1","enter_auth_v1","enter_cleanup_v1","enter_complete_v1","enter_cost_v1","enter_deal_v1","enter_registration_v1","enter_subject_effect_v1","enter_subject_init_v1","enter_worker_v1","finish_recovery_v1","finish_subject_recovery_v1","prepare_registration_v1","prepare_subject_v1","prepare_write_v1","renew_job_v1","renew_subject_v1","require_read_committed_v1","seal_registration_v1","seal_subject_v1","seal_write_v1","takeover_job_v1","takeover_subject_v1","valid_cost"]);
+    expect(functions.filter((r)=>r.runtime_execute).map((r)=>r.name).sort()).toEqual(["claim_job_v1","claim_subject_v1","enter_auth_v1","enter_cleanup_v1","enter_complete_v1","enter_cost_v1","enter_deal_v1","enter_inventory_v1","enter_registration_v1","enter_subject_effect_v1","enter_subject_init_v1","enter_worker_v1","finish_recovery_v1","finish_subject_recovery_v1","plan_inventory_v1","prepare_registration_v1","prepare_subject_v1","prepare_write_v1","renew_job_v1","renew_subject_v1","require_read_committed_v1","seal_registration_v1","seal_subject_v1","seal_write_v1","takeover_job_v1","takeover_subject_v1","valid_cost"]);
     await mkdir(".verification",{recursive:true});
+    const inventoryBodies=(await f.db.c.query<{name:string;args:string;body:string}>(`SELECT p.proname name,pg_catalog.oidvectortypes(p.proargtypes) args,p.prosrc body
+      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+      WHERE n.nspname=$1 AND p.proname IN ('enter_inventory_v1','plan_inventory_v1','seal_inventory_v1') ORDER BY p.proname`,[f.db.schema])).rows.map(({name,args,body})=>({
+        signature:`app.${name}(${args.replaceAll(' ','')})`,
+        body_sha256:createHash('sha256').update(body.replaceAll(`${f.db.schema}_guard`,'@guard@').replaceAll(`${f.db.schema}_jobs`,'@jobs@').replaceAll(f.db.schema,'@app@')).digest('hex'),
+      }));
+    expect(inventoryBodies).toHaveLength(3);
+    for(const row of inventoryBodies) expect(row.body_sha256).toBe((bodyContract as Record<string,{body_sha256:string}>)[row.signature]!.body_sha256);
+    await writeFile(".verification/inventory-installed-body-hashes.json",JSON.stringify(inventoryBodies,null,2)+"\n");
     await writeFile(".verification/guard-runtime-inventory.json",JSON.stringify({functions,triggers,permissions,columns},null,2)+"\n");
     await provisionGuardOwner(f.db.c,f.db.schema,f.guard);
     await expect(provisionGuardOwner(f.db.c,f.db.schema,f.role)).rejects.toThrow("UNSAFE_GUARD_OWNER");
