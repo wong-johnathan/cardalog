@@ -29,8 +29,15 @@ export async function runDueTransfers(db: PrismaClient): Promise<DueTransferResu
   let claimed = 0, completed = 0, already_terminal = 0, failed = 0;
   for (const { id } of due) {
     try {
+      const [prior] = await db.$queryRawUnsafe<{ expired: boolean; attempts: number; status: string }[]>(
+        'SELECT lease_until<=clock_timestamp() expired,attempts,status FROM "WorkerJob" WHERE kind=\'auto-transfer\' AND source=$1::text ORDER BY started_at DESC LIMIT 1', id,
+      );
+      if (prior && (!prior.expired || prior.status !== "RUNNING")) continue;
+
       const [claim] = await db.$queryRawUnsafe<{ job_id: string; run_id: string; fence: string }[]>(
-        'SELECT job_id,run_id,fence::text FROM claim_job_v1(\'auto-transfer\',$1::uuid,$2::int)', id, LEASE_SECONDS,
+        prior
+          ? 'SELECT job_id,run_id,fence::text FROM takeover_job_v1(\'auto-transfer\',$1::text,$2::int)'
+          : 'SELECT job_id,run_id,fence::text FROM claim_job_v1(\'auto-transfer\',$1::text,$2::int)', id, LEASE_SECONDS,
       );
       if (!claim) continue; // another worker already holds the lease for this partition.
       claimed += 1;
@@ -52,7 +59,6 @@ async function completeDue(db: PrismaClient, reservationId: string, claim: { job
     identity: { kind: "WORKER", service_name: "auto-transfer.v1", job: { id: claim.job_id, run_id: claim.run_id, fence: claim.fence }, checkCapability: async () => {} },
     discover: async (tx): Promise<LockPlan> => {
       const r = await readReservation(tx, reservationId);
-      if (r.status !== "PENDING") throw new Error("DEAL_CHANGED");
       const lots = await tx.$queryRawUnsafe<{ lot_id: string }[]>('SELECT a.lot_id FROM "ReservationAllocation" a JOIN "Reservation" x ON x.current_revision_id=a.revision_id AND x.id=a.reservation_id WHERE a.reservation_id=$1::uuid', reservationId);
       return { kind: "COMPLETE", seller: r.seller, buyer: r.buyer, variant: r.variant, listing_ids: [r.listing], reservation_ids: [reservationId], lot_ids: lots.map((l) => l.lot_id) };
     },

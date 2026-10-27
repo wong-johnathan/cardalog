@@ -24,6 +24,8 @@ it("019 upgrades an existing 017/018 planner preserving owner, ACL and all other
     expect(repaired.prosrc).toBe(original.prosrc.replace(" AND rr.id<>c.target;", ";").replace("'new_revision',v_new_rev,", "'new_revision',v_new_rev,'prior_revision_id',v_cur_rev,"));
     const normalized = repaired.prosrc.replaceAll(`${schema}_guard`, "@guard@").replaceAll(`${schema}_jobs`, "@jobs@").replaceAll(schema, "@app@");
     console.log("019 installed catalogue plan_adjust_v1 body_sha256=" + createHash("sha256").update(normalized).digest("hex"));
+    const installed = (await c.query("SELECT prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 AND proname='admit_v1'", [`${schema}_guard`])).rows[0].prosrc as string;
+    console.log("019 installed catalogue admit_v1 body_sha256=" + createHash("sha256").update(installed.replaceAll(`${schema}_guard`, "@guard@").replaceAll(`${schema}_jobs`, "@jobs@").replaceAll(schema, "@app@")).digest("hex"));
   } finally {
     await c.query("ROLLBACK");
     for (const name of [schema, `${schema}_guard`, `${schema}_jobs`]) await c.query(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);

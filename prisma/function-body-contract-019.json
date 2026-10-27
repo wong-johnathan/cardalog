@@ -7,5 +7,14 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "98994fd880635a3f611782ff7126b50d99e755f88d01f287750e89ea7db0e6e1"
+  },
+  "guard.admit_v1()": {
+    "result": "trigger",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "7163336ab6b43fe25a93265797df4de1f2bf464627610978ed54c6b82903507d"
   }
 }

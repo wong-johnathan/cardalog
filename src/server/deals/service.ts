@@ -53,6 +53,7 @@ type AdjustToken = SignedToken & {
 };
 type CostToken = SignedToken & {
   kind: "COST"; lot_id: string; variant_id: string; cost: Cost; reason: string;
+  stock_version: number;
   affected: AffectedReservation[];
 };
 
@@ -218,7 +219,6 @@ export class DealsService {
       discover: async (tx): Promise<LockPlan> => {
         const r = await this.readParties(tx, input.reservation_id);
         if (r.seller !== this.actor.user_id && r.buyer !== this.actor.user_id) throw new Error("FORBIDDEN");
-        if (r.status !== "PENDING") throw new Error("DEAL_CHANGED");
         return { kind: "CANCEL", seller: r.seller, buyer: r.buyer, variant: r.variant, listing_ids: [r.listing], reservation_ids: [input.reservation_id], lot_ids: [] };
       },
       authorize: (tx) => this.authorize(tx),
@@ -236,7 +236,10 @@ export class DealsService {
         return { resource_kind: "Reservation", resource_id: input.reservation_id, result_version: rows[0]!.version, outcome: "CANCELLED" };
       },
       project: (tx) => this.projectForParty(tx, input.reservation_id),
-    }, input.idempotency_key, input);
+    }, input.idempotency_key, input).catch((error: unknown) => {
+      if (error instanceof Error && error.message.includes("LOCK_PLAN_CHANGED")) throw new Error("DEAL_CHANGED", { cause: error });
+      throw error;
+    });
   }
 
   // Buyer-facing for buyer actors, seller-private for seller actors. Never leaks
@@ -255,7 +258,6 @@ export class DealsService {
       discover: async (tx): Promise<LockPlan> => {
         const r = await this.readParties(tx, input.reservation_id);
         if (r.buyer !== this.actor.user_id) throw new Error("FORBIDDEN");
-        if (r.status !== "PENDING") throw new Error("DEAL_CHANGED");
         const lots = await tx.$queryRawUnsafe<{ lot_id: string }[]>('SELECT a.lot_id FROM "ReservationAllocation" a JOIN "Reservation" x ON x.current_revision_id=a.revision_id AND x.id=a.reservation_id WHERE a.reservation_id=$1::uuid', input.reservation_id);
         return { kind: "COMPLETE", seller: r.seller, buyer: r.buyer, variant: r.variant, listing_ids: [r.listing], reservation_ids: [input.reservation_id], lot_ids: lots.map((l) => l.lot_id) };
       },
@@ -263,7 +265,7 @@ export class DealsService {
       validateNew: async (tx) => {
         const [r] = await tx.$queryRawUnsafe<{ version: number; quantity: number; agreed_unit_price_cents: string; status: string }[]>('SELECT version,quantity,agreed_unit_price_cents::text,status FROM "Reservation" WHERE id=$1::uuid', input.reservation_id);
         if (!r) throw new Error("NOT_FOUND");
-        if (r.version !== input.expected_version || r.quantity !== input.confirmed_quantity || r.agreed_unit_price_cents !== input.confirmed_unit_price_cents) throw new Error("DEAL_CHANGED");
+        if (r.status !== "PENDING" || r.version !== input.expected_version || r.quantity !== input.confirmed_quantity || r.agreed_unit_price_cents !== input.confirmed_unit_price_cents) throw new Error("DEAL_CHANGED");
       },
       mutate: async (tx, id) => this.completeBundle(tx, id, input.reservation_id, "BUYER"),
       project: (tx) => this.projectBuyerReservation(tx, input.reservation_id),
@@ -380,7 +382,6 @@ export class DealsService {
       discover: async (tx): Promise<LockPlan> => {
         const r = await this.readParties(tx, token.reservation_id);
         if (r.seller !== this.actor.user_id) throw new Error("FORBIDDEN");
-        if (r.status !== "PENDING") throw new Error("DEAL_CHANGED");
         return { kind: "ADJUST", seller: r.seller, buyer: r.buyer, variant: r.variant, listing_ids: [r.listing], reservation_ids: [token.reservation_id], lot_ids: token.allocations.map((a) => a.lot_id) };
       },
       authorize: (tx) => this.authorize(tx),
@@ -401,7 +402,7 @@ export class DealsService {
         }
         await tx.$executeRawUnsafe('UPDATE "Reservation" SET quantity=$1::int,current_revision_id=$2::uuid,version=version+1 WHERE id=$3::uuid', p.new_quantity, p.new_revision, token.reservation_id);
         await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, token.variant_id);
-        await tx.$executeRawUnsafe('INSERT INTO "Outbox"(id,event_type,payload,effect_type,effect_id,event_ordinal,status,attempts) VALUES ($1::uuid,\'Adjusted\',\'{}\',\'Reservation\',$2::uuid,0,\'PENDING\',0)', id, token.reservation_id);
+        await tx.$executeRawUnsafe('INSERT INTO "Outbox"(id,event_type,payload,effect_type,effect_id,event_ordinal,status,attempts) VALUES ($1::uuid,\'Adjusted\',\'{}\',\'Reservation\',$2::uuid,$3::int,\'PENDING\',0)', id, token.reservation_id, token.reservation_version + 1);
         return { resource_kind: "Reservation", resource_id: token.reservation_id, result_version: token.reservation_version + 1, outcome: "ACCEPTED" };
       },
       project: (tx) => this.projectSellerReservation(tx, token.reservation_id),
@@ -418,19 +419,18 @@ export class DealsService {
       const [stock] = await tx.$queryRawUnsafe<{ version: number }[]>('SELECT version FROM "StockVersion" WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, lot.variant_id);
       if ((stock?.version ?? 0) !== input.expected_stock_version || lot.version !== input.expected_lot_version || lot.cost_version !== input.expected_cost_version) throw new Error("PREVIEW_STALE");
       if (JSON.stringify(costOf(lot.unit_cost_cents, lot.cost_provenance)) === JSON.stringify(input.cost)) throw new Error("VALIDATION");
-      const affected = await tx.$queryRawUnsafe<{ reservation_id: string; quantity: number; version: number; effective_cost_total_cents: string }[]>(
-        'SELECT r.id reservation_id,r.quantity,r.version,v.effective_cost_total_cents::text FROM "Reservation" r JOIN "ReservationRevision" v ON v.id=r.current_revision_id WHERE r.status=\'PENDING\' AND r.seller_id=$1::uuid AND r.variant_id=$2::uuid AND EXISTS(SELECT 1 FROM "ReservationAllocation" a WHERE a.reservation_id=r.id AND a.revision_id=r.current_revision_id AND a.lot_id=$3::uuid) ORDER BY r.id',
+      const affected = await tx.$queryRawUnsafe<{ reservation_id: string; quantity: number; version: number; effective_cost_total_cents: string; corrected_quantity: number; corrected_total: string }[]>(
+        'SELECT r.id reservation_id,r.quantity,r.version,v.effective_cost_total_cents::text,(SELECT sum(a.quantity)::int FROM "ReservationAllocation" a WHERE a.revision_id=r.current_revision_id AND a.lot_id=$3::uuid) corrected_quantity,(SELECT sum(a.quantity*a.effective_unit_cost_cents)::text FROM "ReservationAllocation" a WHERE a.revision_id=r.current_revision_id AND a.lot_id=$3::uuid) corrected_total FROM "Reservation" r JOIN "ReservationRevision" v ON v.id=r.current_revision_id WHERE r.status=\'PENDING\' AND r.seller_id=$1::uuid AND r.variant_id=$2::uuid AND EXISTS(SELECT 1 FROM "ReservationAllocation" a WHERE a.reservation_id=r.id AND a.revision_id=r.current_revision_id AND a.lot_id=$3::uuid) ORDER BY r.id',
         this.actor.user_id, lot.variant_id, input.lot_id,
       );
       if (affected.length) {
         const newUnit = input.cost.unit_cost?.amount_cents ?? "0";
         const expires = Date.now() + TOKEN_TTL_MS;
         const token: CostToken = {
-          kind: "COST", owner: this.actor.user_id, expires, lot_id: input.lot_id, variant_id: lot.variant_id, cost: input.cost, reason: input.reason,
+          kind: "COST", owner: this.actor.user_id, expires, lot_id: input.lot_id, variant_id: lot.variant_id, cost: input.cost, reason: input.reason, stock_version: input.expected_stock_version,
           affected: affected.map((a) => {
-            const allocated = a.quantity;
             const beforeTotal = a.effective_cost_total_cents;
-            const afterTotal = (BigInt(allocated) * BigInt(newUnit)).toString();
+            const afterTotal = (BigInt(beforeTotal) - BigInt(a.corrected_total) + BigInt(a.corrected_quantity) * BigInt(newUnit)).toString();
             return { reservation_id: a.reservation_id, quantity: a.quantity, before_cost_total_cents: beforeTotal, after_cost_total_cents: afterTotal, expected_version: a.version };
           }),
         };
@@ -439,7 +439,7 @@ export class DealsService {
       // No active pins: the ordinary (non-review) correction still uses the
       // reconciliation recipe but affects zero reservations.
       const expires = Date.now() + TOKEN_TTL_MS;
-      const token: CostToken = { kind: "COST", owner: this.actor.user_id, expires, lot_id: input.lot_id, variant_id: lot.variant_id, cost: input.cost, reason: input.reason, affected: [] };
+      const token: CostToken = { kind: "COST", owner: this.actor.user_id, expires, lot_id: input.lot_id, variant_id: lot.variant_id, cost: input.cost, reason: input.reason, stock_version: input.expected_stock_version, affected: [] };
       return { lot_id: input.lot_id, variant_id: lot.variant_id, cost: input.cost, affected: [], preview_token: this.sign(token), expires_at: new Date(expires).toISOString() };
     }, { isolationLevel: "RepeatableRead" });
   }
@@ -461,6 +461,8 @@ export class DealsService {
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
         if (token.expires <= Date.now()) throw new Error("PREVIEW_EXPIRED");
+        const [stock] = await tx.$queryRawUnsafe<{ version: number }[]>('SELECT version FROM "StockVersion" WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, token.variant_id);
+        if ((stock?.version ?? 0) !== input.expected_stock_version || input.expected_stock_version !== token.stock_version) throw new Error("PREVIEW_STALE");
         const [lot] = await tx.$queryRawUnsafe<{ cost_version: number; version: number }[]>('SELECT cost_version,version FROM "Lot" WHERE id=$1::uuid', token.lot_id);
         if (!lot || lot.version !== input.expected_lot_version || lot.cost_version !== input.expected_cost_version) throw new Error("PREVIEW_STALE");
         // Every affected reservation must still be PENDING at its previewed version.
@@ -476,8 +478,8 @@ export class DealsService {
         await tx.$executeRawUnsafe('INSERT INTO "CostCorrection"(id,lot_id,before_cents,after_cents,before_provenance,after_provenance,prior_cost_version,reason,actor_id,created_receipt_id) VALUES ($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::"CostProvenance",$6::"CostProvenance",$7::int,$8,$9::uuid,$1::uuid)', id, token.lot_id, before!.unit_cost_cents, cents, before!.cost_provenance, provenance, before!.cost_version, input.reason, this.actor.user_id);
         await tx.$executeRawUnsafe('UPDATE "Lot" SET unit_cost_cents=$1::bigint,cost_provenance=$2::"CostProvenance",cost_version=cost_version+1 WHERE id=$3::uuid', cents, provenance, token.lot_id);
         for (const a of token.affected) {
-          await tx.$executeRawUnsafe('INSERT INTO "ReservationRevision"(id,reservation_id,revision_no,quantity,agreed_unit_price_cents,effective_cost_total_cents,recorded_quantity,defaulted_quantity,actor_id,cause,prior_revision_id,cost_correction_id) SELECT md5($1::text||r.id::text)::uuid,r.id,v.revision_no+1,v.quantity,v.agreed_unit_price_cents,$2::bigint,CASE WHEN $3::bigint IS NULL THEN 0 ELSE v.quantity END,CASE WHEN $3::bigint IS NULL THEN v.quantity ELSE 0 END,$4::uuid,\'COST_RECONCILE\',v.id,$1::uuid FROM "Reservation" r JOIN "ReservationRevision" v ON v.id=r.current_revision_id WHERE r.id=$5::uuid', id, a.after_cost_total_cents, cents, this.actor.user_id, a.reservation_id);
-          await tx.$executeRawUnsafe('INSERT INTO "ReservationAllocation" SELECT md5($1::text||aa.id::text)::uuid,aa.reservation_id,md5($1::text||aa.reservation_id::text)::uuid,aa.lot_id,aa.seller_id,aa.variant_id,aa.condition,aa.ordinal,aa.quantity,$2::bigint,$3::"CostProvenance",coalesce($2::bigint,0),$2::bigint IS NULL,aa.lot_cost_version+1,aa.lot_version_at_accept FROM "ReservationAllocation" aa JOIN "Reservation" r ON r.id=aa.reservation_id AND r.current_revision_id=aa.revision_id WHERE r.id=$4::uuid', id, cents, provenance, a.reservation_id);
+          await tx.$executeRawUnsafe('INSERT INTO "ReservationRevision"(id,reservation_id,revision_no,quantity,agreed_unit_price_cents,effective_cost_total_cents,recorded_quantity,defaulted_quantity,actor_id,cause,prior_revision_id,cost_correction_id) SELECT md5($1::text||r.id::text)::uuid,r.id,v.revision_no+1,v.quantity,v.agreed_unit_price_cents,$2::bigint,(SELECT coalesce(sum(aa.quantity) FILTER (WHERE CASE WHEN aa.lot_id=$6::uuid THEN $3::bigint IS NOT NULL ELSE NOT aa.defaulted END),0)::int FROM "ReservationAllocation" aa WHERE aa.revision_id=v.id),(SELECT coalesce(sum(aa.quantity) FILTER (WHERE CASE WHEN aa.lot_id=$6::uuid THEN $3::bigint IS NULL ELSE aa.defaulted END),0)::int FROM "ReservationAllocation" aa WHERE aa.revision_id=v.id),$4::uuid,\'COST_RECONCILE\',v.id,$1::uuid FROM "Reservation" r JOIN "ReservationRevision" v ON v.id=r.current_revision_id WHERE r.id=$5::uuid', id, a.after_cost_total_cents, cents, this.actor.user_id, a.reservation_id, token.lot_id);
+          await tx.$executeRawUnsafe('INSERT INTO "ReservationAllocation" SELECT md5($1::text||aa.id::text)::uuid,aa.reservation_id,md5($1::text||aa.reservation_id::text)::uuid,aa.lot_id,aa.seller_id,aa.variant_id,aa.condition,aa.ordinal,aa.quantity,CASE WHEN aa.lot_id=$5::uuid THEN $2::bigint ELSE aa.source_unit_cost_cents END,CASE WHEN aa.lot_id=$5::uuid THEN $3::"CostProvenance" ELSE aa.cost_provenance END,CASE WHEN aa.lot_id=$5::uuid THEN coalesce($2::bigint,0) ELSE aa.effective_unit_cost_cents END,CASE WHEN aa.lot_id=$5::uuid THEN $2::bigint IS NULL ELSE aa.defaulted END,aa.lot_cost_version+CASE WHEN aa.lot_id=$5::uuid THEN 1 ELSE 0 END,aa.lot_version_at_accept FROM "ReservationAllocation" aa JOIN "Reservation" r ON r.id=aa.reservation_id AND r.current_revision_id=aa.revision_id WHERE r.id=$4::uuid', id, cents, provenance, a.reservation_id, token.lot_id);
           await tx.$executeRawUnsafe('UPDATE "Reservation" SET current_revision_id=md5($1::text||id::text)::uuid,version=version+1 WHERE id=$2::uuid', id, a.reservation_id);
         }
         await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, token.variant_id);
@@ -485,9 +487,10 @@ export class DealsService {
         const [lot] = await tx.$queryRawUnsafe<{ cost_version: number }[]>('SELECT cost_version FROM "Lot" WHERE id=$1::uuid', token.lot_id);
         return { resource_kind: "CostCorrection", resource_id: id, result_version: lot!.cost_version, outcome: "ACCEPTED" };
       },
-      project: async (tx) => {
-        const [before] = await tx.$queryRawUnsafe<{ unit_cost_cents: string | null; cost_provenance: "UNKNOWN" | "RECORDED_ZERO" | "RECORDED" }[]>('SELECT unit_cost_cents::text,cost_provenance FROM "Lot" WHERE id=$1::uuid', token.lot_id);
-        return { lot_id: token.lot_id, before: costOf(input.cost.cost_provenance === "UNKNOWN" ? null : (before!.unit_cost_cents ?? "0"), before!.cost_provenance), after: input.cost, cost_version: 0, affected_revisions: token.affected.length };
+      project: async (tx, accepted) => {
+        const [audit] = await tx.$queryRawUnsafe<{ lot_id: string; before_cents: string | null; after_cents: string | null; before_provenance: "UNKNOWN" | "RECORDED_ZERO" | "RECORDED"; after_provenance: "UNKNOWN" | "RECORDED_ZERO" | "RECORDED"; cost_version: number; affected_revisions: number }[]>('SELECT c.lot_id,c.before_cents::text,c.after_cents::text,c.before_provenance,c.after_provenance,c.prior_cost_version+1 cost_version,(SELECT count(*)::int FROM "ReservationRevision" WHERE cost_correction_id=c.id) affected_revisions FROM "CostCorrection" c WHERE c.id=$1::uuid AND c.actor_id=$2::uuid', accepted.resource_id, this.actor.user_id);
+        if (!audit) throw new Error("NOT_FOUND");
+        return { lot_id: audit.lot_id, before: costOf(audit.before_cents, audit.before_provenance), after: costOf(audit.after_cents, audit.after_provenance), cost_version: audit.cost_version, affected_revisions: audit.affected_revisions };
       },
     }, input.idempotency_key, input);
   }
@@ -512,9 +515,10 @@ export class DealsService {
         await tx.$executeRawUnsafe('INSERT INTO "Outbox"(id,event_type,payload,effect_type,effect_id,event_ordinal,status,attempts) VALUES ($1::uuid,\'FinancialCorrected\',\'{}\',\'FinancialCorrection\',$1::uuid,0,\'PENDING\',0)', id);
         return { resource_kind: "FinancialCorrection", resource_id: id, result_version: 1, outcome: "ACCEPTED" };
       },
-      project: async (tx) => {
-        const [row] = await tx.$queryRawUnsafe<{ created_at: string }[]>('SELECT to_char(created_at AT TIME ZONE \'UTC\',\'YYYY-MM-DD"T"HH24:MI:SS.US"Z"\') created_at FROM "FinancialCorrection" WHERE id=(SELECT id FROM "FinancialCorrection" ORDER BY created_at DESC LIMIT 1)');
-        return { ledger_entry_id: input.ledger_entry_id, before: { proceeds_cents: "0", cost_cents: "0", gross_cents: "0" }, after: input.after, created_at: row?.created_at ?? new Date().toISOString() };
+      project: async (tx, accepted) => {
+        const [row] = await tx.$queryRawUnsafe<FinancialCorrectionResult[]>('SELECT ledger_entry_id,before,after,to_char(created_at AT TIME ZONE \'UTC\',\'YYYY-MM-DD"T"HH24:MI:SS.US"Z"\') created_at FROM "FinancialCorrection" WHERE id=$1::uuid AND actor_id=$2::uuid', accepted.resource_id, this.actor.user_id);
+        if (!row) throw new Error("NOT_FOUND");
+        return row;
       },
     }, input.idempotency_key, input);
   }

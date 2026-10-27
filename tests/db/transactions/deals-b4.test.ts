@@ -50,7 +50,7 @@ function adjustDefinition(f: Awaited<ReturnType<typeof fixture>>, newQuantity: n
       }
       await tx.$executeRawUnsafe('UPDATE "Reservation" SET quantity=$1::int,current_revision_id=$2::uuid,version=version+1 WHERE id=$3::uuid', p.new_quantity, p.new_revision, f.ids.reservation);
       await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid', f.ids.seller, f.ids.variant);
-      await tx.$executeRawUnsafe('INSERT INTO "Outbox"(id,event_type,payload,effect_type,effect_id,event_ordinal,status,attempts) VALUES ($1::uuid,\'Adjusted\',\'{}\',\'Reservation\',$2::uuid,0,\'PENDING\',0)', id, f.ids.reservation);
+      await tx.$executeRawUnsafe('INSERT INTO "Outbox"(id,event_type,payload,effect_type,effect_id,event_ordinal,status,attempts) VALUES ($1::uuid,\'Adjusted\',\'{}\',\'Reservation\',$2::uuid,$3::int,\'PENDING\',0)', id, f.ids.reservation, reservationVersion + 1);
       return { resource_kind: "Reservation", resource_id: f.ids.reservation, result_version: reservationVersion + 1, outcome: "ACCEPTED" };
     },
     project: async (tx: Tx) => { const r = await tx.$queryRawUnsafe<{ quantity: number; current_revision_id: string }[]>('SELECT quantity,current_revision_id FROM "Reservation" WHERE id=$1::uuid', f.ids.reservation); return r[0]!; },
