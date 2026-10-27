@@ -8,7 +8,7 @@ import { handleInventoryRequest, type InventoryAction } from "./http";
 import { handleValuationRequest, InventoryValuationReader } from "./valuation";
 
 let runtime: { db: PrismaClient; key: Buffer } | undefined;
-function getRuntime() {
+export function getRuntime() {
   if (runtime) return runtime;
   const url = process.env.DATABASE_URL;
   const secret = process.env.INVENTORY_PREVIEW_KEY;

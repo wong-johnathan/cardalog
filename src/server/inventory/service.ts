@@ -92,6 +92,11 @@ export class InventoryService {
       const snap = await this.snapshot(tx, lot.variant_id);
       const current = snap.state.lots.find(l => l.id === input.lot_id)!;
       if (snap.state.stock_version !== input.expected_stock_version || current.version !== input.expected_lot_version || current.cost_version !== input.expected_cost_version) throw new Error("PREVIEW_STALE");
+      // A same-cost correction is invalid input, not a server fault or a silent
+      // no-op: reject it deterministically before any audit row or receipt can
+      // be planned. Provenance is part of the cost identity (UNKNOWN / RECORDED_ZERO
+      // / RECORDED), so only an identical basis is a no-op.
+      if (JSON.stringify(current.cost) === JSON.stringify(input.cost)) throw new Error("VALIDATION");
       if (snap.planner.lots.find(l => l.id === input.lot_id)!.pinned > 0) throw new Error("RESERVED_COST_REVIEW_REQUIRED");
       return { preview_token: this.sign({ owner: this.actor.user_id, variant_id: lot.variant_id, body: costIntent(input), allocations: [], expires: Date.now() + TOKEN_TTL_MS }), reserved_cost_review: false };
     }, { isolationLevel: "RepeatableRead" });

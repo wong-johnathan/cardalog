@@ -63,6 +63,8 @@ export async function inventoryFixture(options: { fresh?: boolean; disabled?: bo
     await a.connect(); await b.connect();
     const key = Buffer.alloc(32, 7);
     const service = new InventoryService(runtime, { user_id: f.ids.seller, session_id: f.session }, key);
-    return { ...f, runtime, a, b, role, guard, job, key, service, token, buyerToken, buyerSession, close };
+    // Exposed so a production-route test can point DATABASE_URL at this exact
+    // restricted LOGIN role (random ephemeral password; not a real credential).
+    return { ...f, runtime, a, b, role, guard, job, key, service, token, buyerToken, buyerSession, roleUrl: url.toString(), close };
   } catch (error) { await close(); throw error; }
 }
