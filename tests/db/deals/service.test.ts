@@ -643,6 +643,48 @@ it.each([false,true])('shared-lot production deliveries force buyer order revers
   } finally {winner.release();await Promise.allSettled([first,second]);await f.close();}
 });
 
+it.each(['seller','buyer'] as const)('observed production disable/%s cleanup barrier: the disabled subject blocks and only loses deterministically',async party => {
+  const f=await dealsFixture(0);
+  const winner=heldTransaction(f.runtime,true),loser=heldTransaction(f.runtime,false);
+  let first:Promise<unknown>|undefined,second:Promise<unknown>|undefined;
+  try {
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "Reservation" DISABLE TRIGGER stable_reservation');
+    await f.db.c.query('UPDATE "Reservation" SET sold_at=now()-interval \'721 hours\',due_at=now()-interval \'1 hour\' WHERE id=$1',[f.ids.reservation]);
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER stable_reservation');
+    await f.db.c.query('ALTER TABLE "Reservation" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1',[f.ids[party]]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'DueDisabledCleanup.v1','DISABLE_CLEANUP',1)`,[f.role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_jobs".subject_capability VALUES ($1,$2)`,[f.role,f.ids[party]]);
+    const before=(await f.a.query('SELECT * FROM "ReservationAllocation"')).rows;
+    first=runDueTransfers(winner.client);
+    const firstResult=first.then(v=>({ok:true,value:v}),e=>({ok:false,value:e}));
+    const winningPid=await winner.entered;
+    second=runDueTransfers(loser.client);
+    const secondResult=second.then(v=>({ok:true,value:v}),e=>({ok:false,value:e}));
+    const losingPid=await loser.entered;
+    let blocked=false;
+    const until=Date.now()+1500;
+    while(Date.now()<until) {
+      blocked=(await f.db.c.query('SELECT $1::int=ANY(pg_blocking_pids($2::int)) blocked',[winningPid,losingPid])).rows[0].blocked;
+      if(blocked)break;
+      await new Promise(r=>setTimeout(r,10));
+    }
+    expect(blocked).toBe(true);winner.release();
+    expect((await firstResult).ok).toBe(true);
+    expect((await firstResult).value).toEqual({scanned:1,claimed:0,completed:0,already_terminal:1,failed:0});
+    const lost=await secondResult;
+    expect(lost).toMatchObject({ok:true,value:{completed:0,already_terminal:1,failed:0}});
+    expect((await f.a.query('SELECT status,cancellation_reason FROM "Reservation" WHERE id=$1',[f.ids.reservation])).rows).toEqual([{status:"CANCELLED",cancellation_reason:"DISABLED_PARTY"}]);
+    expect((await f.a.query('SELECT * FROM "ReservationAllocation"')).rows).toEqual(before);
+    expect((await f.a.query('SELECT quantity FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{quantity:5}]);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Transfer"')).rows[0].n).toBe(0);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Outbox"')).rows[0].n).toBe(1);
+  } finally {winner.release();await Promise.allSettled([first,second]);await f.close();}
+});
+
 // Injection wraps the real checked-out transaction; every executed statement
 // goes to Postgres, never a fabricated query result or alternate recipe.
 function interruptAfter(db: PrismaClient, needle: string) {

@@ -28,7 +28,7 @@ test('same-signature same-ACL privileged body replacement fails closed provision
 test('every final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration',async()=>{
   const f=await runtimeFixture();try {
     const routines=(await f.db.c.query<{ddl:string}>(`SELECT pg_get_functiondef(p.oid) ddl FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=ANY($1::text[]) ORDER BY n.nspname,p.proname`,[[f.db.schema,`${f.db.schema}_guard`,`${f.db.schema}_jobs`]])).rows;
-    expect(routines.length).toBe(Object.keys(frozen).length);
+    expect(routines.length).toBe(Object.keys({...frozen,...repair019}).length);
     await f.db.c.query('BEGIN');
     let reached=0;
     for(const {ddl} of routines) {
