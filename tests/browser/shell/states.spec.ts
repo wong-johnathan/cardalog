@@ -38,10 +38,12 @@ test('filters computed contrast, targets and internally scrollable last content'
     const root=getComputedStyle(document.documentElement);
     const color=(key:string)=>root.getPropertyValue(key).trim();
     const luminance=(hex:string)=>{
-      const rgb=hex.replace('#','').match(/../g)!.map(x=>parseInt(x,16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4);
+      const raw=hex.replace('#','');
+      const expanded=raw.length===3?[...raw].map(x=>x+x).join(''):raw;
+      const rgb=expanded.match(/../g)!.map(x=>parseInt(x,16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4);
       return rgb[0]!*0.2126+rgb[1]!*0.7152+rgb[2]!*0.0722;
     };
-    const pairs=[['--ink','--surface',4.5],['--muted','--canvas',4.5],['--primary','--surface',4.5],['--surface','--hover',4.5],['--line','--surface',3],['--line','--canvas',3],['--focus','--canvas',3],['--warning','--warning-soft',4.5],['--danger','--danger-soft',4.5]] as const;
+    const pairs=[['--ink','--surface',4.5],['--muted','--surface',4.5],['--muted','--canvas',4.5],['--primary','--surface',4.5],['--primary','--soft',4.5],['--surface','--hover',4.5],['--line','--surface',3],['--line','--canvas',3],['--focus','--surface',3],['--focus','--canvas',3],['--warning','--warning-soft',4.5],['--danger','--danger-soft',4.5]] as const;
     const ratios=pairs.map(([a,b,min])=>{const x=luminance(color(a)),y=luminance(color(b));return {a,b,ratio:(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05),min};});
     const sizes=Array.from(document.querySelectorAll<HTMLButtonElement>('dialog button,dialog select')).map(el=>({height:el.getBoundingClientRect().height,font:parseFloat(getComputedStyle(el).fontSize)}));
     const body=document.querySelector<HTMLElement>('.dialog-body')!;body.scrollTop=body.scrollHeight;

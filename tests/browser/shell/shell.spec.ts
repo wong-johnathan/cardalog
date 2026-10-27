@@ -82,6 +82,31 @@ test('filters keyboard wrap, inertness, backdrop, short height and resize preser
   await trigger.click();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+test('filters consumer rejection preserves applied view and allows explicit retry',async({page})=>{
+  await filters(page);
+  const trigger=page.getByRole('button',{name:'Filters & sort'});
+  await page.getByLabel('Inject consumer failure (fixture only)').check();
+  await trigger.click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('Game',{exact:true}).selectOption('MTG');
+  await dialog.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toContainText('not applied');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Game',{exact:true})).toHaveValue('MTG');
+  await expect(page.getByRole('status',{name:'Applied'})).toContainText('ALL');
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByLabel('Inject consumer failure (fixture only)').uncheck();
+  await trigger.click();
+  await dialog.getByLabel('Game',{exact:true}).selectOption('MTG');
+  await dialog.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(page.getByRole('status',{name:'Applied'})).toContainText('MTG');
+  await page.getByLabel('Inject consumer failure (fixture only)').check();
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('could not be cleared');
+  await expect(page.getByRole('status',{name:'Applied'})).toContainText('MTG');
+  await expect(trigger).toBeFocused();
+  await expect(page.getByLabel('Search',{exact:true})).toHaveValue('unchanged search');
+});
 test('auth-ui unavailable disclosure, safe returns and Google stub',async({page})=>{
   await page.goto('/sign-in?returnTo=https%3A%2F%2Fevil.example%2F&reason=expired');
   await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
