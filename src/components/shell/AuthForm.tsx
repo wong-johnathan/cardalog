@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {PasswordLoginRequestSchema,PasswordRegisterRequestSchema,PasswordResetRequestSchema,PasswordResetConfirmSchema,PasswordChangeRequestSchema,VerifyEmailRequestSchema,SessionStatusSchema} from '../../contracts/auth';
 import {safeReturn} from './safe-return';
 import {useAuth} from './AppShell';
@@ -24,15 +24,21 @@ const fields:Record<string,{label:string;type:string;autoComplete:string;help?:s
 export function AuthForm({mode,passwordEnabled,returnTo,reason}:{mode:AuthMode;passwordEnabled:boolean;returnTo?:string|undefined;reason?:string|undefined}){
   const config=modes[mode];
   const [busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
   const [error,setError]=useState('');
   const [issues,setIssues]=useState<Record<string,string>>({});
   const [success,setSuccess]=useState('');
+  const [reportRevision,setReportRevision]=useState(0);
   const summary=useRef<HTMLDivElement>(null);
   const outcome=useRef<HTMLDivElement>(null);
   const {refresh}=useAuth();
-  function report(message:string){setError(message);requestAnimationFrame(()=>summary.current?.focus());}
+  // Focus only after React commits the notice. A requestAnimationFrame can
+  // precede a concurrent commit, especially for repeated identical failures.
+  useEffect(()=>{if(error)summary.current?.focus();},[error,reportRevision]);
+  useEffect(()=>{if(success)outcome.current?.focus();},[success]);
+  function report(message:string){setError(message);setReportRevision(value=>value+1);}
   async function google(){
-    if(busy)return;setBusy(true);setError('');setSuccess('');
+    if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');setSuccess('');
     try{
       const response=await fetch('/api/auth/google/start',{cache:'no-store',credentials:'same-origin'});
       const body=await response.json();
@@ -41,10 +47,10 @@ export function AuthForm({mode,passwordEnabled,returnTo,reason}:{mode:AuthMode;p
       if(!response.ok || !body.ok)throw new Error('UNAVAILABLE');
       report('Google sign-in is not configured in this local build. No authentication took place. You can retry when it is available.');
     }catch{report('Google sign-in could not be started. No authentication was confirmed. Try again.');}
-    finally{setBusy(false);}
+    finally{inFlight.current=false;setBusy(false);}
   }
   async function submit(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();if(busy || !passwordEnabled)return;
+    e.preventDefault();if(inFlight.current || !passwordEnabled)return;
     const form=e.currentTarget;
     const values=Object.fromEntries(new FormData(form));
     const parsed=config.schema.safeParse(values);
@@ -54,7 +60,7 @@ export function AuthForm({mode,passwordEnabled,returnTo,reason}:{mode:AuthMode;p
       for(const issue of parsed.error.issues){const field=String(issue.path[0]);next[field]=field.includes('password') && mode!=='login'?'Use 8–1024 characters.':'Check this field and try again.';}
       setIssues(next);report('Check the highlighted fields. Nothing was submitted.');return;
     }
-    setBusy(true);
+    inFlight.current=true;setBusy(true);
     try{
       const response=await fetch(`/api/auth/password/${config.endpoint}`,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(parsed.data)});
       // Clear credential/token inputs after every attempt, including failure.
@@ -75,11 +81,11 @@ export function AuthForm({mode,passwordEnabled,returnTo,reason}:{mode:AuthMode;p
       if(mode==='verify' && body.data?.email_verified!==true){report('Email verification could not be confirmed. The token may be expired or invalid.');return;}
       if(mode==='reset-confirm' && body.data?.reset!==true || mode==='change' && body.data?.changed!==true || mode==='reset-request' && body.data?.accepted!==true){report('The result could not be confirmed. Try again.');return;}
       setSuccess(mode==='reset-request'?'Request accepted. If a reset is available for this account, follow its instructions.':mode==='verify'?'Your email is verified. Refresh your account status before continuing.':'Password updated. Sign in again if your session has expired.');
-      await refresh();requestAnimationFrame(()=>outcome.current?.focus());
+      await refresh();
     }catch{
       for(const element of Array.from(form.elements)){if(element instanceof HTMLInputElement && (element.type==='password'||element.name==='token'))element.value='';}
       report('The service could not be reached. No successful change is assumed. Enter your credentials again to retry.');
-    }finally{setBusy(false);}
+    }finally{inFlight.current=false;setBusy(false);}
   }
   return <article className="panel auth-panel">
     <p className="eyebrow">Your Cardalog account</p><h1>{config.title}</h1>

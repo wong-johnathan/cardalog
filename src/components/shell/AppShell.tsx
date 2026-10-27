@@ -38,7 +38,7 @@ export function AppShell({children}:{children:ReactNode}) {
     <a className="skip-link" href="#main">Skip to main content</a>
     <header className="site-header"><div className="header-inner"><Link className="wordmark" href="/" prefetch={false} aria-label="Cardalog home"><svg viewBox="0 0 28 32" fill="none" aria-hidden="true"><rect x="2" y="2" width="18" height="25" rx="3" stroke="currentColor" strokeWidth="1.75"/><rect x="8" y="6" width="18" height="24" rx="3" fill="var(--soft)" stroke="currentColor" strokeWidth="1.75"/></svg>Cardalog</Link>
     <nav className="primary-nav" aria-label="Primary">{entries.map(([label,href,icon])=><a key={href} href={href} aria-current={pathname===href || pathname.startsWith(href+'/')?'page':undefined}><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><path d={icon}/></svg><span>{label}</span></a>)}</nav></div></header>
-    <main id="main" className="main" tabIndex={-1}>{children}</main>
+    <main id="main" className="main" tabIndex={-1}><OperatorEntry/>{children}</main>
     <footer className="site-footer">English physical singles · USD references · No payments handled by Cardalog.</footer>
   </AuthContext>;
 }
@@ -53,4 +53,4 @@ export function AccessBoundary({children,verified=false,operator=false}:{childre
   if(verified && !status.user.email_verified)return <div className="notice warning"><p>Verify your email before selling or enabling sharing.</p><a className="button" href="/verify-email">Verify email</a><button onClick={()=>void refresh()}>Refresh verification status</button></div>;
   return children;
 }
-export function OperatorEntry(){const {status}=useAuth();return status?.authenticated&&status.user.operator?<a className="button" href="/moderation">Operator reports</a>:null;}
+export function OperatorEntry(){const {status}=useAuth();return status?.authenticated&&status.user.operator?<p><a className="button" href="/moderation">Operator reports</a></p>:null;}
