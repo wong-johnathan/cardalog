@@ -5,6 +5,7 @@ import { executeGuarded } from "../../../src/server/transactions/kernel";
 import type { Tx } from "../../../src/server/transactions/locks";
 import { runtimeFixture } from "./runtime-fixture";
 import { commitAckProxy } from "./commit-proxy";
+import { denyClone,prismaQuery,saveScopeDenials,scopeDenial,type ScopeDenial } from './scope-denial';
 
 async function fixture(connectionString?:string) {
   const f=await runtimeFixture(connectionString?{connectionString}:{});
@@ -37,6 +38,30 @@ async function enter(f:Awaited<ReturnType<typeof fixture>>, id:string) {
   return f.a.query('SELECT enter_deal_v1($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) principal',
     ['DealFixture.v1',f.ids.seller,f.session,f.ids.listing,f.ids.buyer,f.ids.seller,f.ids.variant,f.reservation,f.revision,'manual','f'.repeat(64),id]);
 }
+
+test('DEAL all seven declared operations deny undeclared identity and parent rows before canonical cyclic seal',async()=>{
+  const f=await fixture(),evidence:ScopeDenial[]=[];
+  try {
+    const d={...f.definition,project:async(tx:Tx,accepted:{resource_id:string})=>{
+      const q=prismaQuery(tx);
+      for(const [table,where,args,changes] of [
+        ['Reservation','id=$1::uuid',[f.reservation],{id:randomUUID()}],
+        ['ReservationRevision','id=$1::uuid',[f.revision],{reservation_id:f.ids.reservation}],
+        ['ReservationAllocation','reservation_id=$1::uuid',[f.reservation],{revision_id:f.ids.revision}],
+        ['Outbox','id=(SELECT created_receipt_id FROM "Reservation" WHERE id=$1::uuid)',[f.reservation],{effect_id:f.ids.reservation}],
+        ['MutationReceipt','resource_id=$1::uuid',[accepted.resource_id],{id:randomUUID()}],
+      ] as [string,string,unknown[],Record<string,unknown>][])evidence.push(await denyClone(q,'DEAL',table,where,args,changes,'deal scope denied'));
+      for(const [table,sql,args] of [
+        ['Listing','UPDATE "Listing" SET seller_id=$1::uuid WHERE id=$2::uuid',[f.ids.buyer,f.ids.listing]],
+        ['StockVersion','UPDATE "StockVersion" SET user_id=$1::uuid WHERE user_id=$2::uuid AND variant_id=$3::uuid',[f.ids.buyer,f.ids.seller,f.ids.variant]],
+      ] as [string,string,unknown[]][])evidence.push(await scopeDenial(q,'DEAL',table,'UPDATE','real OLD / NEW existing User',sql,args,'deal scope denied'));
+      return {reservation:f.reservation};
+    }};
+    await executeGuarded(f.runtime,d,'deal-scope',{value:1});expect(f.reached()).toBe(1);expect(evidence).toHaveLength(7);
+    expect((await f.a.query('SELECT status FROM "Reservation" WHERE id=$1',[f.reservation])).rows).toEqual([{status:'PENDING'}]);
+    await saveScopeDenials(f.db.schema,evidence);
+  }finally{await f.close();}
+});
 
 test('DEAL omitted seal and early lifecycle flush cannot commit; entry savepoint rollback releases both users and authority',async()=>{
   const f=await fixture(); try {

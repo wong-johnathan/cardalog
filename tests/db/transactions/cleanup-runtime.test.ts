@@ -5,6 +5,7 @@ import { executeGuarded } from "../../../src/server/transactions/kernel";
 import type { Tx } from "../../../src/server/transactions/locks";
 import { runtimeFixture } from "./runtime-fixture";
 import { commitAckProxy } from "./commit-proxy";
+import { denyClone,prismaQuery,saveScopeDenials,scopeDenial,type ScopeDenial } from './scope-denial';
 
 async function fixture(direction:'seller'|'buyer',connectionString?:string) {
   const f=await runtimeFixture(connectionString?{connectionString}:{});
@@ -29,6 +30,23 @@ async function fixture(direction:'seller'|'buyer',connectionString?:string) {
     },project:async()=>({cancelled:true})};
   return {...f,disabled,definition,reached:()=>reached};
 }
+
+test('DISABLE_CLEANUP four declared operations deny foreign identity and parent without losing canonical cancellation',async()=>{
+  const f=await fixture('buyer'),evidence:ScopeDenial[]=[];
+  try {
+    const d={...f.definition,project:async(tx:Tx)=>{
+      const q=prismaQuery(tx);
+      evidence.push(await denyClone(q,'DISABLE_CLEANUP','MutationReceipt',"command='CleanupFixture.v1'",[],{id:randomUUID()},'cleanup scope denied'));
+      evidence.push(await denyClone(q,'DISABLE_CLEANUP','Outbox',"event_type='Cancelled'",[],{effect_id:f.ids.listing},'cleanup scope denied'));
+      evidence.push(await scopeDenial(q,'DISABLE_CLEANUP','Reservation','UPDATE','real OLD / NEW existing buyer','UPDATE "Reservation" SET buyer_id=$1::uuid WHERE id=$2::uuid',[f.ids.seller,f.ids.reservation],'cleanup scope denied'));
+      evidence.push(await scopeDenial(q,'DISABLE_CLEANUP','StockVersion','UPDATE','real OLD / NEW existing stock owner','UPDATE "StockVersion" SET user_id=$1::uuid WHERE user_id=$2::uuid AND variant_id=$3::uuid',[f.ids.buyer,f.ids.seller,f.ids.variant],'cleanup scope denied'));
+      return {cancelled:true};
+    }};
+    await executeGuarded(f.runtime,d,'cleanup-scope',{value:1});expect(f.reached()).toBe(1);expect(evidence).toHaveLength(4);
+    expect((await f.a.query('SELECT status,version FROM "Reservation" WHERE id=$1',[f.ids.reservation])).rows).toEqual([{status:'CANCELLED',version:1}]);
+    await saveScopeDenials(f.db.schema,evidence);
+  }finally{await f.close();}
+});
 
 test.each(['seller','buyer'] as const)('actual admitted disabled-%s cleanup cancels once without transfer or counterpart User locks',async(direction)=>{
   const f=await fixture(direction); try {

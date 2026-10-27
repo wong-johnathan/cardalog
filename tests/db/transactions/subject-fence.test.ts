@@ -5,6 +5,7 @@ vi.mock('server-only',()=>({}));
 import { runtimeFixture } from './runtime-fixture';
 import { provisionGuardOwner } from '../../../prisma/provision-guard-owner';
 import { provisionJobOwner } from '../../../prisma/provision-job-owner';
+import { denyClone,saveScopeDenials,scopeDenial,type ScopeDenial } from './scope-denial';
 async function fixture() {
  const f=await runtimeFixture();try {
   await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
@@ -31,6 +32,26 @@ async function receipt(f:Fixture,p:Plan,kind:'INIT'|'EFFECT',c=f.a) {
 }
 async function bootstrap(f:Fixture) {const p=plan();await f.a.query('BEGIN');await init(f,p);await receipt(f,p,'INIT');await f.a.query('SELECT seal_subject_v1($1)',[p.receipt]);await f.a.query('COMMIT');return p;}
 async function enterEffect(f:Fixture,p:Plan,run:string,fence:string,c=f.a) {return c.query('SELECT enter_subject_effect_v1($1,$2,$3,$4,$5,$6,$7)',['SubjectEffectFixture.v1',f.ids.seller,run,fence,p.key,'e'.repeat(64),p.receipt]);}
+
+it('SUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject',async()=>{
+ const f=await fixture(),evidence:ScopeDenial[]=[];try {
+  // Deliberately isolate the row gate from the production column ACL (which
+  // independently denies changing subject_id). No trigger/contract bypass.
+  await f.db.c.query(`GRANT UPDATE(subject_id) ON "DeletionRecord" TO "${f.role}"`);
+  const q=async(sql:string,args:unknown[]=[])=>f.a.query(sql,args),p=plan();
+  await f.a.query('BEGIN');await init(f,p);await receipt(f,p,'INIT');
+  evidence.push(await denyClone(q,'SUBJECT_INIT','MutationReceipt','id=$1::uuid',[p.receipt],{id:randomUUID()},'mutation scope denied'));
+  await f.a.query('SELECT seal_subject_v1($1)',[p.receipt]);await f.a.query('COMMIT');
+  const c=(await f.a.query('SELECT * FROM claim_subject_v1($1,60)',[f.ids.seller])).rows[0],e=plan();
+  await f.a.query('BEGIN');await enterEffect(f,e,c.run_id,c.fence);await receipt(f,e,'EFFECT');
+  expect((await f.a.query('SELECT count(*)::int n FROM "DeletionRecord" WHERE subject_id=$1',[f.ids.seller])).rows[0].n).toBe(1);
+  evidence.push(await scopeDenial(q,'SUBJECT_EFFECT','DeletionRecord','UPDATE','real OLD / NEW existing foreign User','UPDATE "DeletionRecord" SET subject_id=$1 WHERE subject_id=$2',[f.ids.buyer,f.ids.seller],'subject scope denied'));
+  evidence.push(await denyClone(q,'SUBJECT_EFFECT','MutationReceipt','id=$1::uuid',[e.receipt],{id:randomUUID()},'mutation scope denied'));
+  await f.a.query('SELECT seal_subject_v1($1)',[e.receipt]);await f.a.query('COMMIT');expect(evidence).toHaveLength(3);
+  expect((await f.a.query('SELECT attempts,cursor FROM "DeletionRecord"')).rows).toEqual([{attempts:1,cursor:e.receipt}]);
+  await saveScopeDenials(f.db.schema,evidence);
+ }finally{await f.a.query('ROLLBACK');await f.close();}
+});
 
 it('disabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time',async()=>{
  const f=await fixture();try {

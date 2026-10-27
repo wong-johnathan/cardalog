@@ -9,14 +9,19 @@ import { completeDefinition } from "./completion-definition";
 import { completionFixture } from "../schema/completion-fixture";
 import { setTimeout as delay } from "node:timers/promises";
 import { commitAckProxy } from "./commit-proxy";
+import { randomUUID } from 'node:crypto';
+import { denyClone,prismaQuery,saveScopeDenials,scopeDenial,type ScopeDenial } from './scope-denial';
+import { seed } from '../schema/fixtures';
 
-async function fixture(cents:number|null,connectionString?:string) {
+async function fixture(cents:number|null,connectionString?:string,differentBuyer=false) {
   const f=await runtimeFixture(connectionString?{connectionString}:{});
-  const tables=['Reservation','ReservationRevision','ReservationAllocation','Listing','MutationReceipt'];
+  const tables=['Reservation','ReservationRevision','ReservationAllocation','Listing','MutationReceipt',...(differentBuyer?['User']:[])];
   for(const t of tables) await f.db.c.query(`ALTER TABLE "${t}" DISABLE TRIGGER guard_admit`);
   await f.db.c.query('ALTER TABLE "MutationReceipt" DISABLE TRIGGER guard_fresh_receipt');
   await f.db.c.query('BEGIN');
-  const other=await anotherDealFixture(f.db.c,f.ids,f.ids.seller,f.ids.buyer,f.ids.lot);
+  const otherBuyer=differentBuyer?randomUUID():f.ids.buyer;
+  if(differentBuyer)await f.db.c.query('INSERT INTO "User"(id) VALUES($1)',[otherBuyer]);
+  const other=await anotherDealFixture(f.db.c,f.ids,f.ids.seller,otherBuyer,f.ids.lot);
   await f.db.c.query('COMMIT');
   for(const t of tables) await f.db.c.query(`ALTER TABLE "${t}" ENABLE TRIGGER guard_admit`);
   await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
@@ -43,8 +48,75 @@ async function fixture(cents:number|null,connectionString?:string) {
       const [lot]=await tx.$queryRawUnsafe<{cost_version:number}[]>('SELECT cost_version FROM "Lot" WHERE id=$1::uuid',f.ids.lot);
       return {resource_kind:'CostCorrection',resource_id:id,result_version:lot!.cost_version,outcome:'ACCEPTED'};
     },project:async()=>({updated:true})};
-  return {...f,base:f,definition,other,reached:()=>reached};
+  return {...f,base:f,definition,other,otherBuyer,reached:()=>reached};
 }
+
+test('COST_RECONCILE all eight declared operations reach specific scope denial and canonical all-affected seal',async()=>{
+  const f=await fixture(250),evidence:ScopeDenial[]=[];
+  try {
+    const d={...f.definition,project:async(tx:Tx,accepted:{resource_id:string})=>{
+      const q=prismaQuery(tx),id=accepted.resource_id;
+      for(const [table,where,args,changes] of [
+        ['CostCorrection','id=$1::uuid',[id],{id:randomUUID()}],
+        ['ReservationRevision','cost_correction_id=$1::uuid AND reservation_id=$2::uuid',[id,f.ids.reservation],{id:randomUUID()}],
+        ['ReservationAllocation','revision_id=md5($1::text||$2::text)::uuid',[id,f.ids.reservation],{revision_id:f.ids.revision}],
+        ['Outbox','id=$1::uuid',[id],{effect_id:f.ids.reservation}],
+        ['MutationReceipt','id=$1::uuid',[id],{id:randomUUID()}],
+      ] as [string,string,unknown[],Record<string,unknown>][])evidence.push(await denyClone(q,'COST_RECONCILE',table,where,args,changes,'cost scope denied'));
+      for(const [table,sql,args] of [
+        ['Lot','UPDATE "Lot" SET user_id=$1::uuid WHERE id=$2::uuid',[f.ids.buyer,f.ids.lot]],
+        ['Reservation','UPDATE "Reservation" SET buyer_id=$1::uuid WHERE id=$2::uuid',[f.ids.seller,f.ids.reservation]],
+        ['StockVersion','UPDATE "StockVersion" SET user_id=$1::uuid WHERE user_id=$2::uuid AND variant_id=$3::uuid',[f.ids.buyer,f.ids.seller,f.ids.variant]],
+      ] as [string,string,unknown[]][])evidence.push(await scopeDenial(q,'COST_RECONCILE',table,'UPDATE','real OLD / NEW existing User',sql,args,'cost scope denied'));
+      return {updated:true};
+    }};
+    await executeGuarded(f.runtime,d,'cost-scope',{value:1});expect(f.reached()).toBe(1);expect(evidence).toHaveLength(8);
+    expect((await f.a.query('SELECT cost_version FROM "Lot" WHERE id=$1',[f.ids.lot])).rows).toEqual([{cost_version:1}]);
+    await saveScopeDenials(f.db.schema,evidence);
+  }finally{await f.close();}
+});
+
+test('multi-listing pending cost correction locks every affected row for different buyers, never buyer Users or another variant',async()=>{
+  const f=await fixture(250,undefined,true);try {
+    // seed() uses a fixed catalogue display name. Namespace the first fixture
+    // before a second full synthetic history, rather than suppressing uniqueness.
+    await f.db.c.query('ALTER TABLE "Card" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "Card" SET name=$1 WHERE id=$2',['first-fixture',f.ids.card]);
+    await f.db.c.query('ALTER TABLE "Card" ENABLE TRIGGER guard_admit');
+    const unrelated=await seed(f.db.c);
+
+    await f.db.c.query('ALTER TABLE "StockVersion" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('INSERT INTO "StockVersion" VALUES($1,$2,0)',[f.ids.seller,unrelated.variant]);
+    await f.db.c.query('ALTER TABLE "StockVersion" ENABLE TRIGGER guard_admit');
+    let callbacks=0;
+    const d={...f.definition,validateNew:async()=>{
+      callbacks++;
+      const probes:[string,unknown[],boolean][]=[
+        ['SELECT id FROM "User" WHERE id=$1 FOR UPDATE NOWAIT',[f.ids.seller],true],
+        ...[f.ids.buyer,f.otherBuyer].map(id=>['SELECT id FROM "User" WHERE id=$1 FOR UPDATE NOWAIT',[id],false] as [string,unknown[],boolean]),
+        ...[f.ids.listing,f.other.listing].map(id=>['SELECT id FROM "Listing" WHERE id=$1 FOR UPDATE NOWAIT',[id],true] as [string,unknown[],boolean]),
+        ...[f.ids.reservation,f.other.reservation].map(id=>['SELECT id FROM "Reservation" WHERE id=$1 FOR UPDATE NOWAIT',[id],true] as [string,unknown[],boolean]),
+        ['SELECT id FROM "Reservation" WHERE id=$1 FOR UPDATE NOWAIT',[unrelated.reservation],false],
+        ['SELECT id FROM "Lot" WHERE id=$1 FOR UPDATE NOWAIT',[f.ids.lot],true],
+        ['SELECT version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2 FOR UPDATE NOWAIT',[f.ids.seller,f.ids.variant],true],
+        ['SELECT version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2 FOR UPDATE NOWAIT',[f.ids.seller,unrelated.variant],false],
+      ];
+      for(const [sql,args,blocked] of probes){
+        // Independent privileged observer: runtime has no User UPDATE rights,
+        // so a runtime NOWAIT would prove only ACL denial, not held row locks.
+        await f.db.c.query('BEGIN');
+        if(blocked)await expect(f.db.c.query(sql,args)).rejects.toMatchObject({code:'55P03'});
+        else expect((await f.db.c.query(sql,args)).rowCount).toBe(1);
+        await f.db.c.query('ROLLBACK');
+      }
+    }};
+    await executeGuarded(f.runtime,d,'multi-buyer-correction',{value:1});expect(callbacks).toBe(1);expect(f.reached()).toBe(1);
+    expect((await f.a.query('SELECT version FROM "Reservation" WHERE id=ANY($1::uuid[])',[[f.ids.reservation,f.other.reservation]])).rows).toEqual([{version:1},{version:1}]);
+    expect((await f.a.query('SELECT version FROM "Reservation" WHERE id=$1',[unrelated.reservation])).rows).toEqual([{version:0}]);
+    expect((await f.a.query('SELECT version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2',[f.ids.seller,unrelated.variant])).rows).toEqual([{version:0}]);
+    expect((await f.a.query('SELECT count(*)::int n FROM "LedgerEntry"')).rows[0].n).toBe(0);
+  }finally{await f.b.query('ROLLBACK');await f.close();}
+});
 
 test.each([250,0,null])('seller-only runtime cost reconcile updates ALL pending accepted evidence (%s) and preserves original costs',async(cents)=>{
   const f=await fixture(cents); try {

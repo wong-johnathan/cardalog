@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 vi.mock("server-only",()=>({}));
 import { runtimeFixture } from "./runtime-fixture";
 import { provisionGuardOwner } from "../../../prisma/provision-guard-owner";
+import { denyClone,saveScopeDenials,type ScopeDenial } from './scope-denial';
 
 async function fixture() {
   const f=await runtimeFixture();
@@ -33,6 +34,19 @@ async function effect(f:Fixture,p:Plan,c=f.a) {
   await c.query('INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome) SELECT $1,id,\'RegisterFixture.v1\',$2,$3,\'User\',$4,0,\'REGISTERED\' FROM "MutationPrincipal" WHERE user_id=$4',[p.receipt,p.key,'d'.repeat(64),p.id]);
 }
 async function finish(f:Fixture,p:Plan,c=f.a) {await c.query('SELECT seal_registration_v1($1)',[p.receipt]);}
+
+it('AUTH_REGISTER six declared inserts deny existing foreign parents or copied receipt and preserve canonical registration',async()=>{
+  const f=await fixture(),p=plan(),evidence:ScopeDenial[]=[];try {
+    await f.a.query('BEGIN');await enter(f,p);await effect(f,p);
+    const q=async(sql:string,args:unknown[]=[])=>f.a.query(sql,args);
+    expect((await f.a.query('SELECT count(*)::int n FROM "User" WHERE id=$1',[f.ids.seller])).rows[0].n).toBe(1);
+    for(const table of ['Session','AuthToken','UserProfile','ShareSetting','PreferredGame'])evidence.push(await denyClone(q,'AUTH_REGISTER',table,'user_id=$1::uuid',[p.id],{user_id:f.ids.seller},'auth scope denied'));
+    evidence.push(await denyClone(q,'AUTH_REGISTER','MutationReceipt','id=$1::uuid',[p.receipt],{id:randomUUID()},'mutation scope denied'));
+    await finish(f,p);await f.a.query('COMMIT');expect(evidence).toHaveLength(6);
+    expect((await f.a.query('SELECT count(*)::int n FROM "Session" WHERE user_id=$1',[p.id])).rows[0].n).toBe(1);
+    await saveScopeDenials(f.db.schema,evidence);
+  }finally{await f.a.query('ROLLBACK');await f.close();}
+});
 
 it('restricted LOGIN registration seals exact new subject, private defaults and no stock; duplicate replay is not a login',async()=>{
   const f=await fixture(),p=plan();try {
