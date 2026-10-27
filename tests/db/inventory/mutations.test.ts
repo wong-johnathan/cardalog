@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { InventoryService } from "../../../src/server/inventory/service";
+import type { AddLotRequest, PrivateLot } from "../../../src/contracts/inventory";
 import { runtimeFixture } from "../transactions/runtime-fixture";
 
 async function fixture(fresh = true) {
@@ -12,20 +13,20 @@ async function fixture(fresh = true) {
   const service = new InventoryService(f.runtime, { user_id: f.ids.seller, session_id: f.session }, Buffer.alloc(32, 7));
   return { ...f, service };
 }
-const cost = (cents: string | null) => ({ unit_cost: cents === null ? null : { amount_cents: cents, currency: "USD" }, cost_provenance: cents === null ? "UNKNOWN" : cents === "0" ? "RECORDED_ZERO" : "RECORDED" });
+const cost = (cents: string | null): PrivateLot["cost"] => cents === null ? { unit_cost: null, cost_provenance: "UNKNOWN" } : { unit_cost: { amount_cents: cents, currency: "USD" }, cost_provenance: cents === "0" ? "RECORDED_ZERO" : "RECORDED" };
 
 test("E1 persists separate optional acquisition batches, zero distinct, no P/L; scoped receipt retry before stale CAS", async () => {
   const f = await fixture();
   try {
     let version = 0;
     for (const [quantity, cents] of [[2,"1000"],[3,"2000"],[1,null],[1,"0"]] as const) {
-      const request = { variant_id: f.ids.variant, condition: "NM", quantity, expected_stock_version: version, ...(cents === null ? {} : { cost: cost(cents) }), idempotency_key: `batch-${version}` };
+      const request: AddLotRequest = { variant_id: f.ids.variant, condition: "NM", quantity, expected_stock_version: version, ...(cents === null ? {} : { cost: cost(cents) }), idempotency_key: `batch-${version}` };
       const first = await f.service.add(request);
       expect((await f.service.add(request)).receipt_id).toBe(first.receipt_id);
       version++;
     }
     const state = await f.service.read(f.ids.variant);
-    expect(state.lots.map(l => [l.quantity,l.unit_cost_cents,l.cost_provenance])).toEqual([[2,"1000","RECORDED"],[3,"2000","RECORDED"],[1,null,"UNKNOWN"],[1,"0","RECORDED_ZERO"]]);
+    expect(state.lots.map(l => [l.quantity,l.cost.unit_cost?.amount_cents ?? null,l.cost.cost_provenance])).toEqual([[2,"1000","RECORDED"],[3,"2000","RECORDED"],[1,null,"UNKNOWN"],[1,"0","RECORDED_ZERO"]]);
     expect(state.stock_version).toBe(4);
     expect((await f.a.query('SELECT count(*)::int n FROM "LedgerEntry"')).rows[0].n).toBe(0);
     const preview = await f.service.preview({ operation: "TRIM", variant_id: f.ids.variant, expected_stock_version: 4 });
@@ -42,7 +43,7 @@ test("E1 persists separate optional acquisition batches, zero distinct, no P/L; 
 test("concurrent owner adds CAS: exactly one persists; changed scoped payload conflicts", async () => {
   const f = await fixture();
   try {
-    const input = { variant_id: f.ids.variant, condition: "NM", quantity: 7, expected_stock_version: 0, idempotency_key: "first" };
+    const input: AddLotRequest = { variant_id: f.ids.variant, condition: "NM", quantity: 7, expected_stock_version: 0, idempotency_key: "first" };
     const results = await Promise.allSettled([f.service.add(input), f.service.add({ ...input, idempotency_key: "second" })]);
     expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1);
     expect(results.filter(r => r.status === "rejected")).toHaveLength(1);
@@ -67,7 +68,7 @@ test("keep override 2/null/zero, stale keep/trim race, and condition split prese
     await f.service.commit({ preview_token: p.preview_token, idempotency_key: "split" });
     const lots = (await f.service.read(f.ids.variant)).lots;
     expect(lots.map(l => l.quantity).sort()).toEqual([2,5]);
-    expect(lots.every(l => l.acquired_at === before.acquired_at && l.fifo_tie_id === before.fifo_tie_id && l.unit_cost_cents === "0")).toBe(true);
+    expect(lots.every(l => l.acquired_at === before.acquired_at && l.fifo_tie_id === before.fifo_tie_id && l.cost.unit_cost?.amount_cents === "0")).toBe(true);
     await f.service.keep({ variant_id: f.ids.variant, keep: 0, expected_stock_version: 4, idempotency_key: "keep0" });
     expect((await f.service.preview({ operation: "TRIM", variant_id: f.ids.variant, expected_stock_version: 5 })).removable).toBe(7);
   } finally { await f.close(); }
@@ -81,7 +82,7 @@ test("ordinary cost correction audits unknown->zero and rejects active pending p
     const body = { lot_id: lot.id, expected_stock_version: 1, expected_lot_version: 0, expected_cost_version: 0, cost: cost("0"), reason: "Recorded receipt" };
     const preview = await f.service.previewCost(body);
     await f.service.correct({ ...body, preview_token: preview.preview_token, idempotency_key: "correct" });
-    expect((await f.service.read(f.ids.variant)).lots[0]).toMatchObject({ unit_cost_cents: "0", cost_provenance: "RECORDED_ZERO", cost_version: 1, version: 0 });
+    expect((await f.service.read(f.ids.variant)).lots[0]).toMatchObject({ cost: cost("0"), cost_version: 1, version: 0 });
     expect((await f.a.query('SELECT before_cents,after_cents::text amount,reason FROM "CostCorrection"')).rows).toEqual([{ before_cents: null, amount: "0", reason: "Recorded receipt" }]);
   } finally { await f.close(); }
   const p = await fixture(false);

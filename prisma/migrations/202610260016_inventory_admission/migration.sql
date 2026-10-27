@@ -83,7 +83,7 @@ BEGIN
   audit:=pg_catalog.jsonb_build_object('id',c.proposed_receipt,'user_id',c.owner_id,'kind',op,'reason','Owner inventory adjustment','actor_id',c.actor,'created_at',stamp,'created_receipt_id',c.proposed_receipt);
  END IF;
  INSERT INTO @g@.inventory_plan VALUES(c.xid,op,stamp,body,keep_row,audit);
- RETURN pg_catalog.jsonb_build_object('operation',op,'keep',keep_row,'audit',audit,'lots',coalesce((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('before',before_row,'after',after_row,'allocation',allocation) ORDER BY id) FROM @g@.inventory_lot WHERE xid=c.xid),'[]'::jsonb));
+ RETURN pg_catalog.jsonb_build_object('operation',op,'keep',keep_row,'audit',audit,'lots',coalesce((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('before',z.before_row,'after',z.after_row,'allocation',z.allocation) ORDER BY z.id) FROM @g@.inventory_lot z WHERE z.xid=c.xid),'[]'::jsonb));
 END $fn$;
 
 CREATE FUNCTION @g@.inventory_check_v1() RETURNS trigger LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$

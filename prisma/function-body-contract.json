@@ -186,7 +186,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "b82b379a37460424aeaa9d027a92af8e19e19c4a79b64d37f07dc89c859ff82a"
+    "body_sha256": "2449d2ace1e9dcd1a824b0b3373091ab77857e8b9ba316121260ef1a00d3d6e4"
   },
   "app.prepare_deal_domain_v1()": {
     "result": "void",

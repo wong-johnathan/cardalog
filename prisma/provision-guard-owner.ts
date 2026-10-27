@@ -123,6 +123,9 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     }
     await c.query(`GRANT INSERT(id,kind,user_id,service_name) ON ${q(schema)}."MutationPrincipal" TO ${q(owner)}`);
     await c.query(`GRANT INSERT(user_id,variant_id,version) ON ${q(schema)}."StockVersion" TO ${q(owner)}`);
+    // Inventory planning evaluates this fixed pure CHECK helper as the guard
+    // owner. This grants no row writes or scope/owner authority.
+    await c.query(`GRANT EXECUTE ON FUNCTION ${q(schema)}.valid_cost(bigint,${q(schema)}."CostProvenance") TO ${q(owner)}`);
     await c.query(`GRANT INSERT(id,email_norm,auth_provider,google_sub,password_hash,disabled_at,operator,created_at) ON ${q(schema)}."User" TO ${q(owner)}`);
     await c.query(`GRANT INSERT(${guardColumns.DeletionRecord.map(q).join(',')}) ON ${q(schema)}."DeletionRecord" TO ${q(owner)}`);
     // Freeze all granted application columns, including UPDATE rights needed
