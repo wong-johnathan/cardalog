@@ -3,10 +3,12 @@ import type { Queryable } from "./session";
 import type { Preferences } from "../../contracts/auth";
 import type { Game } from "../../contracts/common";
 
-// Account preferences read/write (preferred game + sharing toggles). Owned by
-// B2; the actor is always the account owner (object-level self authorization
-// enforced by the caller). PreferredGame.game_code and ShareSetting columns are
-// the single source of truth.
+// Account preferences read (preferred game + sharing toggles). Owned by B2;
+// the actor is always the account owner. PreferredGame.game_code and
+// ShareSetting columns are the single source of truth. The write path is a
+// guarded PREFERENCES recipe driven by AuthService.updatePreferences (one
+// dedicated connection through enter_user_v1 -> prepare_user_v1 -> receipt ->
+// seal_user_v1), not a raw UPDATE here.
 
 export async function getPreferences(db: Queryable, userId: string): Promise<Preferences> {
   const gameRows = await db.query(`SELECT game_code FROM "PreferredGame" WHERE user_id = $1`, [userId]);
@@ -18,16 +20,4 @@ export async function getPreferences(db: Queryable, userId: string): Promise<Pre
     profile_public: share?.profile_public ?? false,
     inventory_public: share?.inventory_public ?? false,
   };
-}
-
-// NOTE: in a guarded deployment the PreferredGame/ShareSetting UPDATE writes are
-// admitted only by an existing-user preference recipe; without it the
-// auth_admit_v1 gate rejects them (fail closed). Reads above are always safe.
-export async function updatePreferences(db: Queryable, userId: string, preferences: Preferences): Promise<Preferences> {
-  await db.query(`UPDATE "PreferredGame" SET game_code = $1 WHERE user_id = $2`, [preferences.preferred_game, userId]);
-  await db.query(
-    `UPDATE "ShareSetting" SET profile_public = $1, inventory_public = $2, updated_at = now() WHERE user_id = $3`,
-    [preferences.profile_public, preferences.inventory_public, userId],
-  );
-  return preferences;
 }

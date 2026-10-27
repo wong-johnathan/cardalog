@@ -15,6 +15,7 @@ export const entrySignatures = [
   "enter_worker_v1(text,text,uuid,uuid,bigint,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_registration_v1(text,uuid,text,text,text,text,uuid,uuid,text,text,uuid)",
   "prepare_registration_v1()", "seal_registration_v1(uuid)",
+  "enter_user_v1(text,uuid,uuid,uuid,text,text,uuid)", "prepare_user_v1()", "seal_user_v1(uuid)",
   "enter_subject_init_v1(text,uuid,text,text,uuid)",
   "enter_subject_effect_v1(text,uuid,uuid,bigint,text,text,uuid)",
   "prepare_subject_v1()", "seal_subject_v1(uuid)", "finish_subject_recovery_v1(uuid)",
@@ -110,7 +111,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
     await c.query(`GRANT USAGE,CREATE ON SCHEMA ${q(schema)} TO ${q(owner)}`);
     await c.query(`ALTER SCHEMA ${q(priv)} OWNER TO ${q(owner)}`);
-    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth","planned_deal","planned_cost","cost_member","inventory_plan","inventory_lot","planned_adjust","adjust_member"]) {
+    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth","auth_plan","planned_deal","planned_cost","cost_member","inventory_plan","inventory_lot","planned_adjust","adjust_member"]) {
       await c.query(`ALTER TABLE ${q(priv)}.${q(table)} OWNER TO ${q(owner)}`);
     }
     for (const fn of ["lifecycle_v1()","admit_v1()","auth_admit_v1()","subject_admit_v1()","fresh_receipt_v1()","effect_v1()","principal_v2()"] as const) {

@@ -21,6 +21,9 @@ test('installed table/operation/recipe inventory is closed to observed objects a
       DEAL:['deal-runtime.test.ts'],COST_RECONCILE:['cost-runtime.test.ts'],DISABLE_CLEANUP:['cleanup-runtime.test.ts','cleanup-races.test.ts','cost-runtime.test.ts'],
       INVENTORY:['../inventory/mutations.test.ts','../inventory/guards.test.ts','../inventory/privacy.test.ts'],
       ADJUST:['deal-runtime.test.ts','deals-b4.test.ts'],CANCEL:['deal-runtime.test.ts','deals-b4.test.ts'],FINANCIAL_CORRECTION:['deal-runtime.test.ts','deals-b4.test.ts'],
+      SESSION_LOGIN:['../auth/auth-lifecycle.test.ts'],SESSION_LOGOUT:['../auth/auth-lifecycle.test.ts'],TOKEN_ISSUE:['../auth/auth-lifecycle.test.ts'],
+      PASSWORD_RESET:['../auth/auth-lifecycle.test.ts'],PASSWORD_CHANGE:['../auth/auth-lifecycle.test.ts'],TOKEN_CONSUME:['../auth/auth-lifecycle.test.ts'],
+      PREFERENCES:['../auth/auth-lifecycle.test.ts'],
     };
     expect(recipes.every(r=>r in references)).toBe(true);
     const cells=objects.flatMap(object=>['INSERT','UPDATE','DELETE'].flatMap(operation=>recipes.map(recipe=>{

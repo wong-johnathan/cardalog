@@ -152,6 +152,15 @@
     "parallel": "u",
     "body_sha256": "992812b64e2f9bf62182197dfeca5965b455a202e18305058b7fc2fa7e63faab"
   },
+  "app.enter_user_v1(text,uuid,uuid,uuid,text,text,uuid)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "fa463f996f50dc1863386492707be701fbb2a7b735ad961e97c8aec211066b51"
+  },
   "app.enter_worker_v1(text,text,uuid,uuid,bigint,uuid,uuid,uuid,uuid,text,text,uuid)": {
     "result": "uuid",
     "language": "plpgsql",
@@ -268,6 +277,15 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "64c39466a31bcb37f42b77eb429d5533e2ff79bdbe2a9b3ee26ae9370e9f57cb"
+  },
+  "app.prepare_user_v1()": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "c0d7427772ded598ef87b6455a653404e5d72ec2c7832755afb0375938f72016"
   },
   "app.prepare_write_v1()": {
     "result": "void",
@@ -395,6 +413,15 @@
     "parallel": "u",
     "body_sha256": "8c896f0c55810c25fe24ef06b306b85d86f95d5bea8c2fc5d671ae2678da5614"
   },
+  "app.seal_user_v1(uuid)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "91036525defb7a4f123b0a3a212e09177334e127568c96bff2b5e22c40cdad74"
+  },
   "app.seal_write_v1(uuid)": {
     "result": "void",
     "language": "plpgsql",
@@ -510,7 +537,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "eef70fcbd8d839206ddf8c2dfbdd510d4647e5c38d2058ca920a460b18672586"
+    "body_sha256": "5e7a3a9b20d1a75573a778961cec8180942949b5ef41a7436b8c320e300560df"
   },
   "guard.effect_v1()": {
     "result": "trigger",

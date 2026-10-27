@@ -4,7 +4,7 @@ import { canonicalPayload } from "../../contracts/common";
 import { generateOpaqueToken, hashOpaqueToken } from "./token";
 import { normalizeAndValidateEmail } from "./email";
 import { hashPassword } from "./password";
-import type { Queryable } from "./session";
+import type { TransactionalQueryable } from "./session";
 
 // Registration drives the B1 identity-bootstrap recipe (migration 010):
 //   enter_registration_v1 -> prepare_registration_v1 -> subordinate effect rows
@@ -78,7 +78,7 @@ function validateIdentity(input: RegistrationInput): { email: string | null; goo
 //   INSERT on Session/AuthToken/UserProfile/ShareSetting/PreferredGame/MutationReceipt
 //   SELECT on MutationPrincipal (for the receipt principal join)
 export async function registerUser(
-  db: Queryable,
+  db: TransactionalQueryable,
   input: RegistrationInput,
   options: RegistrationOptions,
 ): Promise<RegistrationResult> {
@@ -106,11 +106,11 @@ export async function registerUser(
   const tokenExpires = new Date(now.getTime() + verifyTokenTtlMs);
 
   // The registration recipe ties its context rows to the current transaction,
-  // so the whole sequence MUST run in one explicit transaction on a dedicated
-  // connection (the Queryable must be a single connection, not a pool).
-  await db.query("BEGIN");
-  try {
-    const principal = await db.query(
+  // so the whole sequence runs on ONE dedicated connection. transaction() on a
+  // pool acquires a single client, BEGINs, and guarantees COMMIT or ROLLBACK +
+  // release on exactly that client (fixes the B1 pool-affinity defect).
+  await db.transaction(async (q) => {
+    const principal = await q.query(
       `SELECT enter_registration_v1($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) AS principal`,
       [
         options.command, userId, email, google, provider, passwordHash,
@@ -119,35 +119,31 @@ export async function registerUser(
     );
     if (!principal.rows[0]) throw new Error("REGISTRATION_ENTRY_FAILED");
 
-    await db.query(`SELECT prepare_registration_v1()`);
+    await q.query(`SELECT prepare_registration_v1()`);
 
-    await db.query(
+    await q.query(
       `INSERT INTO "Session" (id, user_id, token_hash, expires_at, revoked_at) VALUES ($1, $2, $3, $4, NULL)`,
       [sessionId, userId, sessionTokenHash, sessionExpires],
     );
-    await db.query(
+    await q.query(
       `INSERT INTO "AuthToken" (id, user_id, kind, token_hash, expires_at, consumed_at) VALUES ($1, $2, 'VERIFY', $3, $4, NULL)`,
       [tokenId, userId, verifyTokenHash, tokenExpires],
     );
-    await db.query(
+    await q.query(
       `INSERT INTO "UserProfile" (user_id, display_name) VALUES ($1, $2)`,
       [userId, displayName],
     );
-    await db.query(`INSERT INTO "ShareSetting" (user_id) VALUES ($1)`, [userId]);
-    await db.query(`INSERT INTO "PreferredGame" (user_id) VALUES ($1)`, [userId]);
+    await q.query(`INSERT INTO "ShareSetting" (user_id) VALUES ($1)`, [userId]);
+    await q.query(`INSERT INTO "PreferredGame" (user_id) VALUES ($1)`, [userId]);
 
-    await db.query(
+    await q.query(
       `INSERT INTO "MutationReceipt" (id, principal_id, command, client_key, payload_hash, resource_kind, resource_id, result_version, outcome)
        SELECT $1, id, $2, $3, $4, 'User', $5, 0, 'REGISTERED' FROM "MutationPrincipal" WHERE user_id = $5`,
       [receiptId, options.command, options.idempotencyKey, hash, userId],
     );
 
-    await db.query(`SELECT seal_registration_v1($1)`, [receiptId]);
-    await db.query("COMMIT");
-  } catch (err) {
-    await db.query("ROLLBACK").catch(() => {});
-    throw err;
-  }
+    await q.query(`SELECT seal_registration_v1($1)`, [receiptId]);
+  });
 
   return {
     receipt_id: receiptId,

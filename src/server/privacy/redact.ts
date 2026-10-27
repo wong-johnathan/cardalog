@@ -22,6 +22,11 @@ const SENSITIVE_KEY_HINTS = [
   "contact",
   "history",
   "pii",
+  "payload",
+  "cookie",
+  "authorization",
+  "bearer",
+  "header",
 ] as const;
 
 export const REDACTED = "[REDACTED]";
@@ -32,13 +37,15 @@ function isSensitiveKey(key: string): boolean {
 }
 
 // Deep redaction of object/array payloads by key hint. Never mutates input.
+// Aliases and cycles redact to the marker rather than returning the original
+// object, so a repeated reference can never smuggle the unsanitized value out.
 export function redactSensitive<T>(value: T): T {
   return redact(value, new Set());
 }
 
 function redact<T>(value: T, seen: Set<object>): T {
   if (value === null || typeof value !== "object") return value;
-  if (seen.has(value as object)) return value;
+  if (seen.has(value as object)) return REDACTED as unknown as T;
   seen.add(value as object);
   if (Array.isArray(value)) {
     return value.map((item) => redact(item, seen)) as unknown as T;

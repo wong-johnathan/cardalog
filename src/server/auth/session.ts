@@ -8,6 +8,15 @@ export interface Queryable {
   query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
 }
 
+// Query surface that can also run an explicit multi-statement transaction on a
+// single dedicated connection. Mutating auth recipes (enter_user_v1 -> writes ->
+// receipt -> seal_user_v1) are context-bound to the current transaction id, so
+// every write must share one connection. pg.Pool MUST go through transaction()
+// (one pool client, rollback + release on error), never raw BEGIN/COMMIT.
+export interface TransactionalQueryable extends Queryable {
+  transaction<T>(fn: (db: Queryable) => Promise<T>): Promise<T>;
+}
+
 export type SessionRecord = Readonly<{
   id: string;
   user_id: string;
@@ -86,34 +95,41 @@ export type NewSession = Readonly<{
   expires_at: Date;
 }>;
 
-// Issue a session for an already-registered user. NOTE: in a guarded deployment
-// this INSERT is admitted only by the existing-user session recipe (REPORT r2
-// §5.2 "own exact READY recipes"), which B1 did not ship; without that recipe
-// the auth_admit_v1 gate rejects the write with SQLSTATE 42501 (fail closed).
-// Registration issues its session atomically via enter_registration_v1 instead.
-export async function createSession(
-  db: Queryable,
-  userId: string,
+// Pre-generate a session identity WITHOUT touching the database. The caller then
+// feeds these exact ids/hashes to enter_user_v1(SESSION_LOGIN) so the guarded
+// recipe admits the subsequent INSERT and the seal proves that exact row. This
+// keeps "generate the opaque token" and "write it" separate so an unknown-COMMIT
+// retry can reuse the same token/hash.
+export function preissueSession(
   now: Date = new Date(),
   ttlMs: number = DEFAULT_SESSION_TTL_MS,
-): Promise<NewSession> {
-  const id = randomUUID();
+): NewSession {
   const token = generateOpaqueToken();
-  const token_hash = hashOpaqueToken(token);
-  const expires_at = new Date(now.getTime() + ttlMs);
-  await db.query(
-    `INSERT INTO "Session" (id, user_id, token_hash, expires_at, revoked_at) VALUES ($1, $2, $3, $4, NULL)`,
-    [id, userId, token_hash, expires_at],
-  );
-  return { id, token, token_hash, expires_at };
+  return {
+    id: randomUUID(),
+    token,
+    token_hash: hashOpaqueToken(token),
+    expires_at: new Date(now.getTime() + ttlMs),
+  };
 }
 
-// Revoke a single session by its token hash. Same guarded-deployment caveat as
-// createSession: the write requires the existing-user session recipe.
-export async function revokeSession(db: Queryable, token: string, now: Date = new Date()): Promise<boolean> {
+// Raw INSERT of a pre-issued session row. Call INSIDE a SESSION_LOGIN guarded
+// transaction (after enter_user_v1 + prepare_user_v1); the auth_admit_v1 gate
+// is what authorizes it, so this primitive is only ever reachable via a recipe.
+export async function insertSessionRow(db: Queryable, userId: string, session: NewSession): Promise<void> {
+  await db.query(
+    `INSERT INTO "Session" (id, user_id, token_hash, expires_at, revoked_at) VALUES ($1, $2, $3, $4, NULL)`,
+    [session.id, userId, session.token_hash, session.expires_at],
+  );
+}
+
+// Raw revoke of a single session by id. Call INSIDE a SESSION_LOGOUT /
+// PASSWORD_CHANGE / PASSWORD_RESET guarded transaction; the gate authorizes the
+// specific session (or, for reset/change, any of the subject's live sessions).
+export async function revokeSessionById(db: Queryable, sessionId: string, now: Date = new Date()): Promise<boolean> {
   const result = await db.query(
-    `UPDATE "Session" SET revoked_at = $1 WHERE token_hash = $2 AND revoked_at IS NULL`,
-    [now, hashOpaqueToken(token)],
+    `UPDATE "Session" SET revoked_at = $1 WHERE id = $2 AND revoked_at IS NULL`,
+    [now, sessionId],
   );
   return (result.rowCount ?? 0) > 0;
 }

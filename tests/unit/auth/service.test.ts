@@ -2,12 +2,23 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { AuthService } from "../../../src/server/auth/service";
 import { PasswordAuthDisabledError } from "../../../src/server/auth/errors";
-import type { Queryable } from "../../../src/server/auth/session";
+import type { AuthenticatedSubject, TransactionalQueryable } from "../../../src/server/auth/session";
 
 function mockDb() {
   const query = vi.fn(async () => ({ rows: [] as Record<string, unknown>[], rowCount: 0 }));
-  return { query } as unknown as Queryable;
+  const transaction = vi.fn(async (fn: (q: unknown) => Promise<unknown>) => fn({ query }));
+  return { query, transaction } as unknown as TransactionalQueryable;
 }
+
+const SUBJECT: AuthenticatedSubject = {
+  user_id: "uid",
+  session_id: "sid",
+  display_name: "A",
+  operator: false,
+  email_verified: false,
+  has_password: true,
+  google_linked: false,
+};
 
 describe("AuthService password-disable is enforced centrally", () => {
   it("register/login/reset/change reject with 403 and ZERO db calls when disabled", async () => {
@@ -21,9 +32,10 @@ describe("AuthService password-disable is enforced centrally", () => {
     await expect(service.login("a@example.com", "password123")).rejects.toBeInstanceOf(PasswordAuthDisabledError);
     await expect(service.resetRequest("a@example.com")).rejects.toBeInstanceOf(PasswordAuthDisabledError);
     await expect(service.resetConfirm("token", "newpassword123")).rejects.toBeInstanceOf(PasswordAuthDisabledError);
-    await expect(service.changePassword("uid", "old", "newpassword123")).rejects.toBeInstanceOf(PasswordAuthDisabledError);
+    await expect(service.changePassword(SUBJECT, "old", "newpassword123")).rejects.toBeInstanceOf(PasswordAuthDisabledError);
 
     expect(db.query).not.toHaveBeenCalled();
+    expect(db.transaction).not.toHaveBeenCalled();
   });
 
   it("google registration is NOT gated by the password switch", async () => {

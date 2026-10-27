@@ -96,6 +96,6 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     mark('fixture.observer.end');
     await a.connect(); await b.connect();
     mark('fixture.ready');
-    return { ...f,jobOwner,reverseIds,extraIds,unrelatedIds,buyerSession,role,owner,guard,validators,runtime,a,b,close:cleanup };
+    return { ...f,jobOwner,reverseIds,extraIds,unrelatedIds,buyerSession,role,owner,guard,validators,runtime,a,b,roleSettings:settings,close:cleanup };
   } catch (error) { await cleanup(); throw error; }
 }
