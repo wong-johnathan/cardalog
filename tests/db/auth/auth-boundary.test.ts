@@ -241,3 +241,31 @@ it("login session issuance fails closed without the B1 existing-user session rec
     await f.close();
   }
 });
+
+it("duplicate email registration aborts atomically without attach/merge (WB15)", async () => {
+  const f = await fixture();
+  try {
+    const service = new AuthService({ db: toQueryable(f.a), config: { enabled: true } });
+    const email = `${randomUUID()}@example.invalid`;
+    const first = await service.register(
+      { provider: "password", email, password: PASSWORD, display_name: "First" },
+      { command: REGISTRATION_COMMAND, idempotencyKey: randomUUID() },
+    );
+    // A second registration of the same email must fail at the gate and roll
+    // back: no second User, no attach/merge into the first, no stray session.
+    await expect(
+      service.register(
+        { provider: "password", email, password: PASSWORD, display_name: "Second" },
+        { command: REGISTRATION_COMMAND, idempotencyKey: randomUUID() },
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "User" WHERE email_norm=$1`, [email])).rows[0].n).toBe(1);
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "Session" WHERE user_id=$1`, [first.user_id])).rows[0].n).toBe(1);
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "UserProfile" WHERE user_id=$1`, [first.user_id])).rows[0].n).toBe(1);
+    // The first identity remains fully resolvable and canonical.
+    expect((await service.session(first.session_token)).authenticated).toBe(true);
+  } finally {
+    await f.close();
+  }
+});
