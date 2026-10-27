@@ -1,0 +1,32 @@
+name: verification
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+permissions:
+  contents: read
+jobs:
+  local-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.5.1
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm verify
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-evidence
+          path: .verification/
+          include-hidden-files: true
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag cardalog-local-ci .
+# B9 must supply disposable DB/browser/load infrastructure and implemented suites.
+# Until then full verification intentionally fails closed; this is not release CI acceptance.
