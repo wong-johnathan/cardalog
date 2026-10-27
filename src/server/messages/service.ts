@@ -1,0 +1,155 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { PrismaClient } from "../generated/prisma/client";
+import { executeGuarded } from "../transactions/kernel";
+import type { LockPlan, Tx } from "../transactions/locks";
+import type { AcceptedEffect } from "../../contracts/domain/mutations";
+import {
+  EnquireRequestSchema, MarkReadRequestSchema, MessageSchema, SendMessageRequestSchema,
+  ThreadSchema, ThreadSummarySchema, type EnquireRequest, type MarkReadRequest,
+  type SendMessageRequest, type Thread, type ThreadSummary,
+} from "../../contracts/social";
+
+export type MessagesActor = Readonly<{ user_id: string; session_id: string }>;
+
+const MESSAGE_COMMANDS = { enquire: "MessageEnquire.v1", send: "MessageSend.v1", read: "MessageRead.v1" } as const;
+
+// Matches pg md5(receipt_id::text || 'sys')::uuid (canonical lowercase uuid text).
+function systemMessageId(receiptId: string): string {
+  const hex = createHash("md5").update(receiptId + "sys").digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+type ConversationRow = { id: string; listing_id: string; buyer_id: string; seller_id: string; variant_id: string };
+
+// Participant-scoped message transport. Every write is authorized per
+// participant per object: a non-participant cannot read or send, and must not
+// learn that a thread exists (404, not 403).
+export class MessagesService {
+  constructor(private readonly db: PrismaClient, private readonly actor: MessagesActor) {}
+
+  private async conversation(tx: Tx, id: string): Promise<ConversationRow | null> {
+    const rows = await tx.$queryRawUnsafe<ConversationRow[]>(
+      'SELECT c.id, c.listing_id, c.buyer_id, c.seller_id, l.variant_id FROM "Conversation" c JOIN "Listing" l ON l.id = c.listing_id WHERE c.id = $1::uuid', id);
+    return rows[0] ?? null;
+  }
+
+  // Only reveal existence to a participant; non-participants get NOT_FOUND.
+  private async requireParticipant(tx: Tx, conversationId: string): Promise<ConversationRow> {
+    const row = await this.conversation(tx, conversationId);
+    if (!row || (row.buyer_id !== this.actor.user_id && row.seller_id !== this.actor.user_id)) throw new Error("NOT_FOUND");
+    return row;
+  }
+
+  async enquire(raw: EnquireRequest) {
+    const input = EnquireRequestSchema.parse(raw);
+    return executeGuarded(this.db, {
+      command: MESSAGE_COMMANDS.enquire, schema: EnquireRequestSchema,
+      identity: { kind: "USER", ...this.actor },
+      discover: async (tx): Promise<LockPlan> => {
+        const rows = await tx.$queryRawUnsafe<{ seller_id: string; variant_id: string }[]>(
+          'SELECT seller_id, variant_id FROM "Listing" WHERE id = $1::uuid', input.listing_id);
+        const listing = rows[0];
+        if (!listing) throw new Error("NOT_FOUND");
+        if (listing.seller_id === this.actor.user_id) throw new Error("FORBIDDEN");
+        return { kind: "MESSAGE", seller: listing.seller_id, buyer: this.actor.user_id, variant: listing.variant_id, listing: input.listing_id, conversation_id: null, listing_ids: [input.listing_id], reservation_ids: [], lot_ids: [] };
+      },
+      authorize: async (tx) => { void tx; },
+      validateNew: async (tx) => { void tx; },
+      mutate: async (tx, id) => {
+        const rows = await tx.$queryRawUnsafe<{ seller_id: string }[]>(
+          'SELECT seller_id FROM "Listing" WHERE id = $1::uuid', input.listing_id);
+        const seller = rows[0]!.seller_id;
+        const sysId = systemMessageId(id);
+        await tx.$executeRawUnsafe(
+          'INSERT INTO "Conversation"(id, listing_id, buyer_id, seller_id) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid)',
+          id, input.listing_id, this.actor.user_id, seller);
+        await tx.$executeRawUnsafe(
+          'INSERT INTO "Message"(id, conversation_id, sender_id, kind, body) VALUES ($1::uuid, $2::uuid, NULL, \'SYSTEM\', NULL)',
+          sysId, id);
+        await tx.$executeRawUnsafe(
+          'INSERT INTO "ReadWatermark"(user_id, conversation_id, last_read_message_id) VALUES ($1::uuid, $2::uuid, $3::uuid)',
+          this.actor.user_id, id, sysId);
+        return { resource_kind: "Conversation", resource_id: id, result_version: 0, outcome: "ACCEPTED" };
+      },
+      project: async (tx, accepted: AcceptedEffect) => this.threadByConversation(tx, accepted.resource_id),
+    }, input.idempotency_key, input);
+  }
+
+  async send(raw: SendMessageRequest) {
+    const input = SendMessageRequestSchema.parse(raw);
+    return executeGuarded(this.db, {
+      command: MESSAGE_COMMANDS.send, schema: SendMessageRequestSchema,
+      identity: { kind: "USER", ...this.actor },
+      discover: async (tx): Promise<LockPlan> => {
+        const c = await this.requireParticipant(tx, input.conversation_id);
+        return { kind: "MESSAGE", seller: c.seller_id, buyer: c.buyer_id, variant: c.variant_id, listing: c.listing_id, conversation_id: c.id, listing_ids: [c.listing_id], reservation_ids: [], lot_ids: [] };
+      },
+      authorize: async (tx) => { await this.requireParticipant(tx, input.conversation_id); },
+      validateNew: async (tx) => { void tx; },
+      mutate: async (tx, id) => {
+        await tx.$executeRawUnsafe(
+          'INSERT INTO "Message"(id, conversation_id, sender_id, kind, body) VALUES ($1::uuid, $2::uuid, $3::uuid, \'TEXT\', $4::text)',
+          id, input.conversation_id, this.actor.user_id, input.body);
+        return { resource_kind: "Message", resource_id: id, result_version: 0, outcome: "ACCEPTED" };
+      },
+      project: async (tx) => this.threadByConversation(tx, input.conversation_id),
+    }, input.idempotency_key, input);
+  }
+
+  async read(raw: MarkReadRequest) {
+    const input = MarkReadRequestSchema.parse(raw);
+    return executeGuarded(this.db, {
+      command: MESSAGE_COMMANDS.read, schema: MarkReadRequestSchema,
+      identity: { kind: "USER", ...this.actor },
+      discover: async (tx): Promise<LockPlan> => {
+        const c = await this.requireParticipant(tx, input.conversation_id);
+        return { kind: "MESSAGE", seller: c.seller_id, buyer: c.buyer_id, variant: c.variant_id, listing: c.listing_id, conversation_id: c.id, listing_ids: [c.listing_id], reservation_ids: [], lot_ids: [] };
+      },
+      authorize: async (tx) => { await this.requireParticipant(tx, input.conversation_id); },
+      validateNew: async (tx) => { void tx; },
+      mutate: async (tx, id) => {
+        void id;
+        await tx.$executeRawUnsafe(
+          'INSERT INTO "ReadWatermark"(user_id, conversation_id, last_read_message_id) VALUES ($1::uuid, $2::uuid, $3::uuid) ON CONFLICT (user_id, conversation_id) DO UPDATE SET last_read_message_id = EXCLUDED.last_read_message_id',
+          this.actor.user_id, input.conversation_id, input.last_read_message_id);
+        return { resource_kind: "ReadWatermark", resource_id: input.conversation_id, result_version: 0, outcome: "ACCEPTED" };
+      },
+      project: async (tx) => this.threadByConversation(tx, input.conversation_id),
+    }, input.idempotency_key, input);
+  }
+
+  async listThreads(): Promise<ThreadSummary[]> {
+    const rows = await this.db.$queryRawUnsafe<{ conversation_id: string; listing_id: string; buyer_id: string; seller_id: string; unread_count: bigint; last_message_at: Date | null }[]>(
+      `SELECT c.id conversation_id, c.listing_id, c.buyer_id, c.seller_id,
+        (SELECT count(*)::bigint FROM "Message" m LEFT JOIN "ReadWatermark" w ON w.user_id = $1::uuid AND w.conversation_id = c.id
+         LEFT JOIN "Message" wm ON wm.id = w.last_read_message_id
+         WHERE m.conversation_id = c.id AND m.sender_id IS NOT NULL AND m.sender_id <> $1::uuid
+           AND (w.last_read_message_id IS NULL OR (m.created_at > wm.created_at OR (m.created_at = wm.created_at AND m.id > wm.id)))) unread_count,
+        (SELECT max(created_at) FROM "Message" WHERE conversation_id = c.id) last_message_at
+       FROM "Conversation" c WHERE c.buyer_id = $1::uuid OR c.seller_id = $1::uuid ORDER BY last_message_at DESC NULLS LAST`,
+      this.actor.user_id);
+    return rows.map((r) => ThreadSummarySchema.parse({
+      conversation_id: r.conversation_id, listing_id: r.listing_id, buyer_id: r.buyer_id, seller_id: r.seller_id,
+      unread_count: Number(r.unread_count), last_message_at: r.last_message_at ? r.last_message_at.toISOString() : null,
+    }));
+  }
+
+  async readThread(conversationId: string): Promise<Thread> {
+    return this.threadByConversation(this.db as unknown as Tx, conversationId);
+  }
+
+  private async threadByConversation(tx: Tx, conversationId: string): Promise<Thread> {
+    const c = await this.requireParticipant(tx, conversationId);
+    const messages = await tx.$queryRawUnsafe<{ id: string; conversation_id: string; sender_id: string | null; kind: string; body: string | null; created_at: Date }[]>(
+      'SELECT id, conversation_id, sender_id, kind, body, created_at FROM "Message" WHERE conversation_id = $1::uuid ORDER BY created_at, id', conversationId);
+    const unread = await tx.$queryRawUnsafe<{ n: bigint }[]>(
+      `SELECT count(*)::bigint n FROM "Message" m LEFT JOIN "ReadWatermark" w ON w.user_id = $1::uuid AND w.conversation_id = $2::uuid
+       LEFT JOIN "Message" wm ON wm.id = w.last_read_message_id
+       WHERE m.conversation_id = $2::uuid AND m.sender_id IS NOT NULL AND m.sender_id <> $1::uuid
+         AND (w.last_read_message_id IS NULL OR (m.created_at > wm.created_at OR (m.created_at = wm.created_at AND m.id > wm.id)))`,
+      this.actor.user_id, conversationId);
+    const parsed = messages.map((m) => MessageSchema.parse({ message_id: m.id, conversation_id: m.conversation_id, sender_id: m.sender_id, kind: m.kind, body: m.body, created_at: m.created_at.toISOString() }));
+    return ThreadSchema.parse({ conversation_id: c.id, listing_id: c.listing_id, buyer_id: c.buyer_id, seller_id: c.seller_id, unread_count: Number(unread[0]!.n), messages: parsed });
+  }
+}

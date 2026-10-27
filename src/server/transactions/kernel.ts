@@ -54,7 +54,7 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     const plan = await definition.discover(tx,input); // Nonlocking identity discovery.
     // Only installed fixed recipes; no cooperative fallback or arbitrary scope
     // arrays become database authority. COMPLETE derives parties from its row.
-    if (plan.kind !== "OWNER" && plan.kind !== "INVENTORY" && plan.kind !== "COMPLETE" && plan.kind !== "DEAL" && plan.kind !== "COST_RECONCILE" && plan.kind !== "DISABLE_CLEANUP" && plan.kind !== "ADJUST" && plan.kind !== "CANCEL" && plan.kind !== "FINANCIAL_CORRECTION") throw new Error("UNSUPPORTED_GUARD_RECIPE");
+    if (plan.kind !== "OWNER" && plan.kind !== "INVENTORY" && plan.kind !== "COMPLETE" && plan.kind !== "DEAL" && plan.kind !== "COST_RECONCILE" && plan.kind !== "DISABLE_CLEANUP" && plan.kind !== "ADJUST" && plan.kind !== "CANCEL" && plan.kind !== "FINANCIAL_CORRECTION" && plan.kind !== "MESSAGE" && plan.kind !== "TRUST" && plan.kind !== "REPORT" && plan.kind !== "MODERATION") throw new Error("UNSUPPORTED_GUARD_RECIPE");
     if (plan.kind === "INVENTORY" && (definition.identity.kind !== "USER" || definition.identity.user_id !== plan.owner || plan.lot_ids.length || plan.listing_ids.length || plan.reservation_ids.length)) throw new Error("FORBIDDEN");
     if (definition.identity.kind === "WORKER" && !((plan.kind === "COMPLETE" && definition.identity.job) || (plan.kind === "DISABLE_CLEANUP" && definition.identity.service_name === "disable-cleanup.v1" && !definition.identity.job))) throw new Error("FORBIDDEN");
     if (plan.kind === "DISABLE_CLEANUP" && (definition.identity.kind !== "WORKER" || plan.reservation_ids.length !== 1)) throw new Error("INVALID_CLEANUP_TARGET");
@@ -65,6 +65,7 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     if (plan.kind === "ADJUST" && (definition.identity.kind !== "USER" || definition.identity.user_id !== plan.seller || plan.reservation_ids.length !== 1)) throw new Error("FORBIDDEN");
     if (plan.kind === "CANCEL" && plan.reservation_ids.length !== 1) throw new Error("INVALID_CANCEL_TARGET");
     if (plan.kind === "FINANCIAL_CORRECTION" && (definition.identity.kind !== "USER" || definition.identity.user_id !== plan.seller)) throw new Error("FORBIDDEN");
+    if ((plan.kind === "MESSAGE" || plan.kind === "TRUST" || plan.kind === "REPORT" || plan.kind === "MODERATION") && definition.identity.kind !== "USER") throw new Error("FORBIDDEN");
     const id = randomUUID();
     const entered = definition.identity.kind === "WORKER" && plan.kind === "DISABLE_CLEANUP" ? await tx.$queryRawUnsafe<{principal:string}[]>(
       'SELECT enter_cleanup_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9::uuid) principal',
@@ -95,7 +96,19 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
       definition.command,definition.identity.user_id,definition.identity.session_id,plan.ledger_entry_id,plan.seller,plan.variant,key,hash,id)
       : definition.identity.kind === "USER" && plan.kind === "COMPLETE" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
         'SELECT enter_complete_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7::uuid,$8,$9,$10::uuid) principal',
-        definition.command,definition.identity.user_id,definition.identity.session_id,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id) : [];
+        definition.command,definition.identity.user_id,definition.identity.session_id,plan.reservation_ids[0],plan.seller,plan.buyer,plan.variant,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "MESSAGE" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
+        'SELECT enter_message_v1($1,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6,$7,$8::uuid) principal',
+        definition.command,definition.identity.user_id,definition.identity.session_id,plan.listing,plan.conversation_id,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "TRUST" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
+        'SELECT enter_trust_v1($1,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7::uuid) principal',
+        definition.command,definition.identity.user_id,definition.identity.session_id,plan.target,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "REPORT" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
+        'SELECT enter_report_v1($1,$2::uuid,$3::uuid,$4,$5,$6::uuid) principal',
+        definition.command,definition.identity.user_id,definition.identity.session_id,key,hash,id)
+      : definition.identity.kind === "USER" && plan.kind === "MODERATION" ? await tx.$queryRawUnsafe<{ principal: string }[]>(
+        'SELECT enter_moderation_v1($1,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7::uuid) principal',
+        definition.command,definition.identity.user_id,definition.identity.session_id,plan.report_id,key,hash,id) : [];
     const principalId = entered[0]!.principal;
     if (definition.identity.kind === "WORKER") await definition.identity.checkCapability(tx); // Additional trusted policy, never DB fence authority.
     await definition.authorize(tx,input); // Current object authorization, even on receipt recovery.
