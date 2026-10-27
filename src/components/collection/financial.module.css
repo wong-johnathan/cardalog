@@ -1,0 +1,151 @@
+/* Owner-private collection/deals financial layout. Component-scoped so the
+   F0-owned global stylesheet is not modified. Reuses global tokens via the
+   shared custom properties defined in app/globals.css. */
+
+.collection {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.valuation {
+  margin-bottom: 4px;
+}
+
+.valueLarge {
+  font-size: 40px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+
+.variantList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.variantList li a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  text-decoration: none;
+  background: var(--surface);
+}
+
+.variantList li a[aria-current="page"] {
+  border-color: var(--primary);
+  background: var(--soft);
+}
+
+.variantId {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.lotTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 14px;
+}
+
+.lotTable th,
+.lotTable td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--separator);
+  vertical-align: top;
+}
+
+.lotTable th {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.block {
+  display: block;
+}
+
+.inlineForm {
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inlineForm h4 {
+  margin: 0;
+}
+
+.preview {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 8px 0;
+}
+
+.preview ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.dealFacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.dealFacts div {
+  padding: 10px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.dealFacts dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dealFacts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 479px) {
+  .valueLarge {
+    font-size: 32px;
+  }
+
+  .lotTable {
+    display: block;
+    overflow-x: auto;
+  }
+}
