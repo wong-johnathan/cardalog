@@ -21,7 +21,7 @@ vi.mock("server-only", () => ({}));
 // proven to be database-decided (row lock + conditional update), never a
 // pre-read.
 
-async function dealsFixture() {
+async function dealsFixture(listingQuantity = 3) {
   const f = await kernelFixture();
   const sellerToken = "deals-fixture-seller";
   const buyerToken = "deals-fixture-buyer";
@@ -30,7 +30,7 @@ async function dealsFixture() {
   await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [buyerSession, f.ids.buyer, hashOpaqueToken(buyerToken)]);
   // Seed hook: make the listing sellable (3 open units). Existing seed reservation
   // (2 units) pins 2 of the lot's 5 units, leaving 3 free for FIFO reserve.
-  await f.db.c.query('UPDATE "Listing" SET quantity=3 WHERE id=$1', [f.ids.listing]);
+  await f.db.c.query('UPDATE "Listing" SET quantity=$2 WHERE id=$1', [f.ids.listing, listingQuantity]);
 
   const suffix = randomUUID().replaceAll("-", "");
   const role = `deal_${suffix}`, guard = `dgd_${suffix}`, job = `djb_${suffix}`;
@@ -41,7 +41,7 @@ async function dealsFixture() {
   for (const r of roles) await admin.query(`CREATE ROLE "${r}" ${r === role ? `LOGIN PASSWORD '${password}'` : "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
   const url = new URL(process.env.TEST_DATABASE_URL!); url.username = role; url.password = password;
   const settings = { connectionString: url.toString(), options: `-c search_path=${f.db.schema}` };
-  const runtime = new PrismaClient({ adapter: new PrismaPg(settings, { schema: f.db.schema }) });
+  const runtime = new PrismaClient({ adapter: new PrismaPg(settings, { schema: f.db.schema }), log: ["error"] });
   const a = new pg.Client(settings); const b = new pg.Client(settings);
   let flush: (() => Promise<void>) | undefined;
   const close = async () => {
@@ -155,7 +155,7 @@ it("reserve->confirm vs reserve->expire race is database-decided: exactly one tr
   } finally { await f.close(); }
 });
 
-it("E1-E6 privacy matrix: seller-private basis never leaks into buyer-safe projection", async () => {
+it("pending seller-private basis never leaks into buyer-safe projection", async () => {
   const f = await dealsFixture();
   try {
     const preview = await f.seller.previewReserve({ listing_id: f.ids.listing, buyer_id: f.ids.buyer, quantity: 2, agreed_unit_price_cents: "150", expected_listing_version: 0, expected_stock_version: 0 });
@@ -174,5 +174,40 @@ it("E1-E6 privacy matrix: seller-private basis never leaks into buyer-safe proje
     expect(buyerView).not.toHaveProperty("effective_cost_total_cents");
     expect(JSON.stringify(buyerView)).not.toContain("source_unit_cost_cents");
     expect(JSON.stringify(buyerView)).not.toContain("cost_provenance");
+  } finally { await f.close(); }
+});
+
+it("ADJUST service decreases and extends exactly to capacity with immutable prior chain and clock", async () => {
+  const f = await dealsFixture(0);
+  try {
+    const before = await f.seller.statusSeller(f.ids.reservation);
+    const down = await f.seller.previewAdjust({ reservation_id: f.ids.reservation, quantity: 1, expected_reservation_version: 0, expected_stock_version: 0 });
+    const decreased = await f.seller.adjust({ preview_token: down.preview_token, idempotency_key: "down" });
+    expect(decreased.current.current_revision.effective_cost_total_cents).toBe("100");
+    const up = await f.seller.previewAdjust({ reservation_id: f.ids.reservation, quantity: 5, expected_reservation_version: 1, expected_stock_version: 1 });
+    expect(up.allocations.map(a => a.quantity)).toEqual([5]);
+    const increased = await f.seller.adjust({ preview_token: up.preview_token, idempotency_key: "up" });
+    expect(increased.current).toMatchObject({ quantity: 5, version: 2, sold_at: before.sold_at, due_at: before.due_at });
+    const revisions = (await f.a.query('SELECT revision_no,quantity,prior_revision_id FROM "ReservationRevision" WHERE reservation_id=$1 ORDER BY revision_no', [f.ids.reservation])).rows;
+    expect(revisions).toEqual([{ revision_no: 1, quantity: 2, prior_revision_id: null }, { revision_no: 2, quantity: 1, prior_revision_id: f.ids.revision }, { revision_no: 3, quantity: 5, prior_revision_id: decreased.current.current_revision.revision_id }]);
+    await expect(f.seller.previewAdjust({ reservation_id: f.ids.reservation, quantity: 6, expected_reservation_version: 2, expected_stock_version: 2 })).rejects.toThrow("STOCK_PROTECTED");
+    expect((await f.a.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'DealAdjust.v1\'')).rows[0].n).toBe(2);
+  } finally { await f.close(); }
+});
+
+it("ADJUST preview counts other active pins and rejects the sixth copy / zero free stock", async () => {
+  const f = await dealsFixture();
+  try {
+    const preview = await f.seller.previewReserve({ listing_id: f.ids.listing, buyer_id: f.ids.buyer, quantity: 3, agreed_unit_price_cents: "150", expected_listing_version: 0, expected_stock_version: 0 });
+    const reserved = await f.seller.reserve({ preview_token: preview.preview_token, idempotency_key: "other-pins" });
+    const down = await f.seller.previewAdjust({ reservation_id: reserved.current.reservation_id, quantity: 2, expected_reservation_version: 0, expected_stock_version: 1 });
+    await f.seller.adjust({ preview_token: down.preview_token, idempotency_key: "release-one" });
+    const request = { reservation_id: reserved.current.reservation_id, expected_reservation_version: 1, expected_stock_version: 2 };
+    await expect(f.seller.previewAdjust({ ...request, quantity: 4 })).rejects.toThrow("STOCK_PROTECTED");
+    const exact = await f.seller.previewAdjust({ ...request, quantity: 3 });
+    expect(exact.allocations.map(a => a.quantity)).toEqual([3]);
+    await f.seller.adjust({ preview_token: exact.preview_token, idempotency_key: "free-only" });
+    await expect(f.seller.previewAdjust({ reservation_id: f.ids.reservation, quantity: 3, expected_reservation_version: 0, expected_stock_version: 3 })).rejects.toThrow("STOCK_PROTECTED");
+    expect((await f.a.query('SELECT sum(a.quantity)::int n FROM "ReservationAllocation" a JOIN "Reservation" r ON r.current_revision_id=a.revision_id')).rows[0].n).toBe(5);
   } finally { await f.close(); }
 });

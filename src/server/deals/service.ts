@@ -331,7 +331,7 @@ export class DealsService {
   }
 
   private async planAdjustAllocations(tx: Tx, reservationId: string, r: ReservationRow, newQuantity: number): Promise<AllocationLine[]> {
-    const current = await tx.$queryRawUnsafe<AllocationLine[]>('SELECT a.lot_id,a.ordinal,a.quantity,a.source_unit_cost_cents::text,a.cost_provenance,a.effective_unit_cost_cents::text,a.defaulted,a.lot_cost_version,a.lot_version FROM "ReservationAllocation" a WHERE a.reservation_id=$1::uuid AND a.revision_id=$2::uuid ORDER BY a.ordinal', reservationId, r.current_revision_id);
+    const current = await tx.$queryRawUnsafe<AllocationLine[]>('SELECT a.lot_id,a.ordinal,a.quantity,a.source_unit_cost_cents::text,a.cost_provenance,a.effective_unit_cost_cents::text,a.defaulted,a.lot_cost_version,a.lot_version_at_accept lot_version FROM "ReservationAllocation" a WHERE a.reservation_id=$1::uuid AND a.revision_id=$2::uuid ORDER BY a.ordinal', reservationId, r.current_revision_id);
     const lines: AllocationLine[] = [];
     let remaining = newQuantity;
     if (newQuantity < r.quantity) {
@@ -347,10 +347,10 @@ export class DealsService {
       const lots = await tx.$queryRawUnsafe<PinnedLot[]>(
         `SELECT l.id,l.quantity,l.unit_cost_cents::text unit_cost_cents,l.cost_provenance,l.cost_version,l.version,
           coalesce((SELECT sum(p.quantity) FROM "ReservationAllocation" p JOIN "Reservation" rr ON rr.id=p.reservation_id AND rr.current_revision_id=p.revision_id
-            WHERE p.lot_id=l.id AND rr.status IN ('PENDING','PROCESSING') AND rr.id<>$1::uuid),0)::int pinned
-         FROM "Lot" l WHERE l.user_id=$2::uuid AND l.variant_id=$3::uuid AND l.condition=$4::"Condition" AND l.quantity>0
+            WHERE p.lot_id=l.id AND rr.status IN ('PENDING','PROCESSING')),0)::int pinned
+         FROM "Lot" l WHERE l.user_id=$1::uuid AND l.variant_id=$2::uuid AND l.condition=$3::"Condition" AND l.quantity>0
          ORDER BY l.acquired_at,l.fifo_tie_id,l.id`,
-        reservationId, this.actor.user_id, r.variant_id, r.condition,
+        this.actor.user_id, r.variant_id, r.condition,
       );
       let ordinal = current.length + 1;
       for (const lot of lots) {

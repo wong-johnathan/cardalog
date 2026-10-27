@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import frozen from './function-body-contract.json';
+import repair019 from './function-body-contract-019.json';
 
 type Attributes={result:string;language:string;kind:string;strict:boolean;leakproof:boolean;parallel:string;body_sha256:string};
 // Migrator-side drift check, not an authorization API. Schema placeholders bind
@@ -12,7 +13,9 @@ export async function assertFunctionBodies(c:pg.Client,schema:string) {
   const rows=(await c.query<{scope:string;signature:string;body:string;result:string;language:string;kind:string;strict:boolean;leakproof:boolean;parallel:string}>(`SELECT CASE n.nspname WHEN $1 THEN 'app' WHEN $2 THEN 'guard' ELSE 'jobs' END scope,
     p.proname||'('||pg_catalog.oidvectortypes(p.proargtypes)||')' signature,p.prosrc body,pg_catalog.pg_get_function_result(p.oid) result,l.lanname language,p.prokind::text kind,p.proisstrict strict,p.proleakproof leakproof,p.proparallel::text parallel
     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace JOIN pg_catalog.pg_language l ON l.oid=p.prolang WHERE n.nspname IN ($1,$2,$3)`,[schema,`${schema}_guard`,`${schema}_jobs`])).rows;
-  const contract:Readonly<Record<string,Attributes>>=frozen;
+  // Additive versioned repair; historical hashes stay recorded, but only the
+  // latest approved body is accepted on the fully migrated installation.
+  const contract:Readonly<Record<string,Attributes>>={...frozen,...repair019};
   for(const {scope,signature,body,...attrs} of rows) {
     const key=`${scope}.${normalize(signature).replaceAll(' ','')}`;
     const expected=contract[key];

@@ -113,6 +113,28 @@ test("ADJUST increase extends free compatible FIFO stock with a new accepted rev
   } finally { await f.close(); }
 });
 
+test("ADJUST authoritative planner rejects extension beyond capacity including retained pins", async () => {
+  const f = await fixture();
+  try {
+    // Five owned copies, two retained pins. Asking for six must fail in the
+    // authoritative planner, not return a plan that the later guard rejects.
+    const definition = adjustDefinition(f, 6, 0, 0);
+    const probe = {
+      ...definition,
+      mutate: async (tx: Tx) => {
+        const [row] = await tx.$queryRawUnsafe<{ plan: AdjustPlan }[]>(
+          'SELECT plan_adjust_v1($1::jsonb) plan',
+          JSON.stringify({ operation: "ADJUST", reservation_id: f.ids.reservation, new_quantity: 6, stock_version: 0, reservation_version: 0 }),
+        );
+        // Roll back even if the planner incorrectly accepts an infeasible plan.
+        throw new Error(`UNSAFE_PLAN:${JSON.stringify(row!.plan.allocations)}`);
+      },
+    };
+    await expect(executeGuarded(f.runtime, probe, "adjust-overpin-boundary", input)).rejects.toThrow("STOCK_PROTECTED");
+    expect((await f.a.query('SELECT quantity,version FROM "Reservation" WHERE id=$1', [f.ids.reservation])).rows).toEqual([{ quantity: 2, version: 0 }]);
+  } finally { await f.close(); }
+});
+
 test("ADJUST decrease retains the allocation prefix and releases the tail", async () => {
   const f = await fixture();
   try {
