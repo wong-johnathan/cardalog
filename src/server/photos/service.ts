@@ -10,7 +10,6 @@ import {
 } from "../../contracts/listings";
 import { sniffImageMime } from "../listings/pricing";
 import { presignPut, PRESIGN_TTL_SECONDS, type PresignConfig } from "./s3";
-import { AuthorizationDenied, AuthorizationError } from "../auth/authorize";
 
 export const PHOTO_PRESIGN_COMMAND = "ListingPhotoPresign.v1";
 export const PHOTO_FINALIZE_COMMAND = "ListingPhotoFinalize.v1";
@@ -76,7 +75,9 @@ export class PhotosService {
       'SELECT (u.google_sub IS NOT NULL OR EXISTS(SELECT 1 FROM "AuthToken" t WHERE t.user_id=u.id AND t.kind=\'VERIFY\' AND t.consumed_at IS NOT NULL)) verified FROM "User" u WHERE u.id=$1::uuid',
       this.actor.user_id,
     );
-    if (!row || !row.verified) throw new AuthorizationDenied(AuthorizationError.VERIFICATION_REQUIRED);
+    // Use a stable domain message across production route chunk boundaries;
+    // HTTP adapters still accept the typed/structural form from shared auth.
+    if (!row || !row.verified) throw new Error("VERIFICATION_REQUIRED");
   }
 
   private async plan(listingId: string): Promise<LockPlan> {

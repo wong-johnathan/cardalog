@@ -18,7 +18,6 @@ import {
   productionReferencePolicy, selectReference,
   type QuoteRow, type ReferencePolicy,
 } from "../inventory/valuation";
-import { AuthorizationDenied, AuthorizationError } from "../auth/authorize";
 
 export const LISTING_COMMANDS = Object.freeze({
   create: "ListingCreate.v1",
@@ -75,7 +74,10 @@ export class ListingsService {
       'SELECT (u.google_sub IS NOT NULL OR EXISTS(SELECT 1 FROM "AuthToken" t WHERE t.user_id=u.id AND t.kind=\'VERIFY\' AND t.consumed_at IS NOT NULL)) verified FROM "User" u WHERE u.id=$1::uuid',
       this.actor.user_id,
     );
-    if (!row || !row.verified) throw new AuthorizationDenied(AuthorizationError.VERIFICATION_REQUIRED);
+    // Keep the public contract as a plain domain error. Next's production
+    // server can duplicate Error subclasses across route chunks; relying on a
+    // class identity here caused this denial to degrade to generic FORBIDDEN.
+    if (!row || !row.verified) throw new Error("VERIFICATION_REQUIRED");
   }
 
   // owned - reserved - offered = available, exact condition scope (DATA_DESIGN §3),

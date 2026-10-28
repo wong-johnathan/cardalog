@@ -247,7 +247,7 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
       await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
       await f.db.c.query('UPDATE "User" SET google_sub=NULL WHERE id=$1', [f.ids.seller]);
       await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
-      await expect(f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: 16, idempotency_key: randomUUID() })).rejects.toMatchObject({ code: "VERIFICATION_REQUIRED" });
+      await expect(f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: 16, idempotency_key: randomUUID() })).rejects.toThrow("VERIFICATION_REQUIRED");
       const rows = await f.db.c.query('SELECT count(*)::int n FROM "ListingPhoto"', []);
       expect(rows.rows[0].n).toBe(0);
     } finally { await f.close(); }

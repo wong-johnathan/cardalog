@@ -141,7 +141,7 @@ describe("B5 listings service (LISTING recipe)", () => {
       await expect(f.service.create({
         variant_id: f.ids.variant, condition: "NM", quantity: 1, unit_price_cents: "150",
         expected_stock_version: 0, idempotency_key: "unverified",
-      })).rejects.toMatchObject({ code: "VERIFICATION_REQUIRED" });
+      })).rejects.toThrow("VERIFICATION_REQUIRED");
       const read = await f.service.readSeller(f.ids.listing);
       expect(read.offered).toBe(0);
     } finally { await f.close(); }

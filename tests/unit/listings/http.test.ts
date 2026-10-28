@@ -40,6 +40,15 @@ describe("listings HTTP authorization contract", () => {
     expect(await response.json()).toEqual({ ok: false, error: { code: "VERIFICATION_REQUIRED" } });
   });
 
+  test("maps a bundled structural verification message without relying on instanceof identity", async () => {
+    const bundled = Object.assign(Object.create(null) as object, { message: "VERIFICATION_REQUIRED" }) as Error;
+    const response = await handleListingsRequest(request(), "CREATE", {
+      resolve: async () => serviceThrowing(bundled),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ ok: false, error: { code: "VERIFICATION_REQUIRED" } });
+  });
+
   test("preserves generic authorization denials as FORBIDDEN", async () => {
     const response = await handleListingsRequest(request(), "CREATE", {
       resolve: async () => serviceThrowing(new Error("FORBIDDEN")),
