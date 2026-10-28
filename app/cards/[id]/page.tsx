@@ -1,0 +1,120 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { loadDetail, loadHistory, SITE_URL, UNAVAILABLE_NOTICE } from "../../../src/components/catalogue/load";
+import { ReferencePrice } from "../../../src/components/catalogue/ReferencePrice";
+import { ArtFallback } from "../../../src/components/catalogue/ArtFallback";
+import { PriceHistory } from "../../../src/components/insights/PriceHistory";
+import { AnalysisPanel } from "../../../src/components/insights/AnalysisPanel";
+import { FINISH_LABELS, GAME_LABELS } from "../../../src/components/catalogue/money";
+import { serializeJsonLd } from "../../../src/components/catalogue/seo";
+import styles from "../../../src/components/insights/insights.module.css";
+
+export const dynamic = "force-dynamic";
+
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  const result = await loadDetail(id);
+  if (!result.ok) return { title: "Card" };
+  const card = result.data;
+  return {
+    title: card.name,
+    description: card.faces[0]?.text ?? `${card.name} card detail.`,
+    alternates: { canonical: `${SITE_URL}/cards/${encodeURIComponent(id)}` },
+    robots: { index: true, follow: true },
+  };
+}
+
+function attributeValue(value: string | number | boolean | string[] | undefined): string {
+  if (value === undefined || value === null) return "";
+  if (Array.isArray(value)) return value.join(", ");
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  return String(value);
+}
+
+export default async function CardDetailPage({ params }: Props) {
+  const { id } = await params;
+  const result = await loadDetail(id);
+  if (!result.ok) {
+    if (result.code === "NOT_FOUND") notFound();
+    return <p className="notice" role="status">{UNAVAILABLE_NOTICE}</p>;
+  }
+  const card = result.data;
+  // Fixture window: the authored synthetic corpus observes prices at 2026-01-01.
+  const history = await loadHistory(id, "2026-01-01", "2026-01-07");
+
+  return (
+    <>
+      <p className="support">{GAME_LABELS[card.game] ?? card.game}</p>
+      <h1>{card.name}</h1>
+      <div className={styles.section}>
+        <ArtFallback name={card.name} />
+      </div>
+      <ReferencePrice reference={card.reference} />
+
+      <section className={styles.section} aria-labelledby="identity-heading">
+        <h2 id="identity-heading">Identity</h2>
+        <ul className={styles.identityList}>
+          <li><strong>Game</strong>{GAME_LABELS[card.game] ?? card.game}</li>
+          <li><strong>Set</strong>{card.set_code}</li>
+          <li><strong>Collector number</strong>{card.collector_number}</li>
+          <li><strong>Language</strong>{card.language === "en" ? "English" : card.language}</li>
+          <li><strong>Finish</strong>{FINISH_LABELS[card.finish] ?? card.finish}</li>
+          <li><strong>Promo</strong>{card.is_promo ? "Yes" : "No"}</li>
+          <li><strong>Released</strong>{card.release_date ?? "—"}</li>
+        </ul>
+      </section>
+
+      {card.faces.length > 0 && (
+        <section className={styles.section} aria-labelledby="faces-heading">
+          <h2 id="faces-heading">Faces</h2>
+          <ul className={styles.faceList}>
+            {card.faces.map((face) => (
+              <li key={face.name}>
+                <h3>{face.name}</h3>
+                <p className={styles.faceText}>{face.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {Object.keys(card.attributes).length > 0 && (
+        <section className={styles.section} aria-labelledby="attributes-heading">
+          <h2 id="attributes-heading">Attributes</h2>
+          <ul className={styles.attributeList}>
+            {Object.entries(card.attributes).map(([key, value]) => (
+              <li key={key}>{key}: {attributeValue(value)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {history.ok ? (
+        <PriceHistory variantId={id} days={history.data.days} />
+      ) : (
+        <section className={styles.section}>
+          <h2>Reference history</h2>
+          <p className="support">Reference history is unavailable in this deployment.</p>
+        </section>
+      )}
+
+      <AnalysisPanel game={card.game} name={card.name} />
+
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd({
+            "@context": "https://schema.org",
+            "@type": "CreativeWork",
+            name: card.name,
+            description: card.faces[0]?.text ?? undefined,
+            url: `${SITE_URL}/cards/${encodeURIComponent(card.id)}`,
+            genre: card.game,
+          }),
+        }}
+      />
+    </>
+  );
+}
