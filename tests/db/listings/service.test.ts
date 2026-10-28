@@ -180,6 +180,49 @@ describe("B5 listings service (LISTING recipe)", () => {
     } finally { await f.close(); }
   });
 
+  test("bulk keep allocation is aggregate and deterministic across conditions", async () => {
+    const f = await listingsFixture({ seed: async (c, ids) => {
+      await c.query('UPDATE "KeepOverride" SET keep=5 WHERE user_id=$1 AND variant_id=$2', [ids.seller, ids.variant]);
+      await c.query('INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) VALUES ($1,$2,$3,\'LP\',3,100,\'RECORDED\',now(),$1)', [randomUUID(), ids.seller, ids.variant]);
+    }});
+    try {
+      const preview = await f.service.bulkPreview({
+        rows: [
+          { pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 3, unit_price_cents: "150" },
+          { pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "LP", quantity: 3, unit_price_cents: "140" },
+        ],
+        expected_stock_versions: { [f.ids.variant]: 0 },
+      });
+      expect(preview.rows.map((row) => row.status)).toEqual(["READY", "UNAVAILABLE"]);
+      const committed = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "aggregate-keep" });
+      expect(committed.rows.map((row) => row.outcome)).toEqual(["CREATED", "SKIPPED"]);
+      const offered = await f.db.c.query('SELECT coalesce(sum(quantity),0)::int n FROM "Listing" WHERE seller_id=$1 AND variant_id=$2 AND status=\'ACTIVE\'', [f.ids.seller, f.ids.variant]);
+      expect(offered.rows[0].n).toBe(3);
+    } finally { await f.close(); }
+  });
+
+  test("concurrent bulk commits preserve the aggregate keep floor", async () => {
+    const f = await listingsFixture({ seed: async (c, ids) => {
+      await c.query('UPDATE "KeepOverride" SET keep=5 WHERE user_id=$1 AND variant_id=$2', [ids.seller, ids.variant]);
+      await c.query('INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) VALUES ($1,$2,$3,\'LP\',3,100,\'RECORDED\',now(),$1)', [randomUUID(), ids.seller, ids.variant]);
+    }});
+    try {
+      const [nm, lp] = await Promise.all([
+        f.service.bulkPreview({ rows: [{ pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 3, unit_price_cents: "150" }], expected_stock_versions: { [f.ids.variant]: 0 } }),
+        f.service.bulkPreview({ rows: [{ pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "LP", quantity: 3, unit_price_cents: "140" }], expected_stock_versions: { [f.ids.variant]: 0 } }),
+      ]);
+      expect(nm.rows[0]!.status).toBe("READY");
+      expect(lp.rows[0]!.status).toBe("READY");
+      const results = await Promise.all([
+        f.service.bulkCommit({ preview_token: nm.preview_token, idempotency_key: "aggregate-concurrent-nm" }),
+        f.service.bulkCommit({ preview_token: lp.preview_token, idempotency_key: "aggregate-concurrent-lp" }),
+      ]);
+      expect(results.flatMap((result) => result.rows).filter((row) => row.outcome === "CREATED")).toHaveLength(1);
+      const offered = await f.db.c.query('SELECT coalesce(sum(quantity),0)::int n FROM "Listing" WHERE seller_id=$1 AND variant_id=$2 AND status=\'ACTIVE\'', [f.ids.seller, f.ids.variant]);
+      expect(offered.rows[0].n).toBe(3);
+    } finally { await f.close(); }
+  });
+
   test("an expired bulk token is refused at commit, not only at preview", async () => {
     const f = await listingsFixture();
     try {
@@ -195,7 +238,7 @@ describe("B5 listings service (LISTING recipe)", () => {
     } finally { await f.close(); }
   });
 
-  test("bulk status reports UNKNOWN for a row never committed (partial-progress honesty)", async () => {
+  test("bulk status reports a terminal failure for a row not committed", async () => {
     const f = await listingsFixture();
     try {
       const preview = await f.service.bulkPreview({
@@ -203,8 +246,8 @@ describe("B5 listings service (LISTING recipe)", () => {
         expected_stock_versions: { [f.ids.variant]: 0 },
       });
       const status = await f.service.bulkStatus({ preview_token: preview.preview_token, idempotency_key: "status-key" });
-      expect(status.rows[0]!.outcome).toBe("UNKNOWN");
-      expect(status.rows[0]!.error_code).toBeNull();
+      expect(status.rows[0]!.outcome).toBe("FAILED");
+      expect(status.rows[0]!.error_code).toBe("NOT_COMMITTED");
     } finally { await f.close(); }
   });
 
@@ -220,11 +263,46 @@ describe("B5 listings service (LISTING recipe)", () => {
       const status = await f.service.bulkStatus({ preview_token: preview.preview_token, idempotency_key: "bulk-commit" });
       expect(status.rows[0]!.outcome).toBe("CREATED");
       expect(status.rows[0]!.receipt_id).toBe(committed.rows[0]!.receipt_id);
+      expect(Object.keys(status.rows[0]!).sort()).toEqual(["condition", "error_code", "listing_id", "outcome", "receipt_id", "row_index", "variant_id"]);
+      for (const forbidden of ["object_key", "etag", "byte_size", "finalized_at", "upload_token_hash", "upload_token_expires_at", "upload_token_consumed_at", "upload_revoked_at"]) {
+        expect(JSON.stringify(status)).not.toContain(`"${forbidden}"`);
+      }
       // Re-commit with the same key does not duplicate.
       const again = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "bulk-commit" });
       expect(again.rows[0]!.receipt_id).toBe(committed.rows[0]!.receipt_id);
       const ids = await f.db.c.query('SELECT count(*)::int n FROM "Listing" WHERE seller_id=$1 AND variant_id=$2 AND quantity=1', [f.ids.seller, f.ids.variant]);
       expect(ids.rows[0].n).toBe(1);
+    } finally { await f.close(); }
+  });
+
+  test("bulk transport failure returns terminal per-row partial results and retry is duplicate-safe", async () => {
+    const f = await listingsFixture({ seed: async (c, ids) => {
+      await c.query('INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) VALUES ($1,$2,$3,\'LP\',1,100,\'RECORDED\',now(),$1)', [randomUUID(), ids.seller, ids.variant]);
+    }});
+    try {
+      const preview = await f.service.bulkPreview({
+        rows: [
+          { pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 1, unit_price_cents: "150" },
+          { pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "LP", quantity: 1, unit_price_cents: "140" },
+        ],
+        expected_stock_versions: { [f.ids.variant]: 0 },
+      });
+      const target = f.service as unknown as { createGuarded: (...args: unknown[]) => Promise<unknown> };
+      const original = target.createGuarded.bind(f.service);
+      let calls = 0;
+      target.createGuarded = async (...args) => {
+        calls += 1;
+        if (calls === 2) throw new Error("injected transport failure");
+        return original(...args);
+      };
+      const first = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "partial-transport" });
+      expect(first.rows.map((row) => [row.outcome, row.error_code])).toEqual([["CREATED", null], ["FAILED", "TRANSPORT_FAILURE"]]);
+      const status = await f.service.bulkStatus({ preview_token: preview.preview_token, idempotency_key: "partial-transport" });
+      expect(status.rows.map((row) => row.outcome)).toEqual(["CREATED", "FAILED"]);
+      const retry = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "partial-transport" });
+      expect(retry.rows.map((row) => row.outcome)).toEqual(["CREATED", "CREATED"]);
+      const count = await f.db.c.query('SELECT count(*)::int n FROM "Listing" WHERE seller_id=$1 AND variant_id=$2 AND quantity=1', [f.ids.seller, f.ids.variant]);
+      expect(count.rows[0].n).toBe(2);
     } finally { await f.close(); }
   });
 

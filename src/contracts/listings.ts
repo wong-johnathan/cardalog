@@ -143,7 +143,7 @@ export const BulkRowResultSchema = z.strictObject({
   row_index: z.number().int().min(0),
   variant_id: IdSchema,
   condition: ConditionSchema,
-  outcome: z.enum(["CREATED", "SKIPPED", "FAILED", "UNKNOWN"]),
+  outcome: z.enum(["CREATED", "SKIPPED", "FAILED"]),
   listing_id: IdSchema.nullable(),
   receipt_id: IdSchema.nullable(),
   error_code: z.string().nullable(),

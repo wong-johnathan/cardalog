@@ -27,7 +27,14 @@ export const LISTING_COMMANDS = Object.freeze({
 } as const);
 
 export type ListingsActor = Readonly<{ user_id: string; session_id: string }>;
-export type Availability = Readonly<{ owned: number; reserved: number; offered: number; available: number }>;
+export type Availability = Readonly<{
+  owned: number;
+  reserved: number;
+  offered: number;
+  available: number;
+  condition_available: number;
+  aggregate_available: number;
+}>;
 
 const TOKEN_TTL_MS = 15 * 60 * 1000;
 
@@ -100,9 +107,21 @@ export class ListingsService {
       'SELECT coalesce(sum(quantity),0)::int n FROM "Lot" WHERE user_id=$1::uuid AND variant_id=$2::uuid',
       this.actor.user_id, variant,
     );
-    const spare = Math.max(0, (totalRow?.n ?? 0) - keep);
-    const available = Math.min(owned - reserved - offered, spare);
-    return { owned, reserved, offered, available };
+    const [totalOfferedRow] = await tx.$queryRawUnsafe<{ n: number }[]>(
+      'SELECT coalesce(sum(quantity),0)::int n FROM "Listing" WHERE seller_id=$1::uuid AND variant_id=$2::uuid AND status=\'ACTIVE\'',
+      this.actor.user_id, variant,
+    );
+    const [totalReservedRow] = await tx.$queryRawUnsafe<{ n: number }[]>(
+      'SELECT coalesce(sum(a.quantity),0)::int n FROM "ReservationAllocation" a JOIN "Reservation" r ON r.id=a.reservation_id AND r.current_revision_id=a.revision_id WHERE r.seller_id=$1::uuid AND r.variant_id=$2::uuid AND r.status IN (\'PENDING\',\'PROCESSING\')',
+      this.actor.user_id, variant,
+    );
+    const totalOwned = totalRow?.n ?? 0;
+    const totalOffered = totalOfferedRow?.n ?? 0;
+    const totalReserved = totalReservedRow?.n ?? 0;
+    const conditionAvailable = Math.max(0, owned - reserved - offered);
+    const aggregateAvailable = Math.max(0, Math.min(totalOwned - keep - totalOffered, totalOwned - totalReserved - totalOffered));
+    const available = Math.min(conditionAvailable, aggregateAvailable);
+    return { owned, reserved, offered, available, condition_available: conditionAvailable, aggregate_available: aggregateAvailable };
   }
 
   private plan(variant: string, listingIds: string[]): LockPlan {
@@ -299,6 +318,7 @@ export class ListingsService {
     return this.db.$transaction(async (tx) => {
       await this.authorize(tx);
       const seen = new Set<string>();
+      const allocated = new Map<string, number>();
       const rows: BulkToken["rows"] = [];
       for (let i = 0; i < input.rows.length; i++) {
         const row = input.rows[i]!;
@@ -313,15 +333,18 @@ export class ListingsService {
         const stock = await this.stockVersion(tx, row.variant_id);
         if (stock !== input.expected_stock_versions[row.variant_id]) { rows.push({ ...base, status: "UNAVAILABLE" }); continue; }
         const a = await this.availability(tx, row.variant_id, row.condition);
-        if (row.quantity > a.available) { rows.push({ ...base, status: "UNAVAILABLE" }); continue; }
+        const remaining = Math.min(a.condition_available, a.aggregate_available - (allocated.get(row.variant_id) ?? 0));
+        if (row.quantity > remaining) { rows.push({ ...base, status: "UNAVAILABLE" }); continue; }
         if (row.pricing_mode === "FLAT") {
           rows.push({ ...base, unit_price_cents: row.unit_price_cents, status: "READY" });
+          allocated.set(row.variant_id, (allocated.get(row.variant_id) ?? 0) + row.quantity);
         } else {
           const reference = await this.referenceFor(tx, row.variant_id);
           if (!reference || reference.value_cents === null) { rows.push({ ...base, status: "UNPRICED" }); continue; }
           if (reference.currency !== "USD") { rows.push({ ...base, status: "NON_USD" }); continue; }
           if (reference.freshness === "STALE" && !row.accept_stale) { rows.push({ ...base, status: "UNPRICED" }); continue; }
           rows.push({ ...base, unit_price_cents: referenceAdjustedPrice(reference.value_cents, row.adjustment_bps, row.floor_cents), status: "READY" });
+          allocated.set(row.variant_id, (allocated.get(row.variant_id) ?? 0) + row.quantity);
         }
       }
       const expires = Date.now() + TOKEN_TTL_MS;
@@ -366,7 +389,10 @@ export class ListingsService {
         } else if (code === "STOCK_PROTECTED" || code === "PREVIEW_STALE" || code === "PREVIEW_EXPIRED") {
           rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: code });
         } else {
-          throw error;
+          const receipt = await this.findBulkReceipt(rowKey).catch(() => null);
+          rows.push(receipt
+            ? { row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "CREATED", listing_id: receipt.resource_id, receipt_id: receipt.id, error_code: null }
+            : { row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: "TRANSPORT_FAILURE" });
         }
       }
     }
@@ -416,6 +442,14 @@ export class ListingsService {
     return hash;
   }
 
+  private async findBulkReceipt(rowKey: string): Promise<{ id: string; resource_id: string } | null> {
+    const rows = await this.db.$queryRawUnsafe<{ id: string; resource_id: string }[]>(
+      'SELECT r.id,r.resource_id FROM "MutationReceipt" r JOIN "MutationPrincipal" p ON p.id=r.principal_id WHERE p.user_id=$1::uuid AND r.command=$2 AND r.client_key=$3',
+      this.actor.user_id, LISTING_COMMANDS.create, rowKey,
+    );
+    return rows[0] ?? null;
+  }
+
   // --- Bulk status (recovery-only reconciliation) -------------------------------
   async bulkStatus(raw: BulkStatusRequest): Promise<BulkStatusResult> {
     const input = BulkStatusRequestSchema.parse(raw);
@@ -437,7 +471,7 @@ export class ListingsService {
         if (receipt) {
           rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "CREATED", listing_id: receipt.resource_id, receipt_id: receipt.id, error_code: null });
         } else {
-          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "UNKNOWN", listing_id: null, receipt_id: null, error_code: null });
+          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: "NOT_COMMITTED" });
         }
       }
       return { rows };

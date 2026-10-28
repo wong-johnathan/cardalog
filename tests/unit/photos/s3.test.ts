@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { createHash, createHmac } from "node:crypto";
-import { canonicalQuery, canonicalUri, generateObjectKey, presignPut, verifyPresignedPut, type PresignConfig } from "../../../src/server/photos/s3";
+import { canonicalQuery, canonicalUri, generateObjectKey, presignConditionalCopy, presignPut, verifyPresignedPut, type PresignConfig } from "../../../src/server/photos/s3";
 
 const cfg: PresignConfig = {
   endpoint: "http://127.0.0.1:9000",
@@ -15,7 +15,7 @@ const cfg: PresignConfig = {
 // request purely from the emitted URL and recomputes the signature from first
 // principles. This is NOT the in-repo verifier: if the signer and this oracle
 // disagree, the test fails (a self-verifier cannot prove the signer correct).
-function independentSigV4(url: string, secretAccessKey: string, region: string): string {
+function independentSigV4(url: string, secretAccessKey: string, region: string, headers: Readonly<Record<string, string>> = {}): string {
   const u = new URL(url);
   const signature = u.searchParams.get("X-Amz-Signature")!;
   const amzDate = u.searchParams.get("X-Amz-Date")!;
@@ -31,7 +31,9 @@ function independentSigV4(url: string, secretAccessKey: string, region: string):
     .join("&");
   // Canonical URI: the URL's own already-encoded path verbatim (path-style).
   const uri = u.pathname;
-  const canonical = ["PUT", uri, query, `host:${u.host}`, "", "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const signedHeaders = u.searchParams.get("X-Amz-SignedHeaders")!;
+  const canonicalHeaders = signedHeaders.split(";").map((name) => `${name}:${name === "host" ? u.host : headers[name]}`).join("\n") + "\n";
+  const canonical = ["PUT", uri, query, canonicalHeaders, signedHeaders, "UNSIGNED-PAYLOAD"].join("\n");
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   const hmac = (key: string | Buffer, s: string) => createHmac("sha256", key).update(s).digest();
   const signingKey = hmac(hmac(hmac(hmac(`AWS4${secretAccessKey}`, dateStamp), region), "s3"), "aws4_request");
@@ -70,12 +72,46 @@ describe("S3-compatible presigned PUT (SigV4)", () => {
     expect(verifyPresignedPut(cfg, forged, "owner/listing/abc", now)).toBe(false);
   });
 
+  test("independent oracle accepts AWS-compatible dotted and hyphenated bucket paths", () => {
+    const now = Date.parse("2026-10-27T12:00:00Z");
+    for (const bucket of ["my-photo.bucket", "photo-bucket-2"]) {
+      const varied = { ...cfg, bucket };
+      const put = presignPut(varied, "owner/listing/encoded % photo", "image/jpeg", 1000, now, 900);
+      expect(new URL(put.url).pathname).toBe(`/${bucket}/owner/listing/encoded%20%25%20photo`);
+      expect(independentSigV4(put.url, varied.secretAccessKey, varied.region)).toBe(new URL(put.url).searchParams.get("X-Amz-Signature"));
+    }
+  });
+
   test("encoding variation round-trips sign -> independent verify", () => {
     const now = Date.parse("2026-10-27T12:00:00Z");
     const key = "owner/listing/with space and ! bang";
     const put = presignPut(cfg, key, "image/png", 1000, now, 900);
     expect(verifyPresignedPut(cfg, put.url, key, now)).toBe(true);
     expect(independentSigV4(put.url, cfg.secretAccessKey, cfg.region)).toBe(new URL(put.url).searchParams.get("X-Amz-Signature"));
+  });
+
+  test("derives the canonical URI from an endpoint path prefix", () => {
+    const now = Date.parse("2026-10-27T12:00:00Z");
+    const prefixed = { ...cfg, endpoint: "http://127.0.0.1:9000/storage/v1" };
+    const put = presignPut(prefixed, "owner/listing/with space", "image/png", 1000, now, 900);
+    expect(new URL(put.url).pathname).toBe("/storage/v1/photos/owner/listing/with%20space");
+    expect(independentSigV4(put.url, prefixed.secretAccessKey, prefixed.region)).toBe(new URL(put.url).searchParams.get("X-Amz-Signature"));
+    expect(verifyPresignedPut(prefixed, put.url, "owner/listing/with space", now)).toBe(true);
+  });
+
+  test("rejects object keys whose dot or empty segments can be normalized by URL parsers", () => {
+    for (const key of ["owner/./photo", "owner/../photo", "owner//photo", "/owner/photo", "owner/photo/"]) {
+      expect(() => presignPut(cfg, key, "image/jpeg", 1)).toThrow("UNSAFE_OBJECT_KEY");
+    }
+  });
+
+  test("conditionally signs an immutable server-side copy including prefix and source precondition", () => {
+    const prefixed = { ...cfg, endpoint: "http://127.0.0.1:9000/storage" };
+    const copy = presignConditionalCopy(prefixed, "owner/listing/staging/id", "owner/listing/final/id", "\"etag\"", Date.parse("2026-10-27T12:00:00Z"));
+    expect(new URL(copy.url).pathname).toBe("/storage/photos/owner/listing/final/id");
+    expect(new URL(copy.url).searchParams.get("X-Amz-SignedHeaders")).toBe("host;x-amz-copy-source;x-amz-copy-source-if-match");
+    expect(independentSigV4(copy.url, prefixed.secretAccessKey, prefixed.region, copy.headers)).toBe(new URL(copy.url).searchParams.get("X-Amz-Signature"));
+    expect(() => presignConditionalCopy(prefixed, "owner/../source", "owner/final/id", "\"etag\"")).toThrow("UNSAFE_OBJECT_KEY");
   });
 
   test("produces a verifiable URL for the signed key and window", () => {

@@ -5,8 +5,9 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 // by the disposable local object store used in the photos boundary tests.
 //
 // The canonical request URI MUST be the exact path the client will PUT. This
-// file uses PATH-STYLE addressing: the canonical URI is `/<bucket>/<key>` and
-// the emitted URL carries the same `/<bucket>/<key>` path. A signature computed
+// file uses PATH-STYLE addressing: the canonical URI is
+// `<endpoint-prefix>/<bucket>/<key>` and the emitted URL carries the same path.
+// A signature computed
 // over `/<key>` alone would not match what an S3-compatible endpoint derives
 // from the request line, so both are built from one shared helper (canonicalUri)
 // and the verifier re-derives the bucket+key from the URL it is given rather
@@ -65,21 +66,53 @@ function signRequest(
   host: string,
   amzDate: string,
   payloadHash: string,
+  canonicalHeaders = `host:${host}\n`,
+  signedHeaders = "host",
 ): string {
   const dateStamp = amzDate.slice(0, 8);
   const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
-  const canonical = [method, uri, query, `host:${host}`, "", "host", payloadHash].join("\n");
+  const canonical = [method, uri, query, canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256Hex(canonical)].join("\n");
   const signingKey = hmac(hmac(hmac(hmac(`AWS4${cfg.secretAccessKey}`, dateStamp), cfg.region), "s3"), "aws4_request");
   return createHmac("sha256", signingKey).update(stringToSign).digest("hex");
 }
 
+export type PresignedCopy = Readonly<{ url: string; headers: Readonly<Record<string, string>> }>;
+
+export function presignConditionalCopy(cfg: PresignConfig, sourceKey: string, finalKey: string, expectedEtag: string, now = Date.now(), expiresSeconds = 60): PresignedCopy {
+  for (const key of [sourceKey, finalKey]) {
+    if (!key || key.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) throw new Error("UNSAFE_OBJECT_KEY");
+  }
+  const endpoint = new URL(cfg.endpoint);
+  const prefix = endpoint.pathname === "/" ? "" : endpoint.pathname.replace(/\/$/, "");
+  const uri = canonicalUri(`${prefix}/${cfg.bucket}/${finalKey}`);
+  const amzDate = new Date(now).toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const scope = `${amzDate.slice(0, 8)}/${cfg.region}/s3/aws4_request`;
+  const source = canonicalUri(`/${cfg.bucket}/${sourceKey}`);
+  const headers = { "x-amz-copy-source": source, "x-amz-copy-source-if-match": expectedEtag };
+  const signedHeaders = "host;x-amz-copy-source;x-amz-copy-source-if-match";
+  const params: ReadonlyArray<readonly [string, string]> = [
+    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"], ["X-Amz-Credential", `${cfg.accessKeyId}/${scope}`],
+    ["X-Amz-Date", amzDate], ["X-Amz-Expires", String(expiresSeconds)], ["X-Amz-SignedHeaders", signedHeaders],
+  ];
+  const query = canonicalQuery(params);
+  const canonicalHeaders = `host:${endpoint.host}\nx-amz-copy-source:${source}\nx-amz-copy-source-if-match:${expectedEtag}\n`;
+  const signature = signRequest(cfg, "PUT", uri, query, endpoint.host, amzDate, "UNSIGNED-PAYLOAD", canonicalHeaders, signedHeaders);
+  return { url: `${endpoint.origin}${uri}?${query}&X-Amz-Signature=${signature}`, headers };
+}
+
 export function presignPut(cfg: PresignConfig, key: string, contentType: string, maxBytes: number, now = Date.now(), expiresSeconds = PRESIGN_TTL_SECONDS): PresignedPut {
+  const keySegments = key.split("/");
+  if (!key || keySegments.some((segment) => segment === "" || segment === "." || segment === "..")) throw new Error("UNSAFE_OBJECT_KEY");
+  const bucketSegments = cfg.bucket.split("/");
+  if (!cfg.bucket || bucketSegments.some((segment) => segment === "" || segment === "." || segment === "..")) throw new Error("UNSAFE_BUCKET");
+  const endpoint = new URL(cfg.endpoint);
+  if (endpoint.search || endpoint.hash || endpoint.username || endpoint.password) throw new Error("UNSAFE_ENDPOINT");
   const amzDate = new Date(now).toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
   const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
   const credential = `${cfg.accessKeyId}/${scope}`;
-  const host = new URL(cfg.endpoint).host;
+  const host = endpoint.host;
   const payloadHash = "UNSIGNED-PAYLOAD";
   const params: ReadonlyArray<readonly [string, string]> = [
     ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
@@ -89,10 +122,13 @@ export function presignPut(cfg: PresignConfig, key: string, contentType: string,
     ["X-Amz-SignedHeaders", "host"],
   ];
   const query = canonicalQuery(params);
-  // Path-style: the signed URI and the emitted path are the SAME `/bucket/key`.
-  const uri = canonicalUri(`/${cfg.bucket}/${key}`);
+  // Path-style, including an endpoint path prefix: derive the signed URI from
+  // the exact path that is emitted. URL parsers normalize dot segments, so
+  // unsafe key segments are rejected above rather than signed ambiguously.
+  const prefix = endpoint.pathname === "/" ? "" : endpoint.pathname.replace(/\/$/, "");
+  const uri = canonicalUri(`${prefix}/${cfg.bucket}/${key}`);
   const signature = signRequest(cfg, "PUT", uri, query, host, amzDate, payloadHash);
-  const url = `${cfg.endpoint.replace(/\/$/, "")}${uri}?${query}&X-Amz-Signature=${signature}`;
+  const url = `${endpoint.origin}${uri}?${query}&X-Amz-Signature=${signature}`;
   return { url, key, expiresAt: now + expiresSeconds * 1000, contentType, maxBytes };
 }
 
@@ -118,9 +154,14 @@ export function verifyPresignedPut(cfg: PresignConfig, url: string, key: string,
     if (parsed.searchParams.get("X-Amz-Credential") !== credential) return false;
     if (parsed.searchParams.get("X-Amz-SignedHeaders") !== "host") return false;
     // Derive bucket + key from the URL itself; reject a foreign bucket.
-    const segments = parsed.pathname.split("/").filter((s) => s.length > 0);
-    if (segments.length < 2 || segments[0] !== cfg.bucket) return false;
-    const derivedKey = segments.slice(1).map((s) => decodeURIComponent(s)).join("/");
+    const endpoint = new URL(cfg.endpoint);
+    if (parsed.origin !== endpoint.origin) return false;
+    const prefix = endpoint.pathname === "/" ? "" : endpoint.pathname.replace(/\/$/, "");
+    const bucketPrefix = `${prefix}/${uriEncode(cfg.bucket)}/`;
+    if (!parsed.pathname.startsWith(bucketPrefix)) return false;
+    const encodedKey = parsed.pathname.slice(bucketPrefix.length);
+    if (!encodedKey || encodedKey.split("/").some((s) => s === "" || s === "." || s === "..")) return false;
+    const derivedKey = encodedKey.split("/").map((s) => decodeURIComponent(s)).join("/");
     if (derivedKey !== key) return false;
     // The URL's own (already percent-encoded) path IS the canonical URI; the
     // signer emitted exactly this path, so it is used verbatim (no re-encode).

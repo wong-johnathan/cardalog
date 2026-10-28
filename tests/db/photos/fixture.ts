@@ -16,7 +16,7 @@ import { kernelFixture } from "../transactions/kernel-fixture";
 // memory, serves them back on GET with a content-derived ETag, and supports
 // DELETE for orphan control. This is the "real upload boundary" the B5 contract
 // requires before claiming the object-storage port passed.
-function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[]; deletes: () => string[] }> {
+function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[]; deletes: () => string[]; bytes: (key: string) => Buffer | undefined; promote: (source: string, final: string, expectedEtag: string, expectedSize: number) => FetchedObject | null }> {
   const store = new Map<string, Buffer>();
   const deleted: string[] = [];
   const etag = (buf: Buffer) => `"${createHash("sha256").update(buf).digest("hex")}"`;
@@ -69,6 +69,14 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
         endpoint: `http://127.0.0.1:${port}`,
         keys: () => [...store.keys()],
         deletes: () => [...deleted],
+        bytes: (key) => store.get(key),
+        promote: (source, final, expectedEtag, expectedSize) => {
+          const body = store.get(source);
+          if (!body || etag(body) !== expectedEtag || body.byteLength !== expectedSize) return null;
+          const frozen = Buffer.from(body);
+          store.set(final, frozen);
+          return { bytes: new Uint8Array(frozen), etag: etag(frozen), size: frozen.byteLength };
+        },
       });
     });
   });
@@ -133,8 +141,9 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     const deleteObject = async (k: string): Promise<void> => {
       await fetch(`${store.endpoint}/${s3Config.bucket}/${k}`, { method: "DELETE" });
     };
-    const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject, deleteObject);
-    const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject, deleteObject);
+    const promoteObject = async (source: string, final: string, expectedEtag: string, expectedSize: number) => store.promote(source, final, expectedEtag, expectedSize);
+    const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject, promoteObject, deleteObject);
+    const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject, promoteObject, deleteObject);
     return { ...f, runtime, role, guard, job, key, service, buyerService, s3: s3Config, store, close };
   } catch (error) { await close(); throw error; }
 }

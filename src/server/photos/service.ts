@@ -9,7 +9,7 @@ import {
   type PhotoPresignRequest, type ListingPhoto,
 } from "../../contracts/listings";
 import { sniffImageMime } from "../listings/pricing";
-import { generateObjectKey, presignPut, PRESIGN_TTL_SECONDS, type PresignConfig } from "./s3";
+import { presignPut, PRESIGN_TTL_SECONDS, type PresignConfig } from "./s3";
 import { AuthorizationDenied, AuthorizationError } from "../auth/authorize";
 
 export const PHOTO_PRESIGN_COMMAND = "ListingPhotoPresign.v1";
@@ -31,6 +31,7 @@ type FinalizeToken = {
 export type FetchedObject = Readonly<{ bytes: Uint8Array; etag: string; size: number }>;
 export type ObjectFetcher = (key: string) => Promise<FetchedObject | null>;
 export type ObjectDeleter = (key: string) => Promise<void>;
+export type ObjectPromoter = (sourceKey: string, finalKey: string, expectedEtag: string, expectedSize: number) => Promise<FetchedObject | null>;
 
 type PhotoRow = {
   id: string; listing_id: string; object_key: string; position: number; label: string;
@@ -46,9 +47,18 @@ export class PhotosService {
     private readonly key: Buffer,
     private readonly s3: PresignConfig,
     private readonly fetchObject: ObjectFetcher,
+    private readonly promoteObject: ObjectPromoter,
     private readonly deleteObject: ObjectDeleter,
   ) {
     if (key.length < 32) throw new Error("LISTINGS_KEY_REQUIRED");
+  }
+
+  private stagingKey(listingId: string, photoId: string) {
+    return `${this.actor.user_id}/${listingId}/staging/${photoId}`;
+  }
+
+  private finalKey(listingId: string, photoId: string) {
+    return `${this.actor.user_id}/${listingId}/final/${photoId}`;
   }
 
   private async authorize(tx: Tx) {
@@ -118,11 +128,12 @@ export class PhotosService {
       },
       mutate: async (tx, id) => {
         const position = await this.nextPosition(tx, input.listing_id);
-        const objectKey = generateObjectKey(this.actor.user_id, input.listing_id);
+        const objectKey = this.finalKey(input.listing_id, id);
+        const stagingKey = this.stagingKey(input.listing_id, id);
         const expiresAt = new Date(Date.now() + UPLOAD_TTL_MS);
         const token: FinalizeToken = {
           kind: "PHOTO", owner: this.actor.user_id, listing_id: input.listing_id,
-          photo_id: id, object_key: objectKey, content_type: input.content_type, size_bytes: input.size_bytes,
+          photo_id: id, object_key: stagingKey, content_type: input.content_type, size_bytes: input.size_bytes,
         };
         const finalizeToken = this.sign(token);
         const tokenHash = createHash("sha256").update(finalizeToken).digest("hex");
@@ -143,12 +154,12 @@ export class PhotosService {
         // original, so the stored upload_token_hash still matches at finalize.
         const token: FinalizeToken = {
           kind: "PHOTO", owner: this.actor.user_id, listing_id: row.listing_id,
-          photo_id: row.id, object_key: row.object_key, content_type: input.content_type, size_bytes: input.size_bytes,
+          photo_id: row.id, object_key: this.stagingKey(row.listing_id, row.id), content_type: input.content_type, size_bytes: input.size_bytes,
         };
         const finalizeToken = this.sign(token);
-        const put = presignPut(this.s3, row.object_key, input.content_type, input.size_bytes, Date.now(), PRESIGN_TTL_SECONDS);
+        const put = presignPut(this.s3, token.object_key, input.content_type, input.size_bytes, Date.now(), PRESIGN_TTL_SECONDS);
         return {
-          photo_id: row.id, listing_id: row.listing_id, object_key: row.object_key,
+          photo_id: row.id, listing_id: row.listing_id, object_key: token.object_key,
           upload_url: put.url, upload_method: "PUT" as const, content_type: input.content_type,
           position: row.position, label: row.label,
           finalize_token: finalizeToken, expires_at: row.upload_token_expires_at!.toISOString(),
@@ -158,20 +169,34 @@ export class PhotosService {
     return result.current;
   }
 
-  // finalize verifies the real uploaded object (size + magic bytes + ETag),
-  // re-reads the capability under the guarded LISTING recipe, re-fetches to
-  // close the sniff-then-commit race, then freezes the row with the bound ETag.
+  // finalize verifies the staging object (size + magic bytes + ETag), re-reads
+  // the capability under the guarded LISTING recipe, then conditionally promotes
+  // those exact bytes to a server-owned final key before freezing the row.
   async finalize(raw: PhotoFinalizeRequest): Promise<PhotoFinalizeResult> {
     const input = PhotoFinalizeRequestSchema.parse(raw);
     const token = this.verify<FinalizeToken>(input.finalize_token, "PHOTO");
     if (token.listing_id !== input.listing_id) throw new Error("FORBIDDEN");
     const tokenHash = createHash("sha256").update(input.finalize_token).digest("hex");
-    const first = await this.fetchObject(token.object_key);
-    if (!first) throw new Error("UPLOAD_MISSING");
-    if (first.size > PHOTO_MAX_BYTES || first.size !== token.size_bytes) throw new Error("PHOTO_SIZE");
-    if (sniffImageMime(first.bytes) !== token.content_type) throw new Error("PHOTO_MIME");
+    if (token.object_key !== this.stagingKey(token.listing_id, token.photo_id)) throw new Error("FORBIDDEN");
+    const finalKey = this.finalKey(token.listing_id, token.photo_id);
+    try {
+      const recovered = await this.recoverFinalized(input, token, tokenHash, finalKey);
+      if (recovered) {
+        await this.deleteObject(token.object_key).catch(() => {});
+        return recovered;
+      }
+    } catch (error) {
+      await this.deleteObject(token.object_key).catch(() => {});
+      throw error;
+    }
+    let first: FetchedObject | null = null;
+    let promoted: FetchedObject | null = null;
     let result: { current: { listing_id: string; photos: ListingPhoto[] } };
     try {
+      first = await this.fetchObject(token.object_key);
+      if (!first) throw new Error("UPLOAD_MISSING");
+      if (first.size > PHOTO_MAX_BYTES || first.size !== token.size_bytes) throw new Error("PHOTO_SIZE");
+      if (sniffImageMime(first.bytes) !== token.content_type) throw new Error("PHOTO_MIME");
       result = await executeGuarded(this.db, {
       command: PHOTO_FINALIZE_COMMAND,
       schema: PhotoFinalizeRequestSchema,
@@ -197,15 +222,13 @@ export class PhotosService {
         );
         if (!l || l.status !== "ACTIVE") throw new Error("NOT_FOUND");
         await this.requireVerifiedSeller(tx);
-        // Sniff-then-commit race: re-fetch and require an unchanged ETag+size so
-        // the object we are about to bind is byte-identical to the sniffed one.
-        const second = await this.fetchObject(token.object_key);
-        if (!second || second.etag !== first.etag || second.size !== first.size) throw new Error("PHOTO_MIME");
+        promoted = await this.promoteObject(token.object_key, finalKey, first!.etag, first!.size);
+        if (!promoted || promoted.etag !== first!.etag || promoted.size !== first!.size) throw new Error("PHOTO_CONDITION_FAILED");
       },
       mutate: async (tx) => {
         const rows = await tx.$executeRawUnsafe(
-          'UPDATE "ListingPhoto" SET etag=$1,byte_size=$2,finalized_at=clock_timestamp(),upload_token_consumed_at=clock_timestamp() WHERE id=$3::uuid AND finalized_at IS NULL AND upload_token_consumed_at IS NULL AND upload_revoked_at IS NULL AND upload_token_hash=$4',
-          first.etag, first.size, token.photo_id, tokenHash,
+          'UPDATE "ListingPhoto" SET etag=$1,byte_size=$2,finalized_at=clock_timestamp(),upload_token_consumed_at=clock_timestamp() WHERE id=$3::uuid AND object_key=$4 AND finalized_at IS NULL AND upload_token_consumed_at IS NULL AND upload_revoked_at IS NULL AND upload_token_hash=$5',
+          promoted!.etag, promoted!.size, token.photo_id, finalKey, tokenHash,
         );
         if (rows !== 1) throw new Error("PHOTO_OVERWRITE");
         return { resource_kind: "ListingPhoto", resource_id: token.photo_id, result_version: 0, outcome: "ACCEPTED" };
@@ -216,16 +239,70 @@ export class PhotosService {
       },
     }, input.idempotency_key, input);
     } catch (error) {
-      // Orphan control: a finalize refused because the capability was revoked
-      // (close) or expired must remove the object the client uploaded. The
-      // presigned PUT itself cannot be revoked at the storage layer; this
-      // delete is what turns a late upload into an unreachable, then removed,
-      // object rather than a leaked one.
-      const message = error instanceof Error ? error.message : "";
-      if (message === "PREVIEW_EXPIRED") { await this.deleteObject(token.object_key).catch(() => {}); }
+      await this.deleteObject(token.object_key).catch(() => {});
+      if (promoted && (await this.isCommittedFinal(token.photo_id, finalKey)) === false) await this.deleteObject(finalKey).catch(() => {});
       throw error;
     }
+    await this.deleteObject(token.object_key).catch(() => {});
     return { listing_id: result.current.listing_id, photos: result.current.photos };
+  }
+
+  private async isCommittedFinal(photoId: string, finalKey: string): Promise<boolean | null> {
+    try {
+      const rows = await this.db.$queryRawUnsafe<{ n: number }[]>(
+        'SELECT count(*)::int n FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id WHERE p.id=$1::uuid AND p.object_key=$2 AND p.finalized_at IS NOT NULL AND l.seller_id=$3::uuid',
+        photoId, finalKey, this.actor.user_id,
+      );
+      return rows[0]?.n === 1;
+    } catch {
+      // An unavailable reconciliation read is not proof that a commit failed.
+      // Preserve the server-owned final object for same-key recovery; the
+      // bounded terminal sweeper removes it once the capability expires/revokes.
+      return null;
+    }
+  }
+
+  private async recoverFinalized(input: PhotoFinalizeRequest, token: FinalizeToken, tokenHash: string, finalKey: string): Promise<PhotoFinalizeResult | null> {
+    const row = await this.db.$transaction(async (tx) => {
+      await this.authorize(tx);
+      const rows = await tx.$queryRawUnsafe<(PhotoRow & { receipt_id: string | null })[]>(
+        `SELECT p.id,p.listing_id,p.object_key,p.position,p.label,p.etag,p.byte_size::bigint,p.finalized_at,p.upload_token_hash,p.upload_token_expires_at,p.upload_token_consumed_at,p.upload_revoked_at,r.id receipt_id
+         FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id
+         LEFT JOIN "MutationPrincipal" mp ON mp.user_id=$1::uuid
+         LEFT JOIN "MutationReceipt" r ON r.principal_id=mp.id AND r.command=$2 AND r.client_key=$3 AND r.resource_id=p.id
+         WHERE p.id=$4::uuid AND p.listing_id=$5::uuid AND l.seller_id=$1::uuid`,
+        this.actor.user_id, PHOTO_FINALIZE_COMMAND, input.idempotency_key, token.photo_id, token.listing_id,
+      );
+      return rows[0];
+    }, { isolationLevel: "RepeatableRead" });
+    if (!row?.finalized_at) return null;
+    if (!row.receipt_id || row.upload_token_hash !== tokenHash || row.object_key !== finalKey || !row.etag || row.byte_size === null) throw new Error("PHOTO_OVERWRITE");
+    const frozen = await this.fetchObject(finalKey);
+    if (!frozen || frozen.etag !== row.etag || frozen.size !== Number(row.byte_size)) throw new Error("PHOTO_OVERWRITE");
+    const photos = await this.db.$transaction((tx) => this.photosOf(tx, token.listing_id), { isolationLevel: "RepeatableRead" });
+    return { listing_id: token.listing_id, photos };
+  }
+
+  async sweepStaging(limit = 100): Promise<{ inspected: number; deleted: number }> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("VALIDATION");
+    const rows = await this.db.$transaction(async (tx) => {
+      await this.authorize(tx);
+      return tx.$queryRawUnsafe<{ id: string; listing_id: string; finalized_at: Date | null }[]>(
+        `SELECT p.id,p.listing_id,p.finalized_at FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id
+         WHERE l.seller_id=$1::uuid AND (
+           p.finalized_at IS NOT NULL OR p.upload_token_consumed_at IS NOT NULL OR p.upload_revoked_at IS NOT NULL
+           OR p.upload_token_expires_at IS NULL OR p.upload_token_expires_at<=clock_timestamp() OR l.status<>'ACTIVE'
+         ) ORDER BY p.id LIMIT $2::int`,
+        this.actor.user_id, limit,
+      );
+    }, { isolationLevel: "RepeatableRead" });
+    let deleted = 0;
+    for (const row of rows) {
+      await this.deleteObject(this.stagingKey(row.listing_id, row.id));
+      if (row.finalized_at === null) await this.deleteObject(this.finalKey(row.listing_id, row.id));
+      deleted += 1;
+    }
+    return { inspected: rows.length, deleted };
   }
 
   private sign(token: FinalizeToken): string {

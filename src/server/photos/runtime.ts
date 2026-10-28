@@ -5,7 +5,7 @@ import { readSessionToken } from "../auth/cookie";
 import { hashOpaqueToken } from "../auth/token";
 import { PhotosService, PHOTO_MAX_BYTES, type FetchedObject } from "./service";
 import { handlePhotosRequest, type PhotosAction } from "./http";
-import type { PresignConfig } from "./s3";
+import { presignConditionalCopy, type PresignConfig } from "./s3";
 
 let runtime: { db: PrismaClient; key: Buffer; s3: PresignConfig } | undefined;
 export function getRuntime() {
@@ -63,6 +63,21 @@ async function deleteObject(endpoint: string, bucket: string, key: string): Prom
   if (!res.ok && res.status !== 404) throw new Error("DELETE_FAILED");
 }
 
+async function promoteObject(cfg: PresignConfig, sourceKey: string, finalKey: string, expectedEtag: string, expectedSize: number): Promise<FetchedObject | null> {
+  const copy = presignConditionalCopy(cfg, sourceKey, finalKey, expectedEtag);
+  const copied = await fetch(copy.url, { method: "PUT", headers: copy.headers });
+  if (!copied.ok) return null;
+  try {
+    const frozen = await fetchObject(cfg.endpoint, cfg.bucket, finalKey);
+    if (frozen && frozen.etag === expectedEtag && frozen.size === expectedSize) return frozen;
+  } catch {
+    // Fall through to cleanup: a copied destination is never published unless
+    // its provider facts can be verified against the conditionally read source.
+  }
+  await deleteObject(cfg.endpoint, cfg.bucket, finalKey).catch(() => {});
+  return null;
+}
+
 export async function resolvePhotosActor(db: PrismaClient, request: Request) {
   const token = readSessionToken(request.headers.get("cookie"));
   if (!token) return null;
@@ -77,6 +92,6 @@ export function photosRoute(request: Request, action: PhotosAction) {
     if (!readSessionToken(req.headers.get("cookie"))) return null;
     const { db, key, s3 } = getRuntime();
     const actor = await resolvePhotosActor(db, req);
-    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k), (k) => deleteObject(s3.endpoint, s3.bucket, k)) : null;
+    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k), (source, final, etag, size) => promoteObject(s3, source, final, etag, size), (k) => deleteObject(s3.endpoint, s3.bucket, k)) : null;
   } });
 }

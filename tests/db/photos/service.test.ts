@@ -1,10 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { photosFixture, jpeg, png } from "./fixture";
 import { ListingsService } from "../../../src/server/listings/service";
 import { PhotosService } from "../../../src/server/photos/service";
 
 vi.mock("server-only", () => ({}));
+
+const lifecycleFields = ["etag", "byte_size", "finalized_at", "upload_token_hash", "upload_token_expires_at", "upload_token_consumed_at", "upload_revoked_at"];
+const expectNoLifecycleFields = (payload: unknown) => {
+  const serialized = JSON.stringify(payload);
+  for (const field of lifecycleFields) expect(serialized).not.toContain(`"${field}"`);
+};
 
 // B5 photos: real SigV4 presigned PUT into a disposable S3-compatible store,
 // server-side MIME/size verification on finalize, server-owned order, the
@@ -31,9 +37,12 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
     try {
       const { pre, done } = await uploadAndFinalize(f);
       expect(done.photos).toHaveLength(1);
-      expect(done.photos[0]).toMatchObject({ object_key: pre.object_key, position: 0 });
+      expect(done.photos[0]).toMatchObject({ position: 0 });
+      expect(done.photos[0]!.object_key).not.toBe(pre.object_key);
+      expect(done.photos[0]!.object_key).toContain(`/final/${pre.photo_id}`);
       expect(done.photos[0]!.photo_id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(f.store.keys()).toContain(pre.object_key);
+      expect(f.store.keys()).toContain(done.photos[0]!.object_key);
+      expect(f.store.keys()).not.toContain(pre.object_key);
       // Frozen facts: ETag + exact byte size are bound at finalize.
       const rows = await f.db.c.query('SELECT position,label,object_key,etag,byte_size::bigint,finalized_at,upload_token_consumed_at FROM "ListingPhoto" WHERE listing_id=$1 ORDER BY position', [f.ids.listing]);
       expect(rows.rows).toHaveLength(1);
@@ -45,10 +54,54 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
       const seller = new ListingsService(f.runtime, { user_id: f.ids.seller, session_id: f.session }, f.key);
       const read = await seller.readSeller(f.ids.listing);
       expect(read.photos).toHaveLength(1);
-      expect(read.photos[0]!.object_key).toBe(pre.object_key);
+      expect(read.photos[0]!.object_key).toBe(done.photos[0]!.object_key);
       const pub = await seller.readPublic(f.ids.listing);
       expect(pub.photos[0]).not.toHaveProperty("object_key");
       expect(pub.photos[0]).toMatchObject({ position: 0, photo_id: done.photos[0]!.photo_id });
+      expect(Object.keys(pub.photos[0]!).sort()).toEqual(["label", "photo_id", "position"]);
+      expect(Object.keys(read.photos[0]!).sort()).toEqual(["label", "object_key", "photo_id", "position"]);
+      expectNoLifecycleFields(pub);
+      expectNoLifecycleFields(read);
+      expectNoLifecycleFields(done);
+    } finally { await f.close(); }
+  });
+
+  test("a late PUT can mutate only staging and cannot change the published object", async () => {
+    const f = await photosFixture();
+    try {
+      const original = jpeg(16);
+      const { pre, done } = await uploadAndFinalize(f, "image/jpeg", original);
+      const finalKey = done.photos[0]!.object_key;
+      const late = await fetch(pre.upload_url, { method: "PUT", body: Buffer.from(png(12)), headers: { "content-type": "image/jpeg" } });
+      expect(late.status).toBe(200);
+      expect(f.store.bytes(finalKey)).toEqual(Buffer.from(original));
+      expect(f.store.bytes(pre.object_key)).toEqual(Buffer.from(png(12)));
+      const swept = await f.service.sweepStaging(10);
+      expect(swept).toMatchObject({ inspected: 1, deleted: 1 });
+      expect(f.store.keys()).toContain(finalKey);
+      expect(f.store.keys()).not.toContain(pre.object_key);
+    } finally { await f.close(); }
+  });
+
+  test("staging sweep preserves live capabilities and deletes only terminal or expired staging", async () => {
+    const f = await photosFixture();
+    try {
+      const bytes = jpeg(16);
+      const pending = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: bytes.byteLength, idempotency_key: randomUUID() });
+      await fetch(pending.upload_url, { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": "image/jpeg" } });
+      expect(await f.service.sweepStaging(10)).toEqual({ inspected: 0, deleted: 0 });
+      expect(f.store.keys()).toContain(pending.object_key);
+      const pendingEtag = `"${createHash("sha256").update(bytes).digest("hex")}"`;
+      const unpublishedFinal = pending.object_key.replace("/staging/", "/final/");
+      expect(f.store.promote(pending.object_key, unpublishedFinal, pendingEtag, bytes.byteLength)).not.toBeNull();
+
+      await f.db.c.query('ALTER TABLE "ListingPhoto" DISABLE TRIGGER guard_admit');
+      await f.db.c.query('UPDATE "ListingPhoto" SET upload_token_expires_at=clock_timestamp()-interval \'1 second\' WHERE id=$1', [pending.photo_id]);
+      await f.db.c.query('ALTER TABLE "ListingPhoto" ENABLE TRIGGER guard_admit');
+      expect(await f.service.sweepStaging(10)).toEqual({ inspected: 1, deleted: 1 });
+      expect(f.store.keys()).not.toContain(pending.object_key);
+      expect(f.store.keys()).not.toContain(unpublishedFinal);
+      expect(await f.service.sweepStaging(10)).toEqual({ inspected: 1, deleted: 1 });
     } finally { await f.close(); }
   });
 
@@ -68,6 +121,7 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
     const f = await photosFixture();
     try {
       await expect(uploadAndFinalize(f, "image/jpeg", png(16))).rejects.toThrow("PHOTO_MIME");
+      expect(f.store.keys()).toHaveLength(0);
       const rows = await f.db.c.query('SELECT count(*)::int n FROM "ListingPhoto" WHERE finalized_at IS NOT NULL', []);
       expect(rows.rows[0].n).toBe(0);
     } finally { await f.close(); }
@@ -80,6 +134,7 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
       const put = await fetch(pre.upload_url, { method: "PUT", body: Buffer.from(jpeg(16)), headers: { "content-type": "image/jpeg" } });
       expect(put.status).toBe(200);
       await expect(f.service.finalize({ listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: randomUUID() })).rejects.toThrow("PHOTO_SIZE");
+      expect(f.store.keys()).not.toContain(pre.object_key);
     } finally { await f.close(); }
   });
 
@@ -104,26 +159,57 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
     } finally { await f.close(); }
   });
 
-  test("sniff-then-commit race: an object swapped between sniff and commit is refused", async () => {
+  test("same-key finalize retry recovers only while the frozen final object matches", async () => {
+    const f = await photosFixture();
+    try {
+      const bytes = jpeg(16);
+      const pre = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: bytes.byteLength, idempotency_key: randomUUID() });
+      await fetch(pre.upload_url, { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": "image/jpeg" } });
+      const request = { listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: "same-finalize" } as const;
+      const first = await f.service.finalize(request);
+      const retry = await f.service.finalize(request);
+      expect(retry).toEqual(first);
+      expect(f.store.keys()).toEqual([first.photos[0]!.object_key]);
+    } finally { await f.close(); }
+  });
+
+  test("same-key recovery refuses a changed frozen object and cleans late staging without deleting final", async () => {
+    const f = await photosFixture();
+    try {
+      const original = jpeg(16);
+      const pre = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: original.byteLength, idempotency_key: randomUUID() });
+      await fetch(pre.upload_url, { method: "PUT", body: Buffer.from(original), headers: { "content-type": "image/jpeg" } });
+      const request = { listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: "frozen-mismatch" } as const;
+      const done = await f.service.finalize(request);
+      const finalKey = done.photos[0]!.object_key;
+      const replacement = jpeg(17);
+      await fetch(pre.upload_url, { method: "PUT", body: Buffer.from(replacement), headers: { "content-type": "image/jpeg" } });
+      const replacementEtag = `"${createHash("sha256").update(replacement).digest("hex")}"`;
+      expect(f.store.promote(pre.object_key, finalKey, replacementEtag, replacement.byteLength)).not.toBeNull();
+
+      await expect(f.service.finalize(request)).rejects.toThrow("PHOTO_OVERWRITE");
+      expect(f.store.keys()).not.toContain(pre.object_key);
+      expect(f.store.keys()).toContain(finalKey);
+    } finally { await f.close(); }
+  });
+
+  test("sniff-then-commit race: provider conditional promotion refuses a swapped source", async () => {
     const f = await photosFixture();
     try {
       const pre = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(16).byteLength, idempotency_key: randomUUID() });
       await fetch(pre.upload_url, { method: "PUT", body: Buffer.from(jpeg(16)), headers: { "content-type": "image/jpeg" } });
-      let calls = 0;
       const raceService = new PhotosService(
         f.runtime, { user_id: f.ids.seller, session_id: f.session }, f.key, f.s3,
         async (k) => {
-          calls += 1;
           const res = await fetch(`${f.s3.endpoint}/${f.s3.bucket}/${k}`);
           if (!res.ok) return null;
           const bytes = new Uint8Array(await res.arrayBuffer());
-          // The guarded re-read inside finalize sees a DIFFERENT object (ETag+size).
-          if (calls === 2) return { bytes: png(16), etag: `"evil"`, size: png(16).byteLength };
           return { bytes, etag: res.headers.get("etag") ?? "", size: bytes.byteLength };
         },
+        async () => null,
         async () => {},
       );
-      await expect(raceService.finalize({ listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: randomUUID() })).rejects.toThrow("PHOTO_MIME");
+      await expect(raceService.finalize({ listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: randomUUID() })).rejects.toThrow("PHOTO_CONDITION_FAILED");
       const rows = await f.db.c.query('SELECT count(*)::int n FROM "ListingPhoto" WHERE finalized_at IS NOT NULL', []);
       expect(rows.rows[0].n).toBe(0);
     } finally { await f.close(); }
@@ -179,10 +265,16 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
   test("a revoked session is denied (request auth boundary)", async () => {
     const f = await photosFixture();
     try {
+      const bytes = jpeg(16);
+      const pre = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: bytes.byteLength, idempotency_key: randomUUID() });
+      await fetch(pre.upload_url, { method: "PUT", body: Buffer.from(bytes), headers: { "content-type": "image/jpeg" } });
+      const finalized = { listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: "revoked-recovery" } as const;
+      await f.service.finalize(finalized);
       await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
       await f.db.c.query('UPDATE "Session" SET revoked_at=now() WHERE id=$1', [f.session]);
       await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
       await expect(f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: 16, idempotency_key: randomUUID() })).rejects.toThrow("FORBIDDEN");
+      await expect(f.service.finalize(finalized)).rejects.toThrow("FORBIDDEN");
     } finally { await f.close(); }
   });
 });

@@ -6,6 +6,7 @@ import {
   ListingCloseRequestSchema, ListingCreateRequestSchema, ListingEditRequestSchema,
 } from "../../contracts/listings";
 import type { ListingsService } from "./service";
+import { AuthorizationDenied, AuthorizationError } from "../auth/authorize";
 
 export type ListingsAction = "LIST" | "READ" | "CREATE" | "EDIT" | "CLOSE" | "BULK_PREVIEW" | "BULK_COMMIT" | "BULK_STATUS";
 export type ListingsHttpDependencies = { resolve: (request: Request) => Promise<ListingsService | null> };
@@ -51,6 +52,7 @@ export async function handleListingsRequest(request: Request, action: ListingsAc
     return response(200, { ok: true, data });
   } catch (error) {
     if (error instanceof ZodError) return failure(422, "VALIDATION");
+    if (error instanceof AuthorizationDenied && error.code === AuthorizationError.VERIFICATION_REQUIRED) return failure(403, "VERIFICATION_REQUIRED");
     const message = error instanceof Error ? error.message : "";
     if (message === "FORBIDDEN") return failure(403, "FORBIDDEN");
     if (message === "VERIFICATION_REQUIRED") return failure(403, "VERIFICATION_REQUIRED");

@@ -2,6 +2,7 @@ import "server-only";
 import { ZodError } from "zod";
 import { PhotoFinalizeRequestSchema, PhotoPresignRequestSchema } from "../../contracts/listings";
 import type { PhotosService } from "./service";
+import { AuthorizationDenied, AuthorizationError } from "../auth/authorize";
 
 export type PhotosAction = "PRESIGN" | "FINALIZE";
 export type PhotosHttpDependencies = { resolve: (request: Request) => Promise<PhotosService | null> };
@@ -24,12 +25,13 @@ export async function handlePhotosRequest(request: Request, action: PhotosAction
     return response(200, { ok: true, data });
   } catch (error) {
     if (error instanceof ZodError) return failure(422, "VALIDATION");
+    if (error instanceof AuthorizationDenied && error.code === AuthorizationError.VERIFICATION_REQUIRED) return failure(403, "VERIFICATION_REQUIRED");
     const message = error instanceof Error ? error.message : "";
     if (message === "FORBIDDEN") return failure(403, "FORBIDDEN");
     if (message === "VERIFICATION_REQUIRED") return failure(403, "VERIFICATION_REQUIRED");
     if (message === "NOT_FOUND") return failure(404, "NOT_FOUND");
     if (message === "VALIDATION") return failure(422, "VALIDATION");
-    const conflicts = ["PREVIEW_STALE", "PREVIEW_EXPIRED", "IDEMPOTENCY_CONFLICT", "PHOTO_COUNT", "PHOTO_SIZE", "PHOTO_MIME", "PHOTO_OVERWRITE", "UPLOAD_MISSING"];
+    const conflicts = ["PREVIEW_STALE", "PREVIEW_EXPIRED", "IDEMPOTENCY_CONFLICT", "PHOTO_COUNT", "PHOTO_SIZE", "PHOTO_MIME", "PHOTO_OVERWRITE", "PHOTO_CONDITION_FAILED", "UPLOAD_MISSING"];
     if (conflicts.includes(message)) return failure(409, message);
     return failure(503, "UNAVAILABLE");
   }
