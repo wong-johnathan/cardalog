@@ -1,0 +1,213 @@
+import { z } from "zod";
+import {
+  ConditionSchema, IdSchema, IdempotencyKeySchema, MoneySchema,
+  QuantitySchema, UtcInstantSchema, VersionSchema,
+} from "./common";
+
+// B5 listings / bulk / photos transports. Asking prices are USD-only integer
+// cents; the wire schema never accepts a currency field (any foreign currency
+// payload is rejected as an unknown field, satisfying AC-023 without a picker).
+// No owner cost/lot/history/finance data is ever present in these DTOs.
+
+const CENTS_PATTERN = /^(0|[1-9][0-9]*)$/;
+export const AskingPriceCentsSchema = z.string().refine((value) => {
+  if (!CENTS_PATTERN.test(value)) return false;
+  try { return BigInt(value) <= 1_000_000_000n; } catch { return false; }
+}, "Asking price must be an integer between 0 and 1000000000 cents");
+
+const LocationSchema = z.string().max(200).nullable();
+const NoteSchema = z.string().max(2000).nullable();
+const PreviewTokenSchema = z.string().min(1);
+
+// --- Single listing -----------------------------------------------------------
+
+export const ListingCreateRequestSchema = z.strictObject({
+  variant_id: IdSchema,
+  condition: ConditionSchema,
+  quantity: QuantitySchema,
+  unit_price_cents: AskingPriceCentsSchema,
+  location: LocationSchema.optional(),
+  note: NoteSchema.optional(),
+  expected_stock_version: VersionSchema,
+  idempotency_key: IdempotencyKeySchema,
+});
+
+export const ListingEditRequestSchema = z.strictObject({
+  listing_id: IdSchema,
+  quantity: QuantitySchema,
+  unit_price_cents: AskingPriceCentsSchema,
+  location: LocationSchema.optional(),
+  note: NoteSchema.optional(),
+  expected_version: VersionSchema,
+  idempotency_key: IdempotencyKeySchema,
+});
+
+export const ListingCloseRequestSchema = z.strictObject({
+  listing_id: IdSchema,
+  expected_version: VersionSchema,
+  idempotency_key: IdempotencyKeySchema,
+});
+
+export const ListingPhotoSchema = z.strictObject({
+  photo_id: IdSchema,
+  object_key: z.string().min(1).max(1024),
+  position: z.number().int().min(0).max(14),
+  label: z.string().max(200),
+});
+
+// Public + owner listing projection. No seller cost/lot/history/finance fields.
+export const PublicListingSchema = z.strictObject({
+  listing_id: IdSchema,
+  seller_id: IdSchema,
+  variant_id: IdSchema,
+  condition: ConditionSchema,
+  quantity: z.number().int().min(0),
+  unit_price: MoneySchema,
+  location: z.string().nullable(),
+  note: z.string().nullable(),
+  status: z.enum(["ACTIVE", "CLOSED"]),
+  version: VersionSchema,
+  photos: z.array(ListingPhotoSchema),
+});
+
+// Owner read model adds the exact commitment counts used to guard availability.
+export const SellerListingSchema = PublicListingSchema.extend({
+  owned: z.number().int().min(0),
+  reserved: z.number().int().min(0),
+  offered: z.number().int().min(0),
+  available: z.number().int().min(0),
+});
+
+// --- Bulk (flat vs reference-adjusted pricing, per-row outcomes) --------------
+
+export const BulkPricingModeSchema = z.enum(["FLAT", "REFERENCE"]);
+
+export const BulkRowRequestSchema = z.discriminatedUnion("pricing_mode", [
+  z.strictObject({
+    pricing_mode: z.literal("FLAT"),
+    variant_id: IdSchema,
+    condition: ConditionSchema,
+    quantity: QuantitySchema,
+    unit_price_cents: AskingPriceCentsSchema,
+  }),
+  z.strictObject({
+    pricing_mode: z.literal("REFERENCE"),
+    variant_id: IdSchema,
+    condition: ConditionSchema,
+    quantity: QuantitySchema,
+    adjustment_bps: z.number().int(),
+    floor_cents: AskingPriceCentsSchema,
+    accept_stale: z.boolean().optional(),
+  }),
+]);
+
+export const BulkPreviewRequestSchema = z.strictObject({
+  rows: z.array(BulkRowRequestSchema).min(1).max(200),
+  expected_stock_versions: z.record(IdSchema, VersionSchema),
+});
+
+export const BulkPreviewRowSchema = z.strictObject({
+  row_index: z.number().int().min(0),
+  variant_id: IdSchema,
+  condition: ConditionSchema,
+  quantity: QuantitySchema,
+  pricing_mode: BulkPricingModeSchema,
+  unit_price_cents: z.string(),
+  status: z.enum(["READY", "DUPLICATE", "UNPRICED", "UNAVAILABLE", "NON_USD"]),
+  reason: z.string().nullable(),
+});
+
+export const BulkPreviewSchema = z.strictObject({
+  rows: z.array(BulkPreviewRowSchema),
+  preview_token: PreviewTokenSchema,
+  expires_at: UtcInstantSchema,
+});
+
+export const BulkCommitRequestSchema = z.strictObject({
+  preview_token: PreviewTokenSchema,
+  idempotency_key: IdempotencyKeySchema,
+});
+
+export const BulkRowResultSchema = z.strictObject({
+  row_index: z.number().int().min(0),
+  variant_id: IdSchema,
+  condition: ConditionSchema,
+  outcome: z.enum(["CREATED", "SKIPPED", "FAILED"]),
+  listing_id: IdSchema.nullable(),
+  receipt_id: IdSchema.nullable(),
+  error_code: z.string().nullable(),
+});
+
+export const BulkCommitResultSchema = z.strictObject({
+  rows: z.array(BulkRowResultSchema),
+});
+
+export const BulkStatusRequestSchema = z.strictObject({
+  preview_token: PreviewTokenSchema,
+  idempotency_key: IdempotencyKeySchema,
+});
+
+export const BulkStatusResultSchema = z.strictObject({
+  rows: z.array(BulkRowResultSchema),
+});
+
+// --- Photos (presign / finalize, S3-compatible) -------------------------------
+
+export const PhotoPresignRequestSchema = z.strictObject({
+  listing_id: IdSchema,
+  content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  size_bytes: z.number().int().min(1).max(5 * 1024 * 1024),
+  position: z.number().int().min(0).max(14),
+  label: z.string().max(200).optional(),
+});
+
+export const PhotoPresignSchema = z.strictObject({
+  photo_id: IdSchema,
+  listing_id: IdSchema,
+  object_key: z.string().min(1).max(1024),
+  upload_url: z.string().url(),
+  upload_method: z.literal("PUT"),
+  content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  position: z.number().int().min(0).max(14),
+  label: z.string().max(200),
+  finalize_token: PreviewTokenSchema,
+  expires_at: UtcInstantSchema,
+});
+
+export const PhotoFinalizeRequestSchema = z.strictObject({
+  listing_id: IdSchema,
+  finalize_token: PreviewTokenSchema,
+  idempotency_key: IdempotencyKeySchema,
+});
+
+export const PhotoFinalizeResultSchema = z.strictObject({
+  listing_id: IdSchema,
+  photos: z.array(ListingPhotoSchema),
+});
+
+export const PhotoReloadRequestSchema = z.strictObject({
+  listing_id: IdSchema,
+});
+
+export const PhotoReloadResultSchema = z.strictObject({
+  listing_id: IdSchema,
+  photos: z.array(ListingPhotoSchema),
+});
+
+export type ListingCreateRequest = Readonly<z.infer<typeof ListingCreateRequestSchema>>;
+export type ListingEditRequest = Readonly<z.infer<typeof ListingEditRequestSchema>>;
+export type ListingCloseRequest = Readonly<z.infer<typeof ListingCloseRequestSchema>>;
+export type ListingPhoto = Readonly<z.infer<typeof ListingPhotoSchema>>;
+export type PublicListing = Readonly<z.infer<typeof PublicListingSchema>>;
+export type SellerListing = Readonly<z.infer<typeof SellerListingSchema>>;
+export type BulkRowRequest = Readonly<z.infer<typeof BulkRowRequestSchema>>;
+export type BulkPreviewRequest = Readonly<z.infer<typeof BulkPreviewRequestSchema>>;
+export type BulkPreview = Readonly<z.infer<typeof BulkPreviewSchema>>;
+export type BulkCommitRequest = Readonly<z.infer<typeof BulkCommitRequestSchema>>;
+export type BulkCommitResult = Readonly<z.infer<typeof BulkCommitResultSchema>>;
+export type BulkStatusRequest = Readonly<z.infer<typeof BulkStatusRequestSchema>>;
+export type BulkStatusResult = Readonly<z.infer<typeof BulkStatusResultSchema>>;
+export type PhotoPresignRequest = Readonly<z.infer<typeof PhotoPresignRequestSchema>>;
+export type PhotoPresign = Readonly<z.infer<typeof PhotoPresignSchema>>;
+export type PhotoFinalizeRequest = Readonly<z.infer<typeof PhotoFinalizeRequestSchema>>;
+export type PhotoFinalizeResult = Readonly<z.infer<typeof PhotoFinalizeResultSchema>>;

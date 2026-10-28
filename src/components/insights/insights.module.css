@@ -1,0 +1,162 @@
+/* Public insights (history/movers/set/analysis) layout. Component-scoped so
+   the F0-owned global stylesheet is not modified. */
+
+.section {
+  margin: 24px 0;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  margin: 12px 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--separator);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.table th {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.excluded {
+  margin: 12px 0;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.excluded summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.excluded ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.denominator {
+  font-size: 22px;
+  margin: 0 0 4px;
+}
+
+.privatePanel {
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--surface);
+}
+
+.disclaimer {
+  padding: 10px 12px;
+  border: 1px solid var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-radius: 8px;
+  margin: 0 0 12px;
+}
+
+.analysisResult {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.analysisState {
+  font-weight: 600;
+}
+
+.analysisText {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chartWrap {
+  margin: 0 0 8px;
+}
+
+.chartWrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.identityList {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.identityList strong {
+  display: inline-block;
+  min-width: 130px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.faceList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.faceList li {
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.faceList h3 {
+  margin: 0 0 8px;
+}
+
+.faceText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.attributeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.attributeList li {
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 14px;
+  background: var(--surface);
+}
+
+@media (max-width: 479px) {
+  .identityList strong {
+    display: block;
+    min-width: 0;
+  }
+}

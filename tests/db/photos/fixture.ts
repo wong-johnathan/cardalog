@@ -1,0 +1,124 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import { AddressInfo } from "node:net";
+import pg from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../../../src/server/generated/prisma/client";
+import { PhotosService } from "../../../src/server/photos/service";
+import { verifyPresignedPut, type PresignConfig } from "../../../src/server/photos/s3";
+import { provisionValidatorOwners } from "../../../prisma/provision-validator-owners";
+import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
+import { provisionJobOwner } from "../../../prisma/provision-job-owner";
+import { kernelFixture } from "../transactions/kernel-fixture";
+
+// Disposable S3-compatible object store: verifies SigV4 presigned PUTs against
+// the real verifyPresignedPut implementation (not a stub), stores bodies in
+// memory and serves them back on GET. This is the "real upload boundary" the
+// B5 contract requires before claiming the object-storage port passed.
+function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[] }> {
+  const store = new Map<string, Buffer>();
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", cfg.endpoint);
+    const key = url.pathname.slice(`/${cfg.bucket}/`.length);
+    if (req.method === "PUT") {
+      const fullUrl = `${cfg.endpoint.replace(/\/$/, "")}${req.url}`;
+      if (!verifyPresignedPut(cfg, fullUrl, key, Date.now())) {
+        res.writeHead(403, { "content-type": "text/plain" });
+        res.end("SignatureDoesNotMatch");
+        return;
+      }
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        store.set(key, Buffer.concat(chunks));
+        res.writeHead(200);
+        res.end();
+      });
+      return;
+    }
+    if (req.method === "GET") {
+      const body = store.get(key);
+      if (!body) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/octet-stream" });
+      res.end(body);
+      return;
+    }
+    res.writeHead(405);
+    res.end();
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const port = (server.address() as AddressInfo).port;
+      resolve({
+        server,
+        endpoint: `http://127.0.0.1:${port}`,
+        keys: () => [...store.keys()],
+      });
+    });
+  });
+}
+
+export type PhotosFixtureOptions = { seed?: (c: pg.Client, ids: Awaited<ReturnType<typeof kernelFixture>>["ids"]) => Promise<void> };
+
+export async function photosFixture(options: PhotosFixtureOptions = {}) {
+  const f = await kernelFixture();
+  const buyerSession = randomUUID();
+  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [buyerSession, f.ids.buyer, "buyer-hash"]);
+  await options.seed?.(f.db.c, f.ids);
+  const suffix = randomUUID().replaceAll("-", "");
+  const role = `pr_${suffix}`, guard = `gu_${suffix}`, job = `pj_${suffix}`;
+  const validators = { domain: `pd_${suffix}`, catalogue: `pc_${suffix}`, retention: `pt_${suffix}` };
+  const roles = [role, guard, job, ...Object.values(validators)];
+  const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
+  const password = randomBytes(24).toString("hex");
+  for (const r of roles) await admin.query(`CREATE ROLE "${r}" ${r === role ? `LOGIN PASSWORD '${password}'` : "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
+  const url = new URL(process.env.TEST_DATABASE_URL!); url.username = role; url.password = password;
+  const settings = { connectionString: url.toString(), options: `-c search_path=${f.db.schema}` };
+  const runtime = new PrismaClient({ adapter: new PrismaPg(settings, { schema: f.db.schema }) });
+  const s3Config = {
+    endpoint: "http://127.0.0.1:1", region: "us-east-1", bucket: "photos",
+    accessKeyId: "AKIDTEST", secretAccessKey: "secretsecretsecretsecretsecretsecret",
+  } satisfies PresignConfig;
+  const close = async () => {
+    await runtime.$disconnect();
+    await store.server.close();
+    await f.db.c.query("ROLLBACK"); await f.close();
+    try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
+  };
+  let store: Awaited<ReturnType<typeof startObjectStore>>;
+  try {
+    await f.db.c.query("BEGIN");
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+    await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
+    await f.db.c.query("COMMIT");
+    await provisionValidatorOwners(f.db.c, f.db.schema, validators);
+    await provisionGuardOwner(f.db.c, f.db.schema, guard);
+    await provisionJobOwner(f.db.c, f.db.schema, job, guard);
+    await f.db.c.query("BEGIN");
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingPhotoFinalize.v1']) cmd`, [role]);
+    await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),${entrySignatures.join(",")} TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "Session","User","Variant","Printing","Card","VariantPolicy","Listing","ListingPhoto","StockVersion","MutationPrincipal","MutationReceipt","Reservation","ReservationAllocation","Lot","PricePoint" TO "${role}"`);
+    await f.db.c.query(`GRANT INSERT ON "MutationReceipt","ListingPhoto" TO "${role}"`);
+    await f.db.c.query("COMMIT");
+    store = await startObjectStore(s3Config);
+    s3Config.endpoint = store.endpoint;
+    const key = Buffer.alloc(32, 7);
+    const fetchObject = async (k: string): Promise<Uint8Array | null> => {
+      const res = await fetch(`${store.endpoint}/${s3Config.bucket}/${k}`);
+      if (!res.ok) return null;
+      return new Uint8Array(await res.arrayBuffer());
+    };
+    const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject);
+    const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject);
+    return { ...f, runtime, role, guard, job, key, service, buyerService, s3: s3Config, store, close };
+  } catch (error) { await close(); throw error; }
+}
+
+export const jpeg = (extra = 0) => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array(extra).fill(0x00)]);
+export const png = (extra = 0) => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(extra).fill(0x00)]);
+export const webp = (extra = 0) => Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, ...new Array(extra).fill(0x00)]);

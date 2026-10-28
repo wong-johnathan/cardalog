@@ -1,0 +1,253 @@
+/* Public catalogue/insights layout. Component-scoped so the F0-owned global
+   stylesheet is not modified. Reuses global tokens from app/globals.css. */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tab[aria-current="page"] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.browser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.searchForm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.searchRow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.searchRow input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.searchRow button {
+  flex: 0 0 auto;
+}
+
+.resultHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.announcement {
+  padding: 10px 12px;
+  border: 1px solid var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-radius: 8px;
+  margin: 0;
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: var(--ink);
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+  height: 100%;
+}
+
+.card:hover {
+  border-color: var(--primary);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+}
+
+.cardName {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.cardGame {
+  font-size: 14px;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.cardMeta {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.artFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  aspect-ratio: 5 / 7;
+  background: var(--soft);
+  color: var(--muted);
+  padding: 12px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.artFallback svg {
+  width: 40px;
+  height: 40px;
+}
+
+.artReason {
+  font-size: 12px;
+}
+
+.reference {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 8px;
+}
+
+.referenceAmount {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.referenceState {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.referenceMeta {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.staleBadge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+  border-radius: 30px;
+  padding: 2px 10px;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 479px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .card {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .artFallback {
+    aspect-ratio: auto;
+    width: 104px;
+    min-height: 96px;
+    flex: 0 0 104px;
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  .artFallback span {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .cardBody {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .searchRow {
+    flex-direction: column;
+  }
+}
+
+/* At short mobile heights (including 200% zoom on a 390px viewport), the F0
+   fixed nav otherwise covers the catalogue's search control. Keep navigation
+   available, but return it to the header flow only while this browser is on
+   screen so no primary control sits beneath a fixed layer. */
+@media (max-width: 899px) and (max-height: 480px) {
+  :global(body):has(.browser) :global(.header-inner) {
+    flex-wrap: wrap;
+  }
+
+  :global(body):has(.browser) :global(.primary-nav) {
+    position: static;
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+
+  :global(body):has(.browser) :global(.main) {
+    padding-bottom: 32px;
+  }
+
+  /* F0 reserves 112px of scroll margin for its fixed bottom navigation. Once
+     the navigation returns to flow above, that reservation makes a 44px
+     control impossible to scroll wholly into a 160px CSS viewport. */
+  :global(body):has(.browser) :global(.main) :is(input, button, a, select, textarea) {
+    scroll-margin-block: 8px;
+  }
+}

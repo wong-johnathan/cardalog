@@ -1,0 +1,74 @@
+{
+  "app.enter_ingestion_v1(text,uuid,uuid,bigint,text,jsonb)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "ebc5ec385717c8d8a9722967408ee984878c5567bc12cac7bc207550c3fe9161"
+  },
+  "app.ingest_page_v1(uuid,uuid,bigint,jsonb)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "fb44a9c8ef74241afce995486c18300b26e9684decf46d4f7a9381b67fb19757"
+  },
+  "app.ingestion_insert_v1(text,jsonb)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "c7d5bbb028e2cd00896b445cc9caeb59398bd1787b5d1576e8fe2cc29cdf0b28"
+  },
+  "app.prepare_ingestion_v1()": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "43e921726a2688a27c5d4850ca99e1c07415bc863eacdef3f342541d4023bb23"
+  },
+  "app.record_ingestion_failure_v1(uuid,uuid,bigint,text,text)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "1a17720cf52a3b7509dd6d2ad2f93a8d28d5bfb24bcd5393878057f6f3ad2047"
+  },
+  "app.seal_ingestion_v1(uuid)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "4b3b4551e342346a85549e459937f852e1c05d419b148526d20e06356819e09c"
+  },
+  "guard.admit_v1()": {
+    "result": "trigger",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "c9936bb4d22e2012f27413830e1ca5958b87576d1f0ef175d8bb037ec666598d"
+  },
+  "jobs.admit_v1()": {
+    "result": "trigger",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "c6bddffe4b97b416a16a06c2e2efea7d83eee27a1d29e356b072396495d19289"
+  }
+}
