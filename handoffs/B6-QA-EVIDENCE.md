@@ -7,7 +7,7 @@ This ledger is incremental. A listed test is evidence only after its recorded co
 | Request | Current repair evidence | Status / remaining work |
 |---|---|---|
 | T01 route identity/oracle/report scope | `tests/db/social/report-route.test.ts`: exact exported `POST /api/reports` and `GET /api/reports` routes with real restricted-role sessions; anonymous/cross-site refusal; stranger and operator existing-vs-nonexistent private-message response equivalence; zero refused-request reports, receipts, message or conversation effects; buyer/seller participant success and replay; unchanged LISTING/USER scope; operator queue readback. | Implemented at `eef8f817b9589dedcfe7bd989a4fd337bf1c2ef2`. Existing inaccessible and nonexistent MESSAGE IDs both return the same `404 NOT_FOUND` response contract. |
-| T02 ACK ordering/system identity/cross-user/cross-thread/two-connection races | — | Remaining child task. |
+| T02 ACK ordering/system identity/cross-user/cross-thread/two-connection races | `tests/db/social/read-route.test.ts`, `read-race.test.ts`, strengthened `service.test.ts`, and `tests/unit/social/read-contract.test.ts`: real-cookie ACK ordering/refusal matrix, SYSTEM origin/identity, microsecond/tie ordering and six forced two-connection interleavings. | B6-QA-01/02/09 implemented at `6cf18aa1ec4fd2e5085864376c1898f0b73aaa23`; focused DB regression 27/27 and contract unit tests 10/10, no skips. |
 | T03 enquiry new-key/parallel dedupe and send replay/lost ACK | — | Remaining child task; migration 024 contract changes may be extended only under the lead authorization. |
 | T04 report→disable→bounded B4 cleanup→confirm race and completed evidence | `tests/db/social/disable-cleanup.test.ts`: future-due seller/buyer handover, restricted-role denial, partial rollback/resume, completed-row preservation, stable duplicate sweep, and forced two-connection disable/confirm winner orders. | Implemented on task `t_36138e53`; exact commit SHA is recorded in the task handoff. |
 | T05 moderation same-key recovery/fault atomicity/target bounds | — | Remaining child task. |
@@ -42,3 +42,39 @@ Migration `202610280024_disable_cleanup_handover` (authorized forward migration;
 - B4 regression: `CARDALOG_DISPOSABLE_DB=1 node scripts/run-suite.mjs db tests/db/deals/service.test.ts` — exit 0; 64 passed in 1 file, 0 failed/0 skipped. Includes due-worker behavior, seller/buyer cleanup barriers, stock/pin invariants, failure/restart bounds, and existing confirm race coverage.
 - Final T04 suite after adding atomic handover rollback and exact counterpart StockVersion assertions: `CARDALOG_DISPOSABLE_DB=1 node scripts/run-suite.mjs db tests/db/social/disable-cleanup.test.ts` — exit 0; 7 passed in 1 file, 0 failed/0 skipped.
 - Static: `node_modules/.bin/tsc --noEmit` — exit 0. Targeted ESLint over all changed TypeScript files with `--max-warnings 0` — exit 0. `git diff --check` — exit 0.
+
+## T02 contract and implementation
+
+Task `t_e958a786`, starting clean HEAD `a5306de0b0058f088ad503cb331f389488acaddf`; implementation commit `6cf18aa1ec4fd2e5085864376c1898f0b73aaa23`.
+
+Contract sources inspected before implementation (approved files remain read-only):
+
+- `/opt/data/cardalog-team/workspace/approvals/PRD_r0.4.md:91`, AC-029: new other-party message/system event; badge excludes own/read messages, one thread cannot clear another, concurrent later messages remain unread, list/thread agree.
+- `/opt/data/cardalog-team/workspace/contracts/B6.md:4`: read watermark covers only displayed other-party events; no cross-thread/user resets.
+- `/opt/data/cardalog-team/workspace/UI_SPEC.md:121`, C17: read boundary includes displayed other-party events, new arrivals remain unread.
+- The existing `MessagesService.enquire` is the only B6 SYSTEM producer: the buyer creates the enquiry, the event has NULL sender, and the creator gets an automatic initial watermark. Thus this existing enquiry event is other-party content for the seller, not its buyer-originator. Both unread queries and ACK eligibility now apply this rule. There is no delivered generic account-notice/system-event producer or new event type here; extending SYSTEM provenance for future producers is not claimed.
+
+ACK input is a displayed message ID, not a timestamp or caller-supplied owner. The guarded transaction resolves that ID within the authorized conversation, rejects own TEXT and own enquiry SYSTEM events, and compares authoritative PostgreSQL `(created_at, id)` tuples without losing microseconds through JavaScript Date. Stale/new-key duplicate ACKs retain the current marker via a same-value guarded UPDATE (required to retain the existing effect/seal contract). Matching receipt replay remains mutation-free. Identity is session-derived. The candidate bounds the watermark; we do not substitute the latest message at ACK processing time.
+
+No migration/schema/provisioning/kernel changes were needed or made. `git diff --exit-code a5306de0b0058f088ad503cb331f389488acaddf -- prisma` passed after the implementation commit. All production writes still use `executeGuarded` and its single checked-out transaction client. The read route import was changed to an equivalent relative path so the exact exported route is executable in the existing DB runner, as for T01.
+
+### T02 commands and outcomes
+
+- RED: `CARDALOG_DISPOSABLE_DB=1 node scripts/run-suite.mjs db tests/db/social/read-route.test.ts` — exit 1, 2/2 failed: old ACK replaces the newer marker; seller's SYSTEM unread is 0 instead of 1.
+- Intermediate run after QA-01/02 implementation — ordering matrix passed; SYSTEM ACK returned 503 because the test's second fixture reused the prior module's cached runtime. Tests now reset modules per fixture (no auth/service mocks). A bounded gate attempt then exited 2 before tests after 120s of contention.
+- Next focused route run — exit 1, ordering matrix passed and deterministic emitted SYSTEM ID `f9c214df-fb86-8012-2414-b7c203ff0b4c` returned 422 instead of 200, isolating QA-09. MarkRead now uses the same raw PostgreSQL UUID validator as Message output.
+- Intermediate four-file DB regression — 17/18 passed, including both route tests and all six forced races. The sole failure was the old service test expecting one seller unread event while AC-029 requires two (enquiry SYSTEM + buyer TEXT). Updated that exact expectation to 2 and strengthened the test to actually call `read()` for both parties and assert both final counts are 0; no assertion removed or deadline widened.
+- A second bounded gate contention attempt exited 2 at 120s before tests. No foreign process was stopped, no gate bypassed, and no product timeout changed.
+- GREEN final focused regression: `CARDALOG_DISPOSABLE_DB=1 node scripts/run-suite.mjs db tests/db/social/read-route.test.ts tests/db/social/read-race.test.ts tests/db/social/service.test.ts tests/db/social/report-route.test.ts tests/db/social/disable-cleanup.test.ts` — exit 0, 27 passed in 5 files, 0 failed/0 skipped. Verified quiet window, actual disposable PostgreSQL 170006, runner 24.38s. Preserves T01 and T04 repairs.
+- `node_modules/.bin/vitest run --config vitest.config.ts tests/unit/social/read-contract.test.ts` — exit 0, 10 passed, 0 failed/0 skipped: emitted non-RFC identity round-trip, exact token preservation, malformed IDs and rejected owner/timestamp authority.
+- `node_modules/.bin/tsc --noEmit` — final exit 0. Earlier run found three unchecked array accesses in the new test; corrected non-null assertions after asserted fixture cardinality.
+- `node_modules/.bin/eslint src/server/messages/service.ts src/contracts/social.ts app/api/messages/read/route.ts tests/db/social/read-route.test.ts tests/db/social/read-race.test.ts tests/db/social/service.test.ts tests/unit/social/read-contract.test.ts --max-warnings 0` — exit 0.
+- `git diff --check` — exit 0.
+
+### T02 test boundaries and remaining work
+
+The exact exported READ Route Handler runs with real hashed session cookies and a provisioned restricted DB login. Cross-user/thread, absent IDs, anonymous ACKs, forged owner/time, own TEXT/SYSTEM, reordered/same-key/new-key duplicate ACKs, unrelated marker preservation and list/thread counts are checked. Deterministic SYSTEM identity and timestamp precision cases use migrator-only fixture edits with admission restored before all runtime operations; no production bypass is introduced.
+
+Six controlled races use distinct checked-out PostgreSQL connections, pause only after a real guarded winner write, and assert the winner actually blocks the other backend via `pg_blocking_pids` before release. Both ACK/send winner orders for TEXT and SYSTEM and both old/new ACK winner orders pass; duplicate ACKs leave the later send unread. Two additional tests cover equal timestamp UUID tie-breaking and one-microsecond ordering that JS Date cannot distinguish.
+
+Focused tests only as assigned; full build, whole-project suites, listening HTTP/browser/UI visibility, independent QA and exact-head remote CI are NOT TESTED here. ACKs are the frontend's display acknowledgement; backend verifies event eligibility/identity/order but does not attest pixels or prove a human read them. F3 owns actual rendering/escaping/display journeys. T03/T05/T06/T07 remain on the existing downstream cards; B6 overall acceptance is not claimed.
