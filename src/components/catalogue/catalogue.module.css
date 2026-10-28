@@ -224,3 +224,30 @@
     flex-direction: column;
   }
 }
+
+/* At short mobile heights (including 200% zoom on a 390px viewport), the F0
+   fixed nav otherwise covers the catalogue's search control. Keep navigation
+   available, but return it to the header flow only while this browser is on
+   screen so no primary control sits beneath a fixed layer. */
+@media (max-width: 899px) and (max-height: 480px) {
+  :global(body):has(.browser) :global(.header-inner) {
+    flex-wrap: wrap;
+  }
+
+  :global(body):has(.browser) :global(.primary-nav) {
+    position: static;
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+
+  :global(body):has(.browser) :global(.main) {
+    padding-bottom: 32px;
+  }
+
+  /* F0 reserves 112px of scroll margin for its fixed bottom navigation. Once
+     the navigation returns to flow above, that reservation makes a 44px
+     control impossible to scroll wholly into a 160px CSS viewport. */
+  :global(body):has(.browser) :global(.main) :is(input, button, a, select, textarea) {
+    scroll-margin-block: 8px;
+  }
+}

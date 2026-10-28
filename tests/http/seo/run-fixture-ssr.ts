@@ -143,16 +143,25 @@ await withDisposablePostgres({ ...process.env, CARDALOG_DISPOSABLE_DB: "1" }, as
       await page.screenshot({ path: `${screenshotDirectory}/catalogue-real-${width}.png`, fullPage: true });
       await page.close();
     }
-    const zoomPage = await browser.newPage({ viewport: { width: 390, height: 320 } });
+    // A 390x320 physical viewport at 200% browser zoom has a 195x160 CSS
+    // viewport. Device scale preserves the physical screenshot dimensions while
+    // exercising the actual reflow browser zoom causes (unlike pinch zoom).
+    const zoomContext = await browser.newContext({ viewport: { width: 195, height: 160 }, deviceScaleFactor: 2 });
+    const zoomPage = await zoomContext.newPage();
     await zoomPage.goto(`${base}/catalogue?game=ALL&sort=name`, { waitUntil: "networkidle" });
-    const cdp = await zoomPage.context().newCDPSession(zoomPage);
-    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+    const searchbox = zoomPage.getByRole("searchbox", { name: "Search cards" });
+    await searchbox.evaluate((element) => element.scrollIntoView({ block: "center" }));
     const zoomOverflow = await zoomPage.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-    const primaryControlsVisible = await zoomPage.getByRole("searchbox", { name: "Search cards" }).isVisible()
+    const searchUnobscured = await searchbox.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return hit === element || element.contains(hit);
+    });
+    const primaryControlsVisible = await searchbox.isVisible()
       && await zoomPage.getByRole("button", { name: /Filters & sort/ }).isVisible();
-    record("real fixture catalogue remains usable at 200% zoom in a short viewport", !zoomOverflow && primaryControlsVisible, `overflow=${zoomOverflow}; controls=${primaryControlsVisible}`);
-    await zoomPage.screenshot({ path: `${screenshotDirectory}/catalogue-real-short-200pct.png`, fullPage: true });
-    await zoomPage.close();
+    record("real fixture catalogue remains usable at 200% zoom in a short viewport", !zoomOverflow && primaryControlsVisible && searchUnobscured, `overflow=${zoomOverflow}; controls=${primaryControlsVisible}; search_unobscured=${searchUnobscured}`);
+    await zoomPage.screenshot({ path: `${screenshotDirectory}/catalogue-real-short-200pct.png`, fullPage: false });
+    await zoomContext.close();
   } finally {
     await browser?.close();
     server?.kill("SIGTERM");
