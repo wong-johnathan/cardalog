@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { randomUUID } from "node:crypto";
 import { listingsFixture } from "./fixture";
 
 vi.mock("server-only", () => ({}));
@@ -128,6 +129,114 @@ describe("B5 listings service (LISTING recipe)", () => {
       expect(pub).not.toHaveProperty("available");
       expect(pub).not.toHaveProperty("unit_cost");
       expect(pub.unit_price).toEqual({ amount_cents: "150", currency: "USD" });
+    } finally { await f.close(); }
+  });
+
+  test("unverified seller cannot create a listing (verified-seller gate, zero writes)", async () => {
+    const f = await listingsFixture();
+    try {
+      await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+      await f.db.c.query('UPDATE "User" SET google_sub=NULL WHERE id=$1', [f.ids.seller]);
+      await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+      await expect(f.service.create({
+        variant_id: f.ids.variant, condition: "NM", quantity: 1, unit_price_cents: "150",
+        expected_stock_version: 0, idempotency_key: "unverified",
+      })).rejects.toMatchObject({ code: "VERIFICATION_REQUIRED" });
+      const read = await f.service.readSeller(f.ids.listing);
+      expect(read.offered).toBe(0);
+    } finally { await f.close(); }
+  });
+
+  test("bulk surplus preview caps quantity by the keep target (spare is zero)", async () => {
+    const f = await listingsFixture({ seed: async (c, ids) => {
+      await c.query('UPDATE "KeepOverride" SET keep=5 WHERE user_id=$1 AND variant_id=$2', [ids.seller, ids.variant]);
+    }});
+    try {
+      // owned=5, keep=5 => spare=0; quantity 3 must not preview READY.
+      const preview = await f.service.bulkPreview({
+        rows: [{ pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 3, unit_price_cents: "150" }],
+        expected_stock_versions: { [f.ids.variant]: 0 },
+      });
+      expect(preview.rows[0]!.status).toBe("UNAVAILABLE");
+    } finally { await f.close(); }
+  });
+
+  test("bulk preview respects spare+availability: partial surplus caps an over-quantity row", async () => {
+    const f = await listingsFixture({ seed: async (c, ids) => {
+      await c.query('UPDATE "KeepOverride" SET keep=2 WHERE user_id=$1 AND variant_id=$2', [ids.seller, ids.variant]);
+    }});
+    try {
+      // owned=5, keep=2 => spare=3; reserved=2 => availability=3; quantity 2 fits.
+      const preview = await f.service.bulkPreview({
+        rows: [
+          { pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 2, unit_price_cents: "150" },
+          { pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 2, unit_price_cents: "160" },
+        ],
+        expected_stock_versions: { [f.ids.variant]: 0 },
+      });
+      // First row READY; second row is a duplicate of the same variant/condition.
+      expect(preview.rows[0]!.status).toBe("READY");
+      expect(preview.rows[1]!.status).toBe("DUPLICATE");
+    } finally { await f.close(); }
+  });
+
+  test("an expired bulk token is refused at commit, not only at preview", async () => {
+    const f = await listingsFixture();
+    try {
+      const preview = await f.service.bulkPreview({
+        rows: [{ pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 1, unit_price_cents: "150" }],
+        expected_stock_versions: { [f.ids.variant]: 0 },
+      });
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + 16 * 60 * 1000);
+      try {
+        await expect(f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "expired-commit" })).rejects.toThrow("PREVIEW_EXPIRED");
+      } finally { vi.restoreAllMocks(); }
+    } finally { await f.close(); }
+  });
+
+  test("bulk status reports UNKNOWN for a row never committed (partial-progress honesty)", async () => {
+    const f = await listingsFixture();
+    try {
+      const preview = await f.service.bulkPreview({
+        rows: [{ pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 1, unit_price_cents: "150" }],
+        expected_stock_versions: { [f.ids.variant]: 0 },
+      });
+      const status = await f.service.bulkStatus({ preview_token: preview.preview_token, idempotency_key: "status-key" });
+      expect(status.rows[0]!.outcome).toBe("UNKNOWN");
+      expect(status.rows[0]!.error_code).toBeNull();
+    } finally { await f.close(); }
+  });
+
+  test("bulk commit then status reconciles a committed row as CREATED (no double-apply)", async () => {
+    const f = await listingsFixture();
+    try {
+      const preview = await f.service.bulkPreview({
+        rows: [{ pricing_mode: "FLAT", variant_id: f.ids.variant, condition: "NM", quantity: 1, unit_price_cents: "150" }],
+        expected_stock_versions: { [f.ids.variant]: 0 },
+      });
+      const committed = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "bulk-commit" });
+      expect(committed.rows[0]!.outcome).toBe("CREATED");
+      const status = await f.service.bulkStatus({ preview_token: preview.preview_token, idempotency_key: "bulk-commit" });
+      expect(status.rows[0]!.outcome).toBe("CREATED");
+      expect(status.rows[0]!.receipt_id).toBe(committed.rows[0]!.receipt_id);
+      // Re-commit with the same key does not duplicate.
+      const again = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "bulk-commit" });
+      expect(again.rows[0]!.receipt_id).toBe(committed.rows[0]!.receipt_id);
+      const ids = await f.db.c.query('SELECT count(*)::int n FROM "Listing" WHERE seller_id=$1 AND variant_id=$2 AND quantity=1', [f.ids.seller, f.ids.variant]);
+      expect(ids.rows[0].n).toBe(1);
+    } finally { await f.close(); }
+  });
+
+  test("close revokes outstanding upload capabilities for the listing", async () => {
+    const f = await listingsFixture({ seed: async (c, ids) => {
+      await c.query('INSERT INTO "ListingPhoto"(id,listing_id,object_key,position,label,upload_token_hash,upload_token_expires_at) VALUES ($1,$2,$3,0,\'\',\'hash\',now()+interval \'1 hour\')', [randomUUID(), ids.listing, "owner/listing/pending"]);
+    }});
+    try {
+      const closed = await f.service.close({ listing_id: f.ids.listing, expected_version: 0, idempotency_key: "close-revoke" });
+      expect(closed.current.status).toBe("CLOSED");
+      const rows = await f.db.c.query('SELECT upload_revoked_at FROM "ListingPhoto" WHERE listing_id=$1', [f.ids.listing]);
+      expect(rows.rows[0].upload_revoked_at).not.toBeNull();
     } finally { await f.close(); }
   });
 });

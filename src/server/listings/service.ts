@@ -11,13 +11,14 @@ import {
   type BulkCommitRequest, type BulkCommitResult, type BulkPreview,
   type BulkPreviewRequest, type BulkStatusRequest,
   type BulkStatusResult, type ListingCloseRequest, type ListingCreateRequest,
-  type ListingEditRequest, type ListingPhoto, type PublicListing, type SellerListing,
+  type ListingEditRequest, type ListingPhoto, type PublicListing, type PublicPhoto, type SellerListing,
 } from "../../contracts/listings";
 import { referenceAdjustedPrice } from "./pricing";
 import {
   productionReferencePolicy, selectReference,
   type QuoteRow, type ReferencePolicy,
 } from "../inventory/valuation";
+import { AuthorizationDenied, AuthorizationError } from "../auth/authorize";
 
 export const LISTING_COMMANDS = Object.freeze({
   create: "ListingCreate.v1",
@@ -59,7 +60,20 @@ export class ListingsService {
     if (!rows.length) throw new Error("FORBIDDEN");
   }
 
-  // owned - reserved - offered = available, exact condition scope (DATA_DESIGN §3).
+  // Verified-seller gate (server-derived, read under the owner lock): a verified
+  // identity is required to sell. Google-linked accounts are verified by Google;
+  // password accounts by having consumed their VERIFY token.
+  private async requireVerifiedSeller(tx: Tx) {
+    const [row] = await tx.$queryRawUnsafe<{ verified: boolean }[]>(
+      'SELECT (u.google_sub IS NOT NULL OR EXISTS(SELECT 1 FROM "AuthToken" t WHERE t.user_id=u.id AND t.kind=\'VERIFY\' AND t.consumed_at IS NOT NULL)) verified FROM "User" u WHERE u.id=$1::uuid',
+      this.actor.user_id,
+    );
+    if (!row || !row.verified) throw new AuthorizationDenied(AuthorizationError.VERIFICATION_REQUIRED);
+  }
+
+  // owned - reserved - offered = available, exact condition scope (DATA_DESIGN §3),
+  // capped by the aggregate keep floor: a variant-level keep target limits the
+  // total surplus sellable across conditions (AC-024 "spare and availability").
   private async availability(tx: Tx, variant: string, condition: Condition): Promise<Availability> {
     const [ownedRow] = await tx.$queryRawUnsafe<{ n: number }[]>(
       'SELECT coalesce(sum(quantity),0)::int n FROM "Lot" WHERE user_id=$1::uuid AND variant_id=$2::uuid AND condition=$3::"Condition"',
@@ -76,7 +90,19 @@ export class ListingsService {
     const owned = ownedRow?.n ?? 0;
     const reserved = reservedRow?.n ?? 0;
     const offered = offeredRow?.n ?? 0;
-    return { owned, reserved, offered, available: owned - reserved - offered };
+    // Variant-level keep target (override > per-game default > finish default).
+    const [keepRow] = await tx.$queryRawUnsafe<{ keep: number }[]>(
+      'SELECT COALESCE(k.keep, p.keep_default, CASE WHEN v.finish=\'NORMAL\' THEN 4 ELSE 1 END) keep FROM "Variant" v JOIN "Printing" pr ON pr.id=v.printing_id JOIN "Card" ca ON ca.id=pr.card_id LEFT JOIN "KeepOverride" k ON k.user_id=$1::uuid AND k.variant_id=v.id LEFT JOIN "VariantPolicy" p ON p.user_id=$1::uuid AND p.game_code=ca.game_code WHERE v.id=$2::uuid',
+      this.actor.user_id, variant,
+    );
+    const keep = keepRow?.keep ?? 0;
+    const [totalRow] = await tx.$queryRawUnsafe<{ n: number }[]>(
+      'SELECT coalesce(sum(quantity),0)::int n FROM "Lot" WHERE user_id=$1::uuid AND variant_id=$2::uuid',
+      this.actor.user_id, variant,
+    );
+    const spare = Math.max(0, (totalRow?.n ?? 0) - keep);
+    const available = Math.min(owned - reserved - offered, spare);
+    return { owned, reserved, offered, available };
   }
 
   private plan(variant: string, listingIds: string[]): LockPlan {
@@ -98,6 +124,7 @@ export class ListingsService {
       discover: async () => this.plan(input.variant_id, []),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
+        await this.requireVerifiedSeller(tx);
         if ((await this.stockVersion(tx, input.variant_id)) !== input.expected_stock_version) throw new Error("PREVIEW_STALE");
         const a = await this.availability(tx, input.variant_id, input.condition);
         if (input.quantity > a.available) throw new Error("STOCK_PROTECTED");
@@ -124,6 +151,7 @@ export class ListingsService {
       discover: () => this.planForListing(input.listing_id),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
+        await this.requireVerifiedSeller(tx);
         const listing = await this.requireActiveListing(tx, input.listing_id);
         if (listing.version !== input.expected_version) throw new Error("PREVIEW_STALE");
         if (input.quantity > listing.quantity) {
@@ -155,6 +183,7 @@ export class ListingsService {
       discover: () => this.planForListing(input.listing_id),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
+        await this.requireVerifiedSeller(tx);
         const listing = await this.requireActiveListing(tx, input.listing_id);
         if (listing.version !== input.expected_version) throw new Error("PREVIEW_STALE");
       },
@@ -164,6 +193,12 @@ export class ListingsService {
           input.listing_id, this.actor.user_id,
         );
         if (!rows.length) throw new Error("NOT_FOUND");
+        // Withdrawal invalidates every outstanding upload capability for the
+        // listing: any presign issued before this close is refused at finalize.
+        await tx.$executeRawUnsafe(
+          'UPDATE "ListingPhoto" SET upload_revoked_at=clock_timestamp() WHERE listing_id=$1::uuid AND finalized_at IS NULL AND upload_revoked_at IS NULL',
+          input.listing_id,
+        );
         await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, rows[0]!.variant_id);
         return { resource_kind: "Listing", resource_id: input.listing_id, result_version: rows[0]!.version, outcome: "ACCEPTED" };
       },
@@ -214,9 +249,17 @@ export class ListingsService {
 
   private async photosOf(tx: Tx, listingId: string): Promise<ListingPhoto[]> {
     const rows = await tx.$queryRawUnsafe<{ id: string; object_key: string; position: number; label: string }[]>(
-      'SELECT id,object_key,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid ORDER BY position', listingId,
+      'SELECT id,object_key,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY position', listingId,
     );
     return rows.map((r) => ({ photo_id: r.id, object_key: r.object_key, position: r.position, label: r.label }));
+  }
+
+  // Public photo projection: never exposes the storage key. Only finalized rows.
+  private async publicPhotosOf(tx: Tx, listingId: string): Promise<PublicPhoto[]> {
+    const rows = await tx.$queryRawUnsafe<{ id: string; position: number; label: string }[]>(
+      'SELECT id,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY position', listingId,
+    );
+    return rows.map((r) => ({ photo_id: r.id, position: r.position, label: r.label }));
   }
 
   private async projectSeller(tx: Tx, listingId: string): Promise<SellerListing> {
@@ -241,7 +284,7 @@ export class ListingsService {
       listingId,
     );
     if (!l) throw new Error("NOT_FOUND");
-    const photos = await this.photosOf(tx, listingId);
+    const photos = await this.publicPhotosOf(tx, listingId);
     return {
       listing_id: l.id, seller_id: l.seller_id, variant_id: l.variant_id, condition: l.condition,
       quantity: l.quantity, unit_price: { amount_cents: l.unit_price_cents, currency: "USD" },
@@ -305,6 +348,7 @@ export class ListingsService {
   async bulkCommit(raw: BulkCommitRequest): Promise<BulkCommitResult> {
     const input = BulkCommitRequestSchema.parse(raw);
     const token = this.verify<BulkToken>(input.preview_token, "BULK");
+    if (token.expires <= Date.now()) throw new Error("PREVIEW_EXPIRED");
     const rows: BulkCommitResult["rows"] = [];
     for (const row of token.rows) {
       if (row.status !== "READY") {
@@ -349,6 +393,7 @@ export class ListingsService {
       discover: async () => this.plan(variant, []),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
+        await this.requireVerifiedSeller(tx);
         const a = await this.availability(tx, variant, condition);
         if (input.quantity > a.available) throw new Error("STOCK_PROTECTED");
       },
@@ -375,6 +420,7 @@ export class ListingsService {
   async bulkStatus(raw: BulkStatusRequest): Promise<BulkStatusResult> {
     const input = BulkStatusRequestSchema.parse(raw);
     const token = this.verify<BulkToken>(input.preview_token, "BULK");
+    if (token.expires <= Date.now()) throw new Error("PREVIEW_EXPIRED");
     return this.db.$transaction(async (tx) => {
       await this.authorize(tx);
       const rows: BulkStatusResult["rows"] = [];
@@ -391,7 +437,7 @@ export class ListingsService {
         if (receipt) {
           rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "CREATED", listing_id: receipt.resource_id, receipt_id: receipt.id, error_code: null });
         } else {
-          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: "UNKNOWN" });
+          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "UNKNOWN", listing_id: null, receipt_id: null, error_code: null });
         }
       }
       return { rows };

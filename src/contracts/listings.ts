@@ -55,7 +55,17 @@ export const ListingPhotoSchema = z.strictObject({
   label: z.string().max(200),
 });
 
+// Public photo projection: the storage key/bucket path is NEVER present. The
+// public surface references a photo only by its opaque photo id plus the
+// server-owned display position/label (a stranger can derive no storage key).
+export const PublicPhotoSchema = z.strictObject({
+  photo_id: IdSchema,
+  position: z.number().int().min(0).max(14),
+  label: z.string().max(200),
+});
+
 // Public + owner listing projection. No seller cost/lot/history/finance fields.
+// Public photos carry an opaque listing-scoped reference only (no object_key).
 export const PublicListingSchema = z.strictObject({
   listing_id: IdSchema,
   seller_id: IdSchema,
@@ -67,16 +77,17 @@ export const PublicListingSchema = z.strictObject({
   note: z.string().nullable(),
   status: z.enum(["ACTIVE", "CLOSED"]),
   version: VersionSchema,
-  photos: z.array(ListingPhotoSchema),
+  photos: z.array(PublicPhotoSchema),
 });
 
-// Owner read model adds the exact commitment counts used to guard availability.
+// Owner read model adds the exact commitment counts used to guard availability,
+// and keeps the storage key the owner needs to manage their own uploads.
 export const SellerListingSchema = PublicListingSchema.extend({
   owned: z.number().int().min(0),
   reserved: z.number().int().min(0),
   offered: z.number().int().min(0),
   available: z.number().int().min(0),
-});
+}).extend({ photos: z.array(ListingPhotoSchema) });
 
 // --- Bulk (flat vs reference-adjusted pricing, per-row outcomes) --------------
 
@@ -132,7 +143,7 @@ export const BulkRowResultSchema = z.strictObject({
   row_index: z.number().int().min(0),
   variant_id: IdSchema,
   condition: ConditionSchema,
-  outcome: z.enum(["CREATED", "SKIPPED", "FAILED"]),
+  outcome: z.enum(["CREATED", "SKIPPED", "FAILED", "UNKNOWN"]),
   listing_id: IdSchema.nullable(),
   receipt_id: IdSchema.nullable(),
   error_code: z.string().nullable(),
@@ -151,14 +162,16 @@ export const BulkStatusResultSchema = z.strictObject({
   rows: z.array(BulkRowResultSchema),
 });
 
-// --- Photos (presign / finalize, S3-compatible) -------------------------------
-
+// Photos (presign / finalize, S3-compatible). Photo display order is
+// SERVER-OWNED: the client never supplies a position. The presign request only
+// declares the upload intent (listing, content type, byte size, label); the
+// server assigns the next free position and persists it.
 export const PhotoPresignRequestSchema = z.strictObject({
   listing_id: IdSchema,
   content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
   size_bytes: z.number().int().min(1).max(5 * 1024 * 1024),
-  position: z.number().int().min(0).max(14),
   label: z.string().max(200).optional(),
+  idempotency_key: IdempotencyKeySchema,
 });
 
 export const PhotoPresignSchema = z.strictObject({
@@ -198,6 +211,7 @@ export type ListingCreateRequest = Readonly<z.infer<typeof ListingCreateRequestS
 export type ListingEditRequest = Readonly<z.infer<typeof ListingEditRequestSchema>>;
 export type ListingCloseRequest = Readonly<z.infer<typeof ListingCloseRequestSchema>>;
 export type ListingPhoto = Readonly<z.infer<typeof ListingPhotoSchema>>;
+export type PublicPhoto = Readonly<z.infer<typeof PublicPhotoSchema>>;
 export type PublicListing = Readonly<z.infer<typeof PublicListingSchema>>;
 export type SellerListing = Readonly<z.infer<typeof SellerListingSchema>>;
 export type BulkRowRequest = Readonly<z.infer<typeof BulkRowRequestSchema>>;

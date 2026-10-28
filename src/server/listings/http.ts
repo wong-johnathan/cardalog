@@ -53,6 +53,7 @@ export async function handleListingsRequest(request: Request, action: ListingsAc
     if (error instanceof ZodError) return failure(422, "VALIDATION");
     const message = error instanceof Error ? error.message : "";
     if (message === "FORBIDDEN") return failure(403, "FORBIDDEN");
+    if (message === "VERIFICATION_REQUIRED") return failure(403, "VERIFICATION_REQUIRED");
     if (message === "NOT_FOUND") return failure(404, "NOT_FOUND");
     if (message === "VALIDATION") return failure(422, "VALIDATION");
     const conflicts = ["PREVIEW_STALE", "PREVIEW_EXPIRED", "IDEMPOTENCY_CONFLICT", "STOCK_PROTECTED", "RESERVED_COST_REVIEW_REQUIRED", "LOCK_PLAN_CHANGED"];

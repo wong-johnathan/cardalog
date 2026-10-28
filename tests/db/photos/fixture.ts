@@ -1,10 +1,10 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { AddressInfo } from "node:net";
 import pg from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../../src/server/generated/prisma/client";
-import { PhotosService } from "../../../src/server/photos/service";
+import { PhotosService, type FetchedObject } from "../../../src/server/photos/service";
 import { verifyPresignedPut, type PresignConfig } from "../../../src/server/photos/s3";
 import { provisionValidatorOwners } from "../../../prisma/provision-validator-owners";
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
@@ -13,10 +13,13 @@ import { kernelFixture } from "../transactions/kernel-fixture";
 
 // Disposable S3-compatible object store: verifies SigV4 presigned PUTs against
 // the real verifyPresignedPut implementation (not a stub), stores bodies in
-// memory and serves them back on GET. This is the "real upload boundary" the
-// B5 contract requires before claiming the object-storage port passed.
-function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[] }> {
+// memory, serves them back on GET with a content-derived ETag, and supports
+// DELETE for orphan control. This is the "real upload boundary" the B5 contract
+// requires before claiming the object-storage port passed.
+function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[]; deletes: () => string[] }> {
   const store = new Map<string, Buffer>();
+  const deleted: string[] = [];
+  const etag = (buf: Buffer) => `"${createHash("sha256").update(buf).digest("hex")}"`;
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", cfg.endpoint);
     const key = url.pathname.slice(`/${cfg.bucket}/`.length);
@@ -30,8 +33,9 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
-        store.set(key, Buffer.concat(chunks));
-        res.writeHead(200);
+        const body = Buffer.concat(chunks);
+        store.set(key, body);
+        res.writeHead(200, { etag: etag(body) });
         res.end();
       });
       return;
@@ -43,8 +47,15 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
         res.end();
         return;
       }
-      res.writeHead(200, { "content-type": "application/octet-stream" });
+      res.writeHead(200, { "content-type": "application/octet-stream", etag: etag(body), "content-length": String(body.length) });
       res.end(body);
+      return;
+    }
+    if (req.method === "DELETE") {
+      deleted.push(key);
+      store.delete(key);
+      res.writeHead(204);
+      res.end();
       return;
     }
     res.writeHead(405);
@@ -57,6 +68,7 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
         server,
         endpoint: `http://127.0.0.1:${port}`,
         keys: () => [...store.keys()],
+        deletes: () => [...deleted],
       });
     });
   });
@@ -68,6 +80,9 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
   const f = await kernelFixture();
   const buyerSession = randomUUID();
   await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [buyerSession, f.ids.buyer, "buyer-hash"]);
+  // B5: the seller is verified by default (Google identity); the shared seed
+  // leaves google_sub NULL so unverified-refusal tests can drop it back.
+  await f.db.c.query('UPDATE "User" SET google_sub=$1 WHERE id=$2', [`google-${f.ids.seller}`, f.ids.seller]);
   await options.seed?.(f.db.c, f.ids);
   const suffix = randomUUID().replaceAll("-", "");
   const role = `pr_${suffix}`, guard = `gu_${suffix}`, job = `pj_${suffix}`;
@@ -99,22 +114,27 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     await provisionGuardOwner(f.db.c, f.db.schema, guard);
     await provisionJobOwner(f.db.c, f.db.schema, job, guard);
     await f.db.c.query("BEGIN");
-    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingPhotoFinalize.v1']) cmd`, [role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingPhotoPresign.v1','ListingPhotoFinalize.v1','ListingClose.v1']) cmd`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),${entrySignatures.join(",")} TO "${role}"`);
-    await f.db.c.query(`GRANT SELECT ON "Session","User","Variant","Printing","Card","VariantPolicy","Listing","ListingPhoto","StockVersion","MutationPrincipal","MutationReceipt","Reservation","ReservationAllocation","Lot","PricePoint" TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "Session","User","AuthToken","Variant","Printing","Card","VariantPolicy","KeepOverride","Listing","ListingPhoto","StockVersion","MutationPrincipal","MutationReceipt","Reservation","ReservationAllocation","Lot","PricePoint" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","ListingPhoto" TO "${role}"`);
+    await f.db.c.query(`GRANT UPDATE ON "Listing","StockVersion","ListingPhoto" TO "${role}"`);
     await f.db.c.query("COMMIT");
     store = await startObjectStore(s3Config);
     s3Config.endpoint = store.endpoint;
     const key = Buffer.alloc(32, 7);
-    const fetchObject = async (k: string): Promise<Uint8Array | null> => {
+    const fetchObject = async (k: string): Promise<FetchedObject | null> => {
       const res = await fetch(`${store.endpoint}/${s3Config.bucket}/${k}`);
       if (!res.ok) return null;
-      return new Uint8Array(await res.arrayBuffer());
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return { bytes, etag: res.headers.get("etag") ?? "", size: bytes.byteLength };
     };
-    const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject);
-    const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject);
+    const deleteObject = async (k: string): Promise<void> => {
+      await fetch(`${store.endpoint}/${s3Config.bucket}/${k}`, { method: "DELETE" });
+    };
+    const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject, deleteObject);
+    const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject, deleteObject);
     return { ...f, runtime, role, guard, job, key, service, buyerService, s3: s3Config, store, close };
   } catch (error) { await close(); throw error; }
 }

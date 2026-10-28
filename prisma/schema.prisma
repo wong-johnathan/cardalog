@@ -165,12 +165,19 @@ model Listing {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model ListingPhoto {
-  id         String  @id @db.Uuid
-  listing_id String  @db.Uuid
-  object_key String  @unique
-  position   Int
-  label      String
-  Listing    Listing @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                       String    @id @db.Uuid
+  listing_id               String    @db.Uuid
+  object_key               String    @unique
+  position                 Int
+  label                    String
+  etag                     String?
+  byte_size                BigInt?
+  finalized_at             DateTime? @db.Timestamptz(6)
+  upload_token_hash        String?
+  upload_token_expires_at  DateTime? @db.Timestamptz(6)
+  upload_token_consumed_at DateTime? @db.Timestamptz(6)
+  upload_revoked_at        DateTime? @db.Timestamptz(6)
+  Listing                  Listing   @relation(fields: [listing_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([listing_id, position])
 }
