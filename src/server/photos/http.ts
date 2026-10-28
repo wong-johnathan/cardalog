@@ -2,7 +2,7 @@ import "server-only";
 import { ZodError } from "zod";
 import { PhotoFinalizeRequestSchema, PhotoPresignRequestSchema } from "../../contracts/listings";
 import type { PhotosService } from "./service";
-import { AuthorizationDenied, AuthorizationError } from "../auth/authorize";
+import { AuthorizationError } from "../auth/authorize";
 
 export type PhotosAction = "PRESIGN" | "FINALIZE";
 export type PhotosHttpDependencies = { resolve: (request: Request) => Promise<PhotosService | null> };
@@ -25,7 +25,8 @@ export async function handlePhotosRequest(request: Request, action: PhotosAction
     return response(200, { ok: true, data });
   } catch (error) {
     if (error instanceof ZodError) return failure(422, "VALIDATION");
-    if (error instanceof AuthorizationDenied && error.code === AuthorizationError.VERIFICATION_REQUIRED) return failure(403, "VERIFICATION_REQUIRED");
+    const authorizationCode = error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
+    if (authorizationCode === AuthorizationError.VERIFICATION_REQUIRED) return failure(403, "VERIFICATION_REQUIRED");
     const message = error instanceof Error ? error.message : "";
     if (message === "FORBIDDEN") return failure(403, "FORBIDDEN");
     if (message === "VERIFICATION_REQUIRED") return failure(403, "VERIFICATION_REQUIRED");
