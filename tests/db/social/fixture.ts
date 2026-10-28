@@ -5,6 +5,7 @@ import { PrismaClient } from "../../../src/server/generated/prisma/client";
 import { MessagesService } from "../../../src/server/messages/service";
 import { TrustService } from "../../../src/server/trust/service";
 import { ModerationService } from "../../../src/server/moderation/service";
+import { hashOpaqueToken } from "../../../src/server/auth/token";
 import { provisionValidatorOwners } from "../../../prisma/provision-validator-owners";
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { provisionJobOwner } from "../../../prisma/provision-job-owner";
@@ -18,16 +19,19 @@ import { completionFixture } from "../schema/completion-fixture";
 // and the seeded reservation promoted to COMPLETED for the review path.
 export async function socialFixture(pending = false) {
   const f = await kernelFixture();
+  const sellerSession = randomUUID();
   const buyerSession = randomUUID();
   const third = randomUUID();
   const thirdSession = randomUUID();
   const operator = randomUUID();
   const operatorSession = randomUUID();
-  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [buyerSession, f.ids.buyer, "buyer-hash"]);
+  const tokens = { seller: `seller-${randomUUID()}`, buyer: `buyer-${randomUUID()}`, third: `third-${randomUUID()}`, operator: `operator-${randomUUID()}` };
+  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [sellerSession, f.ids.seller, hashOpaqueToken(tokens.seller)]);
+  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [buyerSession, f.ids.buyer, hashOpaqueToken(tokens.buyer)]);
   await f.db.c.query('INSERT INTO "User"(id) VALUES ($1)', [third]);
   await f.db.c.query('INSERT INTO "User"(id,operator) VALUES ($1,true)', [operator]);
-  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [thirdSession, third, "third-hash"]);
-  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [operatorSession, operator, "operator-hash"]);
+  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [thirdSession, third, hashOpaqueToken(tokens.third)]);
+  await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [operatorSession, operator, hashOpaqueToken(tokens.operator)]);
   await f.db.c.query("BEGIN");
   if (!pending) await completionFixture(f.db.c, f.ids);
   await f.db.c.query("COMMIT");
@@ -72,6 +76,6 @@ export async function socialFixture(pending = false) {
     const thirdTrust = new TrustService(runtime, { user_id: third, session_id: thirdSession });
     const operatorModeration = new ModerationService(runtime, { user_id: operator, session_id: operatorSession, operator: true });
     const buyerModeration = new ModerationService(runtime, { user_id: f.ids.buyer, session_id: buyerSession, operator: false });
-    return { ...f, runtime, settings, role, guard, job, third, operator, buyerSession, thirdSession, operatorSession, sellerMessages, buyerMessages, thirdMessages, sellerTrust, buyerTrust, thirdTrust, operatorModeration, buyerModeration, close };
+    return { ...f, runtime, settings, roleUrl: url.toString(), role, guard, job, third, operator, sellerSession, buyerSession, thirdSession, operatorSession, tokens, sellerMessages, buyerMessages, thirdMessages, sellerTrust, buyerTrust, thirdTrust, operatorModeration, buyerModeration, close };
   } catch (error) { await close(); throw error; }
 }

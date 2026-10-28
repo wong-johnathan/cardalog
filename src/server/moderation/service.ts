@@ -87,7 +87,9 @@ export class ModerationService {
       ? await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "Listing" WHERE id = $1::uuid', id)
       : kind === "USER"
         ? await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "User" WHERE id = $1::uuid', id)
-        : await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "Message" WHERE id = $1::uuid', id);
+        : await tx.$queryRawUnsafe<{ id: string }[]>(
+          'SELECT m.id FROM "Message" m JOIN "Conversation" c ON c.id = m.conversation_id WHERE m.id = $1::uuid AND (c.buyer_id = $2::uuid OR c.seller_id = $2::uuid)',
+          id, this.actor.user_id);
     if (!rows[0]) throw new Error("NOT_FOUND");
   }
 
