@@ -7,7 +7,7 @@ import { priceHistory, rankMovers, setCompletion, type InsightPoint } from "../i
 
 export const catalogueNotice = "Authored synthetic fixtures only — not live provider data or complete five-game coverage.";
 export class CatalogueReader {
-  constructor(private readonly db: PrismaClient, private readonly fixtureMode = false) {}
+  constructor(private readonly db: Pick<PrismaClient, "$queryRawUnsafe">, private readonly fixtureMode = false) {}
   private async records(): Promise<CatalogueRecord[]> {
     // P1 has no production source-use clearance. No environment source flags
     // override it. Demo mode reads only explicitly authored namespaces.
@@ -47,15 +47,24 @@ export class CatalogueReader {
     }));
     return { ...rankMovers(values, from, to), ...this.status() };
   }
-  async set(identity: string, options = { mode: "PRINTINGS" as "PRINTINGS" | "ALL_FINISHES", include_promos: false }) {
+  private async setTargets(identity: string) {
     const rows = (await this.records()).filter(r => `${r.game}:${r.set_code}` === identity);
     if (!rows.length) throw new Error("NOT_FOUND");
     const targets = await Promise.all(rows.map(async row => {
       const ref = this.current(await this.points(row.id), Date.now());
       return { id: row.id, printing_id: row.printing_id, language: row.language, finish: row.finish, is_promo: row.is_promo, reference_cents: ref?.freshness === "CURRENT" ? ref.value.amount_cents : null };
     }));
-    // Public denominator only. Never query holdings here. Owner completion can
-    // feed the pure setCompletion model behind the existing private owner gate.
+    return { rows, targets };
+  }
+  async completion(identity: string, options: { mode: "PRINTINGS" | "ALL_FINISHES"; include_promos: boolean }, owned: Readonly<Record<string, number>>) {
+    const { targets } = await this.setTargets(identity);
+    return { model: setCompletion(targets, owned, options),
+      owned_eligible_variants: setCompletion(targets, owned, { ...options, mode: "ALL_FINISHES" }).owned_targets,
+      ...this.status() };
+  }
+  async set(identity: string, options = { mode: "PRINTINGS" as "PRINTINGS" | "ALL_FINISHES", include_promos: false }) {
+    const { rows, targets } = await this.setTargets(identity);
+    // Public denominator only. Never query holdings here.
     return { identity, targets: rows.map(publicCard), completion: setCompletion(targets, {}, options), owned_scope: "NOT_REQUESTED", ...this.status() };
   }
 }

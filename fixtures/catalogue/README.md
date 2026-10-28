@@ -91,7 +91,34 @@ Read models / frontend seam
   or realizable sale proceeds; >24h stale is distinct. Stale quotes are not used in
   missing-copy cost estimates. Set default is one target per English printing,
   optional all-finish denominator, promos off. Public set response requests no
-  holdings. Owner-specific completion is a pure model seam, not a wired owner API.
+  holdings. Owner-specific completion uses the separate private seam below.
+
+Private owner set-completion overlay (F2 AC-019)
+  GET /api/catalogue/sets/{GAME:set_code}/owner-completion
+    ?mode=PRINTINGS|ALL_FINISHES&include_promos=false|true
+  Same defaults/identity/finish/promo model as the public set reader. The opaque
+  session cookie determines the owner; owner/user identifiers are not accepted
+  in query/body. Unknown/duplicate query fields reject. Anonymous/invalid,
+  expired/revoked/disabled sessions fail closed. No inventory preview key needed.
+  All adapter responses use Cache-Control: private, no-store, Vary: Cookie and
+  X-Robots-Tag: noindex, nofollow. Never embed/cache this response in public SSR
+  or catalogue JSON; F2 must request it separately after authentication.
+
+  Browser-safe DTO/options are src/contracts/owner-completion.ts. Counts are
+  distinct positive-quantity remaining variants, not copy quantity/free stock;
+  listed/reserved copies remain owned. owned_eligible_variants counts finishes,
+  owned_targets uses the selected denominator grouping (one per printing by
+  default). missing_count uses that same grouping. Eligibility and lowest-price
+  estimates both reuse B7 setCompletion; no per-game rules are added.
+  missing_estimate is null with MISSING_CURRENT_REFERENCE when any missing
+  target lacks a current eligible USD reference. known_missing_subtotal is only
+  the priced portion, never a complete estimate when prices are missing. Scope
+  includes reference source/type/freshness policy, language and promo/finish mode.
+  Production disabled returns null counts/estimate with CATALOGUE_UNAVAILABLE,
+  not zero owned. A successful authoritative empty lot read is genuinely zero;
+  a database/ownership-read failure returns sanitized503, never zero holdings.
+  No owner identifiers, lot identifiers/history, acquisition/cost, finance,
+  contact or listing/deal data are serialized. No migration/schema changes.
 
 Simulation-only analysis
   POST /api/analysis accepts only fixture_id,revision,game,name, same-origin JSON.

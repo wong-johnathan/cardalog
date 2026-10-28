@@ -46,6 +46,6 @@ export async function ingestionFixture() {
     runtime = new PrismaClient({ adapter: new PrismaPg({ connectionString: runtimeUrl.toString(), options: `-c search_path=${db.schema}` }, { schema: db.schema }) });
     const lease = (await c.query("SELECT * FROM claim_job_v1('ingestion','SYNTHETIC:v1:MTG',60)")).rows[0] as { job_id: string; run_id: string; fence: string };
     const apply = (page: unknown, client = c, proof = lease) => client.query("SELECT ingest_page_v1($1::uuid,$2::uuid,$3::bigint,$4::jsonb) result", [proof.job_id, proof.run_id, proof.fence, JSON.stringify(page)]).then(r => r.rows[0]!.result);
-    return { db, c, runtime, role, transfer, connect, lease, apply, close };
+    return { db, c, runtime, role, transfer, connect, lease, apply, roleUrl: runtimeUrl.toString(), close };
   } catch (error) { await close(); throw error; }
 }
