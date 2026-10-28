@@ -24,7 +24,10 @@ type ReservationRow = { seller: string; buyer: string; variant: string; listing:
 
 export async function runDueTransfers(db: PrismaClient): Promise<DueTransferResult> {
   const due = await db.$queryRawUnsafe<{ id: string }[]>(
-    'SELECT id FROM "Reservation" WHERE status=\'PENDING\' AND due_at<=clock_timestamp() ORDER BY due_at,id LIMIT $1::int', BATCH,
+    `SELECT r.id FROM "Reservation" r
+      WHERE r.status='PENDING' AND (r.due_at<=clock_timestamp() OR EXISTS(
+        SELECT 1 FROM "User" u WHERE u.id IN (r.seller_id,r.buyer_id) AND u.disabled_at IS NOT NULL
+      )) ORDER BY r.due_at,r.id LIMIT $1::int`, BATCH,
   );
   let claimed = 0, completed = 0, already_terminal = 0, failed = 0;
   for (const { id } of due) {
@@ -71,6 +74,10 @@ export async function runDueTransfers(db: PrismaClient): Promise<DueTransferResu
       }
     }
   }
+  // Consume only completed handovers. The owner-only database helper locks each
+  // disabled subject and retains authority while any affected PENDING row
+  // remains, so a bounded/failed sweep is safely resumable.
+  await db.$queryRawUnsafe('SELECT finish_cleanup_handover_v1($1::int)::int', BATCH);
   return { scanned: due.length, claimed, completed, already_terminal, failed };
 }
 

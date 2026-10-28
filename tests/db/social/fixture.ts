@@ -8,6 +8,7 @@ import { ModerationService } from "../../../src/server/moderation/service";
 import { provisionValidatorOwners } from "../../../prisma/provision-validator-owners";
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { provisionJobOwner } from "../../../prisma/provision-job-owner";
+import { jobSignatures } from "../../../prisma/provision-job-owner";
 import { kernelFixture } from "../transactions/kernel-fixture";
 import { observeCommittedWrites } from "../transactions/write-observer";
 import { completionFixture } from "../schema/completion-fixture";
@@ -15,7 +16,7 @@ import { completionFixture } from "../schema/completion-fixture";
 // Synthetic B6 social runtime: MESSAGE / TRUST / REPORT / MODERATION recipes.
 // Seeded: buyer (participant), third (non-participant), operator (operator=true),
 // and the seeded reservation promoted to COMPLETED for the review path.
-export async function socialFixture() {
+export async function socialFixture(pending = false) {
   const f = await kernelFixture();
   const buyerSession = randomUUID();
   const third = randomUUID();
@@ -28,7 +29,7 @@ export async function socialFixture() {
   await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [thirdSession, third, "third-hash"]);
   await f.db.c.query('INSERT INTO "Session" VALUES ($1,$2,$3,now()+interval \'1 hour\',NULL)', [operatorSession, operator, "operator-hash"]);
   await f.db.c.query("BEGIN");
-  await completionFixture(f.db.c, f.ids);
+  if (!pending) await completionFixture(f.db.c, f.ids);
   await f.db.c.query("COMMIT");
   const suffix = randomUUID().replaceAll("-", "");
   const role = `sr_${suffix}`, guard = `sg_${suffix}`, job = `sj_${suffix}`;
@@ -57,7 +58,7 @@ export async function socialFixture() {
     await f.db.c.query("BEGIN");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,recipe,1 FROM unnest(ARRAY['MessageEnquire.v1','MessageSend.v1','MessageRead.v1','ReviewCreate.v1','ReferenceCreate.v1','ReportCreate.v1','ModerationAct.v1'],ARRAY['MESSAGE','MESSAGE','MESSAGE','TRUST','TRUST','REPORT','MODERATION']) AS t(cmd,recipe)`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
-    await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),${entrySignatures.join(",")} TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")},${jobSignatures.join(",")} TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "Session","User","Variant","Listing","Reservation","MutationPrincipal","MutationReceipt","Conversation","Message","ReadWatermark","Review","Reference","Report","ModerationAction" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","Conversation","Message","ReadWatermark","Review","Reference","Report","ModerationAction" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "ReadWatermark","Report","Listing","User","Session" TO "${role}"`);
@@ -71,6 +72,6 @@ export async function socialFixture() {
     const thirdTrust = new TrustService(runtime, { user_id: third, session_id: thirdSession });
     const operatorModeration = new ModerationService(runtime, { user_id: operator, session_id: operatorSession, operator: true });
     const buyerModeration = new ModerationService(runtime, { user_id: f.ids.buyer, session_id: buyerSession, operator: false });
-    return { ...f, runtime, role, guard, job, third, operator, buyerSession, thirdSession, operatorSession, sellerMessages, buyerMessages, thirdMessages, sellerTrust, buyerTrust, thirdTrust, operatorModeration, buyerModeration, close };
+    return { ...f, runtime, settings, role, guard, job, third, operator, buyerSession, thirdSession, operatorSession, sellerMessages, buyerMessages, thirdMessages, sellerTrust, buyerTrust, thirdTrust, operatorModeration, buyerModeration, close };
   } catch (error) { await close(); throw error; }
 }

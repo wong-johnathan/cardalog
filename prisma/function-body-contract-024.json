@@ -1,0 +1,20 @@
+{
+  "app.finish_cleanup_handover_v1(integer)": {
+    "result": "integer",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "7fb04e051bc86d65f7a18ffa800c037adf94ce59965487a78da7cacbb916f367"
+  },
+  "guard.auth_admit_v1()": {
+    "result": "trigger",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "8565d700f6619c23c9024e853b8e4a1303845ff67bbb9d530471621694cdf0be"
+  }
+}
