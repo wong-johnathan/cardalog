@@ -1,5 +1,75 @@
 # B8 deletion — current partial checkpoint (NOT implementation completion)
 
+## Renewed execution: orchestration core only, still incomplete
+
+Renewal starts at d2e12356b46d161f83f567e1af24e60ab1957ed0. The renewed
+allocation is authorized; the historical exhausted-allocation statements below
+are superseded and are NOT an outstanding permission blocker.
+
+Added src/server/lifecycle/service.ts and
+tests/unit/b8-deletion-orchestration.test.ts. The service executes ONE bounded
+step per call, checks checkpoint identity/run/fence/version/phase/cursor, refuses
+quarantined work, sequences disable before projection, validates a 1..100 batch
+limit, reconciles before finalization, and defaults finalization to UNAVAILABLE.
+Its finalization callback freezes the exact PostgreSQL timestamp/event proposal,
+compares the reconciled key inventory, calls the injected authority once, and
+recovers a lost ACK using the same event and exact timestamp strings. Unknown or
+rolled-back DB outcome after a possible external prepare requires quarantine,
+including the original proposal, not a later schedule. External error text is
+not propagated in the reconciliation-required error/cause.
+
+IMPORTANT: DeletionRepository is an interface, NOT an implemented PostgreSQL
+repository. This core is NOT wired to an HTTP route or production worker. The
+injected finalization interface is NOT an external authority implementation.
+All 30 new passing tests use explicitly NON-SECURITY orchestration doubles;
+they prove branch/order/recovery behavior ONLY, not pending-role SQL locking,
+fencing, transactional atomicity, encrypted inventory or irreversible expiry.
+No migration025/checksum/table API/compaction recipe exists at this checkpoint.
+Do not release retention/integration/F3 or claim the requested task is complete.
+
+Executed from this worktree:
+
+- node docs/b8/verify-prerequisites.mjs: exit0,24 historical migrations
+  byte-identical; required ancestry PASS.
+- CARDALOG_DISPOSABLE_DB=1 node docs/b8/evidence/run-deletion-cutoff-contract.mjs
+  > docs/b8/evidence/deletion-renewed-red.log 2>&1: exit1; actual PostgreSQL170006,
+  exclusive suite gate/foreign_work_seen=false. Four PASS/two FAIL/zero skips.
+  The same view/current-clock failures remain, not a renewed input question.
+- node_modules/.bin/vitest run --config vitest.config.ts
+  tests/unit/b8-deletion-orchestration.test.ts: initial exit1, missing service
+  import (deletion-orchestration-red.log). First implementation run also failed
+  importing server-only; added the established test-only server-only mock.
+  Final focused run exit0,30 PASS/zero skips. No claim that this missing-module
+  red is a PostgreSQL behavior red-to-green.
+- node_modules/.bin/tsc --noEmit: exit0.
+- node_modules/.bin/eslint src/server/lifecycle/service.ts
+  tests/unit/b8-deletion-orchestration.test.ts --max-warnings 0: exit0.
+- node docs/b8/evidence/run-deletion-checkpoint-gates.mjs
+  > docs/b8/evidence/deletion-renewed-checkpoint-gates.log 2>&1: exit0,
+  exclusive quiet window,foreign_work_seen=false,88973ms. All nine commands
+  exit0: prerequisite audit, Prisma generation, full lint, app+worker typechecks,
+  322 unit tests/41 files/zero skips, Next build43 pages, unchanged negative
+  copied-key test1/1, git diff --check. This is NOT the full database gate.
+
+Current status matrix:
+
+| Obligation | Status |
+| --- | --- |
+| Core bounded orchestration/recovery algorithm | IMPLEMENTED;30 NON-SECURITY unit cases |
+| Production repository/route/worker wiring | NOT IMPLEMENTED |
+| Migration025/schema/body/ACL/closed compaction | NOT IMPLEMENTED |
+| Current-clock cutoff | FAIL on actual disposable PostgreSQL |
+| Counterpart persistence/resale/corrections/raw privacy | NOT TESTED |
+| External envelope/journal/key destruction/backup/restore | BLOCKED/NOT TESTED, unchanged |
+| Task/B8/release acceptance | NOT COMPLETE/NOT ACCEPTED |
+
+No new semantic blocker was discovered. The remaining authorized implementation
+is still required; this checkpoint must not be treated as a completed task or
+as justification to reopen resolved DTO/test permissions. No external action,
+main write, push, PR, deployment, installation or fake encryption occurred.
+
+The following resumption sections are historical evidence only.
+
 ## Resumption after coordinator assertion authorization
 
 Start SHA: 1528f2fe9fac8df49679bada925a828894837dcd. The coordinator's
