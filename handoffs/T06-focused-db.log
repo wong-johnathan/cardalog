@@ -1,0 +1,50 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-28T22:44:16.782Z waited_ms=5
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b6-social[39m
+
+ [32m✓[39m tests/db/social/disable-cleanup.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 9926[2mms[22m[39m
+   [33m[2m✓[22m[39m report-disable hands future-due seller reservations to B4 [33m 1897[2mms[22m[39m
+   [33m[2m✓[22m[39m report-disable hands future-due buyer reservations to B4 [33m 1178[2mms[22m[39m
+   [33m[2m✓[22m[39m disable, session revocation, and cleanup authority roll back atomically [33m 1024[2mms[22m[39m
+   [33m[2m✓[22m[39m completed evidence is byte-preserved while an empty disable handover completes [33m 1103[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted runtime cannot mint cleanup authority and partial cleanup remains resumable [33m 1844[2mms[22m[39m
+   [33m[2m✓[22m[39m controlled disable/confirm race commits one terminal truth disableFirst=true [33m 1483[2mms[22m[39m
+   [33m[2m✓[22m[39m controlled disable/confirm race commits one terminal truth disableFirst=false [33m 1393[2mms[22m[39m
+ [32m✓[39m tests/db/social/service.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 12255[2mms[22m[39m
+     [33m[2m✓[22m[39m enquiry creates a conversation with a system message and buyer watermark, idempotently [33m 1918[2mms[22m[39m
+     [33m[2m✓[22m[39m a seller cannot enquire on their own listing [33m 1080[2mms[22m[39m
+     [33m[2m✓[22m[39m non-participants cannot send to or read a thread and must not learn it exists [33m 1169[2mms[22m[39m
+     [33m[2m✓[22m[39m participants can message and read; watermark tracks unread [33m 1301[2mms[22m[39m
+     [33m[2m✓[22m[39m a completed participant may leave one review; non-participants cannot [33m 2006[2mms[22m[39m
+     [33m[2m✓[22m[39m references reject self and accept non-self [33m 1104[2mms[22m[39m
+     [33m[2m✓[22m[39m reports are ordinary-user creatable but the queue is operator-only [33m 1030[2mms[22m[39m
+     [33m[2m✓[22m[39m an operator can hide a reported listing; a non-operator cannot act [33m 1262[2mms[22m[39m
+     [33m[2m✓[22m[39m an operator can disable a reported user and revoke their sessions [33m 1382[2mms[22m[39m
+ [32m✓[39m tests/db/social/read-route.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 3747[2mms[22m[39m
+   [33m[2m✓[22m[39m real-session ACKs are monotone, other-party only, and user/thread scoped [33m 2287[2mms[22m[39m
+   [33m[2m✓[22m[39m enquiry SYSTEM event counts for seller and emitted non-RFC identity round-trips through ACK [33m 1457[2mms[22m[39m
+T06_CAPTURE {"successControlLines":["{\"level\":\"info\",\"event\":\"auth.session_resolve\",\"request_id\":\"privacy-control\",\"outcome\":\"ok\"}"],"routeLines":[],"errorControlLines":["{\"level\":\"error\",\"event\":\"auth.mutation_rejected\",\"request_id\":\"[REDACTED]\",\"outcome\":\"error\"}"],"outboundFetchCalls":0,"actualDatabaseFault":"fixture Session SELECT revoked; all three routes 503 UNAVAILABLE"}
+ [32m✓[39m tests/db/social/privacy-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2527[2mms[22m[39m
+   [33m[2m✓[22m[39m real-session send/report/reference success, replay and refusal have closed logs, metadata and egress [33m 2525[2mms[22m[39m
+ [32m✓[39m tests/db/social/report-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2140[2mms[22m[39m
+   [33m[2m✓[22m[39m POST /api/reports hides private-message existence and preserves participant report scope [33m 2138[2mms[22m[39m
+ [32m✓[39m tests/db/social/read-race.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 12749[2mms[22m[39m
+   [33m[2m✓[22m[39m watermark uses database microseconds and UUID tie-break, tied=true [33m 1822[2mms[22m[39m
+   [33m[2m✓[22m[39m watermark uses database microseconds and UUID tie-break, tied=false [33m 1544[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize text-send, ackFirst=true [33m 1701[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize text-send, ackFirst=false [33m 1875[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize system-send, ackFirst=true [33m 1573[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize system-send, ackFirst=false [33m 1509[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize ordered-acks, ackFirst=true [33m 1657[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize ordered-acks, ackFirst=false [33m 1064[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m6 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[32m28 passed[39m[22m[90m (28)[39m
+[2m   Start at [22m 22:44:18
+[2m   Duration [22m 24.25s[2m (transform 1.07s, setup 0ms, import 2.83s, tests 43.34s, environment 1ms)[22m
+
+Final suite duration_ms=25847
+Suite gate released total_duration_ms=25861
