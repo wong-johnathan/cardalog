@@ -40,7 +40,8 @@ test("legacy view denies already-expired rows without cleanup but still uses tra
     expect(state).toEqual({ legacy_visible: 0, current_clock_visible: 0, raw_rows: 1 });
     const definition = (await db.c.query(`SELECT pg_get_viewdef(c.oid) definition FROM pg_class c
       JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND c.relname='ReadableRetainedEvidence'`)).rows[0].definition as string;
-    expect(definition).toContain("now()");
+    expect(definition).toContain("clock_timestamp()");
+    expect(definition).not.toContain("now()");
     // Characterizes only existing row expiry; NOT full cutoff acceptance.
     // Source inspection shows now() freezes at transaction start.025 must use
     // a current clock for reads begun before and continuing past the deadline.

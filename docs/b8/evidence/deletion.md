@@ -1,5 +1,66 @@
 # B8 deletion — current partial checkpoint (NOT implementation completion)
 
+## Resumption after coordinator assertion authorization
+
+Start SHA: 1528f2fe9fac8df49679bada925a828894837dcd. The coordinator's
+2026-10-29 comment explicitly authorizes changing only the obsolete view-definition
+expectation in retention-characterization.test.ts. Applied that change: require
+clock_timestamp() and exclude now(). Calendar cases, expired/raw-row observations,
+synthetic-data labeling and historical evidence are unchanged. The previous
+frozen-test blocker is RESOLVED; it must not be cited as an outstanding question.
+The DTO/ownership questions are also resolved. Option A remains fixed.
+
+Fresh execution:
+
+- CARDALOG_DISPOSABLE_DB=1 node docs/b8/evidence/run-deletion-cutoff-contract.mjs:
+  exit1; PostgreSQL170006, exclusive suite gate, foreign_work_seen=false.
+  Four calendar tests PASS; two cutoff tests FAIL; zero skips. The long
+  transaction still returns one row after the database proves its cutoff has
+  passed. The authorized view assertion fails because installed001–024 still
+  contains now(), not clock_timestamp(). This is an implementation failure,
+  not a remaining permission contradiction. Output: deletion-cutoff-authorized-red.log.
+- node docs/b8/evidence/run-deletion-checkpoint-gates.mjs: exit0; exclusive
+  gate, foreign_work_seen=false,100705ms. All nine steps exit0: prerequisite
+  audit (24 byte-identical migrations), Prisma generation, lint, app typecheck,
+  worker typecheck,292 unit tests/40 files (zero skips), Next build/43 static
+  pages, unchanged negative key-copy test1/1 (zero failures/skips), diff check.
+  Output: deletion-authorized-checkpoint-gates.log. This runner deliberately
+  does NOT run the database tests; its green result is not a green DB gate.
+- git diff --check: exit0. No production/schema/migration changes this resumption.
+
+No025-bearing handoff exists. No repository/table API has been implemented.
+The earlier DTO validators are still not wired into runtime services. Pending
+gates, disable/revoke, fenced batch projection, counterpart detachment,
+reconciliation, finalization/lost-ACK recovery, restricted-login ACLs and
+retention bookkeeping remain NOT IMPLEMENTED/NOT TESTED. The live-clock fixture's
+end-of-month invertibility limitation noted below also remains unresolved.
+No placeholder025 or synthetic encryption was introduced to conceal these gaps.
+
+Execution disposition: NOT COMPLETE. This card already records two prior
+deliberate local attempts and retains the explicit max2-attempt constraint.
+The current permission resolved the specific test assertion conflict; it did
+not supply a new finite attempt allocation for the remaining implementation.
+Escalate execution budget/allocation to the coordinator/lead rather than
+self-delegate, revive archived auto-decomposition children, or claim completion
+from green unrelated gates. Retention/integration/F3 must stay gated until an
+actual tested025-bearing implementation is delivered. This is not a request
+to revisit option A, weaken cutoff tests or obtain a product redesign.
+
+Status matrix for this resumption:
+
+| Obligation | State |
+| --- | --- |
+| Frozen-test ownership contradiction | RESOLVED, authorized assertion applied |
+| Current-clock view / long transaction | FAIL, actual disposable PostgreSQL |
+| Historical001–024 identity / local non-DB gates | PASS as enumerated above |
+| Migration025 / guarded projection / production orchestration | NOT IMPLEMENTED |
+| Test fixtures / copied-key negative test | NON-SECURITY; not encryption/destruction proof |
+| External envelope/journal/key destruction/backup/restore | BLOCKED/NOT TESTED, unchanged |
+| B8/release acceptance | NOT ACCEPTED; no publication/deployment |
+
+The remainder of this document is historical evidence, not a fresh claim that
+the now-resolved compatibility questions still block implementation.
+
 ## Current attempt: resolved DTO contract, new frozen-test collision
 
 Task t_a2d9fb0f, branch cardalog/b8-deletion, isolated workspace
