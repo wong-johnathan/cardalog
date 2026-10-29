@@ -31,7 +31,16 @@ export class TrustService {
         return { kind: "TRUST", reviewer: this.actor.user_id, other, variant: r.variant_id, target: input.reservation_id, listing_ids: [], reservation_ids: [input.reservation_id], lot_ids: [] };
       },
       authorize: async (tx) => { void tx; },
-      validateNew: async (tx) => { void tx; },
+      validateNew: async (tx) => {
+        // Business identity is (reservation, reviewer), independent of the
+        // transport key. Entry locks the reservation and both users, so a
+        // parallel new-key duplicate observes the winner as a domain conflict.
+        // Same-key recovery occurs in the kernel before validateNew.
+        const rows = await tx.$queryRawUnsafe<{ id: string }[]>(
+          'SELECT id FROM "Review" WHERE reservation_id=$1::uuid AND reviewer_id=$2::uuid',
+          input.reservation_id, this.actor.user_id);
+        if (rows.length) throw new Error("REVIEW_EXISTS");
+      },
       mutate: async (tx, id) => {
         await tx.$executeRawUnsafe(
           'INSERT INTO "Review"(id, reservation_id, reviewer_id, rating, body) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::int, $5::text)',

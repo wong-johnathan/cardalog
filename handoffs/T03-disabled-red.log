@@ -1,0 +1,54 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T02:55:42.789Z waited_ms=17
+Quiet suite window verified waited_ms=70 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b6-social[39m
+
+ [31m❯[39m tests/db/social/retry-route.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 6751[2mms[22m[39m
+   [33m[2m✓[22m[39m T03 real-session new-key and parallel enquiries converge without resetting markers [33m 2233[2mms[22m[39m
+[31m   [31m×[31m T03 real-session send replay/conflict and disabled counterpart are domain denials[39m[33m 1478[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 real-session committed HIDE_LISTING recovers only matching key/payload and target [33m 1515[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 real-session committed DISABLE_USER recovers only matching key/payload and target [33m 1522[2mms[22m[39m
+ [32m✓[39m tests/db/social/retry-kernel.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 13620[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 enquire recovers an actual committed transaction after lost ACK [33m 1884[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 send recovers an actual committed transaction after lost ACK [33m 1325[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 moderate recovers an actual committed transaction after lost ACK [33m 1374[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after INSERT INTO "ModerationAction" leaves no partial effect and same-key retry succeeds [33m 1208[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after UPDATE "Report" leaves no partial effect and same-key retry succeeds [33m 1415[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after UPDATE "Listing" leaves no partial effect and same-key retry succeeds [33m 1424[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after UPDATE "User" leaves no partial effect and same-key retry succeeds [33m 1016[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after UPDATE "Session" leaves no partial effect and same-key retry succeeds [33m 858[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after INSERT INTO "MutationReceipt" leaves no partial effect and same-key retry succeeds [33m 865[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after SELECT seal_write_v1 leaves no partial effect and same-key retry succeeds [33m 1122[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 SQL rejects a service-side redirected target and rolls back the action [33m 1125[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/retry-route.test.ts[2m > [22mT03 real-session send replay/conflict and disabled counterpart are domain denials
+[31m[1mAssertionError[22m: expected 503 to be 403 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 403[39m
+[31m+ 503[39m
+
+[36m [2m❯[22m tests/db/social/retry-route.test.ts:[2m65:27[22m[39m
+    [90m 63| [39m    await f.operatorModeration.act({ report_id: report.current.report_…
+    [90m 64| [39m    const denied = await invoke({ ...input, idempotency_key: "disabled…
+    [90m 65| [39m    [34mexpect[39m(denied[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m403[39m)[33m;[39m
+    [90m   | [39m                          [31m^[39m
+    [90m 66| [39m    expect(await denied.json()).toEqual({ ok: false, error: { code: "F…
+    [90m 67| [39m    [34mexpect[39m(([35mawait[39m [34minvoke[39m(input[33m,[39m f[33m.[39mtokens[33m.[39mseller))[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m401[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m14 passed[39m[22m[90m (15)[39m
+[2m   Start at [22m 02:55:44
+[2m   Duration [22m 14.49s[2m (transform 621ms, setup 0ms, import 1.33s, tests 20.37s, environment 1ms)[22m
+
+Final suite duration_ms=16239
+Suite gate released total_duration_ms=16326

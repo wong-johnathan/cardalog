@@ -49,12 +49,27 @@ export class ModerationService {
         const rows = await tx.$queryRawUnsafe<{ target_kind: string; target_id: string; status: string }[]>(
           'SELECT target_kind, target_id, status FROM "Report" WHERE id = $1::uuid', input.report_id);
         const r = rows[0];
-        if (!r || r.status !== "OPEN") throw new Error("NOT_FOUND");
-        if ((input.action === "HIDE_LISTING" && r.target_kind !== "LISTING") || (input.action === "DISABLE_USER" && r.target_kind !== "USER")) throw new Error("FORBIDDEN");
+        if (!r) throw new Error("NOT_FOUND");
+        // Resolved reports are visible here only for this principal's delivery
+        // recovery. Kernel and SQL admission still bind command/key/hash.
+        if (r.status !== "OPEN") {
+          const receipt = await tx.$queryRawUnsafe<{ id: string }[]>(
+            'SELECT m.id FROM "MutationReceipt" m JOIN "MutationPrincipal" p ON p.id=m.principal_id WHERE p.user_id=$1::uuid AND p.kind=\'USER\' AND m.command=$2 AND m.client_key=$3',
+            this.actor.user_id, MODERATION_COMMANDS.act, input.idempotency_key);
+          if (!receipt.length) throw new Error("NOT_FOUND");
+        }
         return { kind: "MODERATION", operator: this.actor.user_id, report_id: input.report_id, variant: null, listing_ids: [], reservation_ids: [], lot_ids: [] };
       },
       authorize: async (tx) => { void tx; },
-      validateNew: async (tx) => { void tx; },
+      validateNew: async (tx) => {
+        // New-action checks follow canonical receipt conflict detection. A
+        // changed action under an accepted key is a conflict, not a new action.
+        const rows = await tx.$queryRawUnsafe<{ target_kind: string }[]>(
+          'SELECT target_kind FROM "Report" WHERE id=$1::uuid AND status=\'OPEN\'', input.report_id);
+        const r = rows[0];
+        if (!r) throw new Error("NOT_FOUND");
+        if ((input.action === "HIDE_LISTING" && r.target_kind !== "LISTING") || (input.action === "DISABLE_USER" && r.target_kind !== "USER")) throw new Error("FORBIDDEN");
+      },
       mutate: async (tx, id) => {
         const rows = await tx.$queryRawUnsafe<{ target_kind: string; target_id: string }[]>(
           'SELECT target_kind, target_id FROM "Report" WHERE id = $1::uuid', input.report_id);
@@ -87,7 +102,9 @@ export class ModerationService {
       ? await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "Listing" WHERE id = $1::uuid', id)
       : kind === "USER"
         ? await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "User" WHERE id = $1::uuid', id)
-        : await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "Message" WHERE id = $1::uuid', id);
+        : await tx.$queryRawUnsafe<{ id: string }[]>(
+          'SELECT m.id FROM "Message" m JOIN "Conversation" c ON c.id = m.conversation_id WHERE m.id = $1::uuid AND (c.buyer_id = $2::uuid OR c.seller_id = $2::uuid)',
+          id, this.actor.user_id);
     if (!rows[0]) throw new Error("NOT_FOUND");
   }
 

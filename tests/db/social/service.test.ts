@@ -45,13 +45,17 @@ describe("B6 social (MESSAGE/TRUST/REPORT/MODERATION recipes)", () => {
     try {
       const created = await f.buyerMessages.enquire({ listing_id: f.ids.listing, idempotency_key: "t" });
       const cid = created.current.conversation_id;
-      await f.buyerMessages.send({ conversation_id: cid, body: "is this available?", idempotency_key: "m1" });
-      await f.sellerMessages.send({ conversation_id: cid, body: "yes it is", idempotency_key: "m2" });
+      const buyerMessage = await f.buyerMessages.send({ conversation_id: cid, body: "is this available?", idempotency_key: "m1" });
+      const sellerMessage = await f.sellerMessages.send({ conversation_id: cid, body: "yes it is", idempotency_key: "m2" });
       const buyerView = await f.buyerMessages.readThread(cid);
       expect(buyerView.messages.length).toBe(3); // system + 2 text
       expect(buyerView.unread_count).toBe(1); // seller's reply only
       const sellerView = await f.sellerMessages.readThread(cid);
-      expect(sellerView.unread_count).toBe(1); // buyer's message
+      expect(sellerView.unread_count).toBe(2); // enquiry SYSTEM + buyer's message (AC-029)
+      await f.sellerMessages.read({ conversation_id: cid, last_read_message_id: buyerMessage.accepted.resource_id, idempotency_key: "seller-read" });
+      await f.buyerMessages.read({ conversation_id: cid, last_read_message_id: sellerMessage.accepted.resource_id, idempotency_key: "buyer-read" });
+      expect((await f.sellerMessages.readThread(cid)).unread_count).toBe(0);
+      expect((await f.buyerMessages.readThread(cid)).unread_count).toBe(0);
     } finally { await f.close(); }
   });
 

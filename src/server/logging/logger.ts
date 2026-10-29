@@ -1,5 +1,5 @@
 import "server-only";
-import { redactSensitive, REDACTED } from "../privacy/redact";
+import { REDACTED } from "../privacy/redact";
 
 // Structured, redaction-safe logging boundary (AC-060). The contract is an
 // allowlist: a closed event vocabulary and a closed field vocabulary. Raw
@@ -55,7 +55,14 @@ function sanitizeFields(fields?: LogFields): Record<string, unknown> {
   for (const [key, value] of Object.entries(fields)) {
     if (!FIELD_KEYS.has(key)) continue; // drop unknown keys — never log raw data
     if (value === undefined || value === null) continue;
-    out[key] = redactSensitive(value);
+    // TypeScript does not constrain JS/untyped callers. Never traverse or
+    // serialize an unsupported value (including aliases, cycles and toJSON).
+    const valid = key === "duration_ms"
+      ? typeof value === "number" && Number.isFinite(value) && value >= 0
+      : key === "outcome"
+        ? value === "ok" || value === "denied" || value === "error"
+        : typeof value === "string";
+    out[key] = valid ? value : REDACTED;
   }
   return out;
 }
