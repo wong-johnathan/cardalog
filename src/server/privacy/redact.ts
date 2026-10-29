@@ -27,6 +27,9 @@ const SENSITIVE_KEY_HINTS = [
   "authorization",
   "bearer",
   "header",
+  "body",
+  "reason",
+  "reference_text",
 ] as const;
 
 export const REDACTED = "[REDACTED]";

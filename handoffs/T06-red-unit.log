@@ -1,0 +1,119 @@
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b6-social[39m
+
+ [31m❯[39m tests/unit/privacy/social-boundary.test.ts [2m([22m[2m6 tests[22m[2m | [22m[31m6 failed[39m[2m)[22m[32m 28[2mms[22m[39m
+[31m     [31m×[31m redacts the first reference, nested aliases, arrays and mutual/self cycles before serialization[39m[32m 13[2mms[22m[39m
+[31m     [31m×[31m info refuses structured values in every scalar slot[39m[32m 4[2mms[22m[39m
+[31m     [31m×[31m warn refuses structured values in every scalar slot[39m[32m 2[2mms[22m[39m
+[31m     [31m×[31m error refuses structured values in every scalar slot[39m[32m 2[2mms[22m[39m
+[31m     [31m×[31m debug refuses structured values in every scalar slot[39m[32m 2[2mms[22m[39m
+[31m     [31m×[31m rejects invalid scalar types and does not execute untyped toJSON hooks[39m[32m 2[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 6 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/privacy/social-boundary.test.ts[2m > [22msocial confidentiality on emitted JSON lines[2m > [22mredacts the first reference, nested aliases, arrays and mutual/self cycles before serialization
+[31m[1mAssertionError[22m: expected '{"first":{"body":"SOCIAL_BODY_SENTINE…' not to contain 'SOCIAL_BODY_SENTINEL'[39m
+
+Expected: [32m"SOCIAL_BODY_SENTINEL"[39m
+Received: [31m"{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}"[39m
+
+[36m [2m❯[22m expectNoSecrets tests/unit/privacy/social-boundary.test.ts:[2m19:63[22m[39m
+    [90m 17| [39m}
+    [90m 18| [39m[35mfunction[39m [34mexpectNoSecrets[39m(line[33m:[39m string) {
+    [90m 19| [39m  for (const value of Object.values(secret)) expect(line).not.toContai…
+    [90m   | [39m                                                              [31m^[39m
+    [90m 20| [39m}
+    [90m 21| [39m
+[90m [2m❯[22m tests/unit/privacy/social-boundary.test.ts:[2m26:5[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/privacy/social-boundary.test.ts[2m > [22msocial confidentiality on emitted JSON lines[2m > [22minfo refuses structured values in every scalar slot
+[31m[1mAssertionError[22m: expected '{"level":"info","event":"auth.login",…' not to contain 'SOCIAL_BODY_SENTINEL'[39m
+
+Expected: [32m"SOCIAL_BODY_SENTINEL"[39m
+Received: [31m"{"level":"info","event":"auth.login","request_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"user_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"session_id":[{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}],"token_id":{},"duration_ms":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"outcome":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}}"[39m
+
+[36m [2m❯[22m expectNoSecrets tests/unit/privacy/social-boundary.test.ts:[2m19:63[22m[39m
+    [90m 17| [39m}
+    [90m 18| [39m[35mfunction[39m [34mexpectNoSecrets[39m(line[33m:[39m string) {
+    [90m 19| [39m  for (const value of Object.values(secret)) expect(line).not.toContai…
+    [90m   | [39m                                                              [31m^[39m
+    [90m 20| [39m}
+    [90m 21| [39m
+[90m [2m❯[22m tests/unit/privacy/social-boundary.test.ts:[2m49:5[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/privacy/social-boundary.test.ts[2m > [22msocial confidentiality on emitted JSON lines[2m > [22mwarn refuses structured values in every scalar slot
+[31m[1mAssertionError[22m: expected '{"level":"warn","event":"auth.login",…' not to contain 'SOCIAL_BODY_SENTINEL'[39m
+
+Expected: [32m"SOCIAL_BODY_SENTINEL"[39m
+Received: [31m"{"level":"warn","event":"auth.login","request_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"user_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"session_id":[{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}],"token_id":{},"duration_ms":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"outcome":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}}"[39m
+
+[36m [2m❯[22m expectNoSecrets tests/unit/privacy/social-boundary.test.ts:[2m19:63[22m[39m
+    [90m 17| [39m}
+    [90m 18| [39m[35mfunction[39m [34mexpectNoSecrets[39m(line[33m:[39m string) {
+    [90m 19| [39m  for (const value of Object.values(secret)) expect(line).not.toContai…
+    [90m   | [39m                                                              [31m^[39m
+    [90m 20| [39m}
+    [90m 21| [39m
+[90m [2m❯[22m tests/unit/privacy/social-boundary.test.ts:[2m49:5[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/privacy/social-boundary.test.ts[2m > [22msocial confidentiality on emitted JSON lines[2m > [22merror refuses structured values in every scalar slot
+[31m[1mAssertionError[22m: expected '{"level":"error","event":"auth.login"…' not to contain 'SOCIAL_BODY_SENTINEL'[39m
+
+Expected: [32m"SOCIAL_BODY_SENTINEL"[39m
+Received: [31m"{"level":"error","event":"auth.login","request_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"user_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"session_id":[{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}],"token_id":{},"duration_ms":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"outcome":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}}"[39m
+
+[36m [2m❯[22m expectNoSecrets tests/unit/privacy/social-boundary.test.ts:[2m19:63[22m[39m
+    [90m 17| [39m}
+    [90m 18| [39m[35mfunction[39m [34mexpectNoSecrets[39m(line[33m:[39m string) {
+    [90m 19| [39m  for (const value of Object.values(secret)) expect(line).not.toContai…
+    [90m   | [39m                                                              [31m^[39m
+    [90m 20| [39m}
+    [90m 21| [39m
+[90m [2m❯[22m tests/unit/privacy/social-boundary.test.ts:[2m49:5[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/privacy/social-boundary.test.ts[2m > [22msocial confidentiality on emitted JSON lines[2m > [22mdebug refuses structured values in every scalar slot
+[31m[1mAssertionError[22m: expected '{"level":"debug","event":"auth.login"…' not to contain 'SOCIAL_BODY_SENTINEL'[39m
+
+Expected: [32m"SOCIAL_BODY_SENTINEL"[39m
+Received: [31m"{"level":"debug","event":"auth.login","request_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"user_id":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"session_id":[{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}],"token_id":{},"duration_ms":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"},"outcome":{"first":{"body":"SOCIAL_BODY_SENTINEL","reason":"SOCIAL_REPORT_SENTINEL","reference_text":"SOCIAL_REFERENCE_SENTINEL","email":"[REDACTED]","cost_cents":"[REDACTED]","parent":"[REDACTED]"},"nested":{"alias":"[REDACTED]"},"list":["[REDACTED]"],"self":"[REDACTED]"}}"[39m
+
+[36m [2m❯[22m expectNoSecrets tests/unit/privacy/social-boundary.test.ts:[2m19:63[22m[39m
+    [90m 17| [39m}
+    [90m 18| [39m[35mfunction[39m [34mexpectNoSecrets[39m(line[33m:[39m string) {
+    [90m 19| [39m  for (const value of Object.values(secret)) expect(line).not.toContai…
+    [90m   | [39m                                                              [31m^[39m
+    [90m 20| [39m}
+    [90m 21| [39m
+[90m [2m❯[22m tests/unit/privacy/social-boundary.test.ts:[2m49:5[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/privacy/social-boundary.test.ts[2m > [22msocial confidentiality on emitted JSON lines[2m > [22mrejects invalid scalar types and does not execute untyped toJSON hooks
+[31m[1mTypeError[22m: Do not know how to serialize a BigInt[39m
+[36m [2m❯[22m safeLine src/server/logging/logger.ts:[2m67:15[22m[39m
+    [90m 65| [39m  [90m// free-form string, but defensive JS callers can).[39m
+    [90m 66| [39m  [35mconst[39m safeEvent [33m=[39m [33mLOG_EVENT_SET[39m[33m.[39m[34mhas[39m(event) [33m?[39m event [33m:[39m [33mREDACTED[39m[33m;[39m
+    [90m 67| [39m  return JSON.stringify({ level, event: safeEvent, ...sanitizeFields(f…
+    [90m   | [39m              [31m^[39m
+    [90m 68| [39m}
+    [90m 69| [39m
+[90m [2m❯[22m log src/server/logging/logger.ts:[2m72:17[22m[39m
+[90m [2m❯[22m Object.error src/server/logging/logger.ts:[2m75:22[22m[39m
+[90m [2m❯[22m tests/unit/privacy/social-boundary.test.ts:[2m57:12[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m6 failed[39m[22m[90m (6)[39m
+[2m   Start at [22m 02:43:04
+[2m   Duration [22m 328ms[2m (transform 82ms, setup 0ms, import 118ms, tests 28ms, environment 0ms)[22m
+

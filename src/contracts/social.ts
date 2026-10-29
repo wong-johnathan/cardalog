@@ -25,7 +25,7 @@ export const SendMessageRequestSchema = z.strictObject({
   conversation_id: IdSchema, body: TextBodySchema, idempotency_key: IdempotencyKeySchema,
 });
 export const MarkReadRequestSchema = z.strictObject({
-  conversation_id: IdSchema, last_read_message_id: IdSchema, idempotency_key: IdempotencyKeySchema,
+  conversation_id: IdSchema, last_read_message_id: RawUuidSchema, idempotency_key: IdempotencyKeySchema,
 });
 
 export const MessageSchema = z.strictObject({
