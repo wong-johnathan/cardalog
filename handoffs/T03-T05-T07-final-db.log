@@ -1,0 +1,193 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T02:59:06.316Z waited_ms=4
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b6-social[39m
+
+ [32m✓[39m tests/db/social/retry-route.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 5395[2mms[22m[39m
+   [33m[2m✓[22m[39m T03 real-session new-key and parallel enquiries converge without resetting markers [33m 1579[2mms[22m[39m
+   [33m[2m✓[22m[39m T03 real-session send replay/conflict and disabled counterpart are domain denials [33m 1363[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 real-session committed HIDE_LISTING recovers only matching key/payload and target [33m 1093[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 real-session committed DISABLE_USER recovers only matching key/payload and target [33m 1358[2mms[22m[39m
+ [32m✓[39m tests/db/social/read-race.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 13659[2mms[22m[39m
+   [33m[2m✓[22m[39m watermark uses database microseconds and UUID tie-break, tied=true [33m 1923[2mms[22m[39m
+   [33m[2m✓[22m[39m watermark uses database microseconds and UUID tie-break, tied=false [33m 2121[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize text-send, ackFirst=true [33m 1596[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize text-send, ackFirst=false [33m 1353[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize system-send, ackFirst=true [33m 1854[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize system-send, ackFirst=false [33m 1433[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize ordered-acks, ackFirst=true [33m 1626[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize ordered-acks, ackFirst=false [33m 1749[2mms[22m[39m
+ [32m✓[39m tests/db/social/service.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 13017[2mms[22m[39m
+     [33m[2m✓[22m[39m enquiry creates a conversation with a system message and buyer watermark, idempotently [33m 1769[2mms[22m[39m
+     [33m[2m✓[22m[39m a seller cannot enquire on their own listing [33m 1557[2mms[22m[39m
+     [33m[2m✓[22m[39m non-participants cannot send to or read a thread and must not learn it exists [33m 1483[2mms[22m[39m
+     [33m[2m✓[22m[39m participants can message and read; watermark tracks unread [33m 1594[2mms[22m[39m
+     [33m[2m✓[22m[39m a completed participant may leave one review; non-participants cannot [33m 1302[2mms[22m[39m
+     [33m[2m✓[22m[39m references reject self and accept non-self [33m 1182[2mms[22m[39m
+     [33m[2m✓[22m[39m reports are ordinary-user creatable but the queue is operator-only [33m 1324[2mms[22m[39m
+     [33m[2m✓[22m[39m an operator can hide a reported listing; a non-operator cannot act [33m 1516[2mms[22m[39m
+     [33m[2m✓[22m[39m an operator can disable a reported user and revoke their sessions [33m 1286[2mms[22m[39m
+ [32m✓[39m tests/db/social/retry-kernel.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 17039[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 enquire recovers an actual committed transaction after lost ACK [33m 1717[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 send recovers an actual committed transaction after lost ACK [33m 1452[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 moderate recovers an actual committed transaction after lost ACK [33m 1670[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after INSERT INTO "ModerationAction" leaves no partial effect and same-key retry succeeds [33m 1679[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after UPDATE "Report" leaves no partial effect and same-key retry succeeds [33m 1345[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after UPDATE "Listing" leaves no partial effect and same-key retry succeeds [33m 1640[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after UPDATE "User" leaves no partial effect and same-key retry succeeds [33m 1545[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after UPDATE "Session" leaves no partial effect and same-key retry succeeds [33m 1519[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after INSERT INTO "MutationReceipt" leaves no partial effect and same-key retry succeeds [33m 1232[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after SELECT seal_write_v1 leaves no partial effect and same-key retry succeeds [33m 1424[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 SQL rejects a service-side redirected target and rolls back the action [33m 1809[2mms[22m[39m
+ [32m✓[39m tests/db/schema/migrations.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 68458[2mms[22m[39m
+   [33m[2m✓[22m[39m deploys full history empty, upgrades 1–3 through 008 then new corrections/bootstrap with pending evidence and preserves SQL-only drift inventory [33m 51806[2mms[22m[39m
+   [33m[2m✓[22m[39m records a failed transactional migration, blocks deploy, and recovers via resolve/forward repair without data deletion [33m 16647[2mms[22m[39m
+ [32m✓[39m tests/db/social/disable-cleanup.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 16200[2mms[22m[39m
+   [33m[2m✓[22m[39m report-disable hands future-due seller reservations to B4 [33m 2647[2mms[22m[39m
+   [33m[2m✓[22m[39m report-disable hands future-due buyer reservations to B4 [33m 2179[2mms[22m[39m
+   [33m[2m✓[22m[39m disable, session revocation, and cleanup authority roll back atomically [33m 2423[2mms[22m[39m
+   [33m[2m✓[22m[39m completed evidence is byte-preserved while an empty disable handover completes [33m 2104[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted runtime cannot mint cleanup authority and partial cleanup remains resumable [33m 2518[2mms[22m[39m
+   [33m[2m✓[22m[39m controlled disable/confirm race commits one terminal truth disableFirst=true [33m 2195[2mms[22m[39m
+   [33m[2m✓[22m[39m controlled disable/confirm race commits one terminal truth disableFirst=false [33m 2129[2mms[22m[39m
+ [32m✓[39m tests/db/social/read-route.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 6784[2mms[22m[39m
+   [33m[2m✓[22m[39m real-session ACKs are monotone, other-party only, and user/thread scoped [33m 4272[2mms[22m[39m
+   [33m[2m✓[22m[39m enquiry SYSTEM event counts for seller and emitted non-RFC identity round-trips through ACK [33m 2505[2mms[22m[39m
+ [32m✓[39m tests/db/schema/writer-privileges.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 11065[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted LOGIN executes exact cost predicate and auth/deal/cost validators without ciphertext or helper rights [33m 1287[2mms[22m[39m
+   [33m[2m✓[22m[39m final validator owners execute a positive PROCESSING terminal bundle and buyer acquisition under restricted LOGIN [33m 1789[2mms[22m[39m
+   [33m[2m✓[22m[39m seeded retention metadata validates without ciphertext rights; invalid retained deadline rejects ordinary auth writes [33m 1387[2mms[22m[39m
+   [33m[2m✓[22m[39m function/column ACL inventory is closed, repeatable, and cannot be shadowed through temp search_path [33m 1589[2mms[22m[39m
+   [33m[2m✓[22m[39m provisioning refuses runtime/owner aliases and cannot commit an existing caller transaction [33m 1349[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual READ UNCOMMITTED before privileged authority; custom GUC cannot attest RC [33m 991[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual REPEATABLE READ before privileged authority; custom GUC cannot attest RC [33m 1396[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual SERIALIZABLE before privileged authority; custom GUC cannot attest RC [33m 1273[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.07739100000003418}
+
+T06_CAPTURE {"successControlLines":["{\"level\":\"info\",\"event\":\"auth.session_resolve\",\"request_id\":\"privacy-control\",\"outcome\":\"ok\"}"],"routeLines":[],"errorControlLines":["{\"level\":\"error\",\"event\":\"auth.mutation_rejected\",\"request_id\":\"[REDACTED]\",\"outcome\":\"error\"}"],"outboundFetchCalls":0,"actualDatabaseFault":"fixture Session SELECT revoked; all three routes 503 UNAVAILABLE"}
+ [32m✓[39m tests/db/social/privacy-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3012[2mms[22m[39m
+   [33m[2m✓[22m[39m real-session send/report/reference success, replay and refusal have closed logs, metadata and egress [33m 3009[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.085741999999982}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1365.786961}
+
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":785.0321519999999}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1718.8879239999999}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1730.538052}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1776.576182}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1794.78929}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1942.0603859999999}
+
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1204.910766}
+
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1235.936342}
+
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1324.6721360000001}
+
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1341.526151}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":2285.3009819999997}
+
+ [32m✓[39m tests/db/transactions/closure-inventory.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2291[2mms[22m[39m
+   [33m[2m✓[22m[39m installed table/operation/recipe inventory is closed to observed objects and records actual coverage limits [33m 2289[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":2559.397117}
+
+[90mstdout[2m | tests/db/transactions/admission-installation.test.ts[2m > [22m[2mguard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":2821.664501}
+
+ [32m✓[39m tests/db/transactions/admission-installation.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2829[2mms[22m[39m
+   [33m[2m✓[22m[39m guard owner, future EXECUTE defaults, private function and column drift are checked, not silently broadened [33m 2826[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.0759610000000066}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1133.398524}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1880.510243}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1891.1300829999998}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1913.92646}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1932.947582}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":2093.35685}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":2468.5888080000004}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.015251000000262138}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":839.472264}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1226.7257060000002}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1242.7601880000002}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1261.78748}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1276.4678290000002}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mFUNCTION_BODY_DRIFT_SIGNATURES {"reached":81,"restored":81,"semantic_replacement":"separate same-signature enter_cost_v1 test; this all-signature check uses body-comment drift"}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":3012.648007}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":3243.1840730000004}
+
+ [32m✓[39m tests/db/transactions/function-body-drift.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 5720[2mms[22m[39m
+   [33m[2m✓[22m[39m same-signature same-ACL privileged body replacement fails closed provisioning [33m 2473[2mms[22m[39m
+   [33m[2m✓[22m[39m every final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration [33m 3244[2mms[22m[39m
+ [32m✓[39m tests/db/social/retry-race.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 8873[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection enquiry-new-key recovers committed winner [33m 3364[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection enquiry-same-key recovers committed winner [33m 1988[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection send recovers committed winner [33m 1608[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection moderation recovers committed winner [33m 1911[2mms[22m[39m
+ [32m✓[39m tests/db/social/review-route.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 5251[2mms[22m[39m
+   [33m[2m✓[22m[39m T07 real-session review pending/participant/duplicate and authoritative aggregate, pending=true [33m 2558[2mms[22m[39m
+   [33m[2m✓[22m[39m T07 real-session review pending/participant/duplicate and authoritative aggregate, pending=false [33m 2690[2mms[22m[39m
+ [32m✓[39m tests/db/social/report-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3809[2mms[22m[39m
+   [33m[2m✓[22m[39m POST /api/reports hides private-message existence and preserves participant report scope [33m 3807[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m15 passed[39m[22m[90m (15)[39m
+[2m      Tests [22m [1m[32m63 passed[39m[22m[90m (63)[39m
+[2m   Start at [22m 02:59:07
+[2m   Duration [22m 98.11s[2m (transform 1.80s, setup 0ms, import 8.33s, tests 183.40s, environment 4ms)[22m
+
+Final suite duration_ms=101740
+Suite gate released total_duration_ms=101752

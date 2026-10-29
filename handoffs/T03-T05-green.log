@@ -1,0 +1,42 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T02:50:48.051Z waited_ms=4
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b6-social[39m
+
+ [31m❯[39m tests/db/social/retry-route.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 4396[2mms[22m[39m
+   [33m[2m✓[22m[39m T03 real-session new-key and parallel enquiries converge without resetting markers [33m 2445[2mms[22m[39m
+[31m   [31m×[31m T05 real-session committed HIDE_LISTING recovers only matching key/payload and target[39m[33m 1045[2mms[22m[39m
+[31m   [31m×[31m T05 real-session committed DISABLE_USER recovers only matching key/payload and target[39m[33m 904[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/retry-route.test.ts[2m > [22mT05 real-session committed HIDE_LISTING recovers only matching key/payload and target
+[41m[1m FAIL [22m[49m tests/db/social/retry-route.test.ts[2m > [22mT05 real-session committed DISABLE_USER recovers only matching key/payload and target
+[31m[1mAssertionError[22m: expected 503 to be 200 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 200[39m
+[31m+ 503[39m
+
+[36m [2m❯[22m tests/db/social/retry-route.test.ts:[2m56:26[22m[39m
+    [90m 54| [39m    const invoke = (data: unknown, token = f.tokens.operator) => POST(…
+    [90m 55| [39m    [35mconst[39m first [33m=[39m [35mawait[39m [34minvoke[39m(input)[33m;[39m
+    [90m 56| [39m    [34mexpect[39m(first[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m200[39m)[33m;[39m
+    [90m   | [39m                         [31m^[39m
+    [90m 57| [39m    [35mconst[39m body [33m=[39m [35mawait[39m first[33m.[39m[34mjson[39m()[33m;[39m
+    [90m 58| [39m    const before = (await f.db.c.query('SELECT row_to_json(u) v FROM "…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 02:50:49
+[2m   Duration [22m 5.20s[2m (transform 470ms, setup 0ms, import 636ms, tests 4.40s, environment 0ms)[22m
+
+Final suite duration_ms=6534
+Suite gate released total_duration_ms=6547

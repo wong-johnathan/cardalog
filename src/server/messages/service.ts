@@ -60,6 +60,11 @@ export class MessagesService {
       authorize: async (tx) => { void tx; },
       validateNew: async (tx) => { void tx; },
       mutate: async (tx, id) => {
+        // Entry holds the sorted buyer/seller User locks. Re-read business
+        // identity after admission so concurrent new keys reuse the winner.
+        const existing = await tx.$queryRawUnsafe<{ id: string }[]>(
+          'SELECT id FROM "Conversation" WHERE listing_id=$1::uuid AND buyer_id=$2::uuid', input.listing_id, this.actor.user_id);
+        if (existing[0]) return { resource_kind: "Conversation", resource_id: existing[0].id, result_version: 0, outcome: "ACCEPTED" };
         const rows = await tx.$queryRawUnsafe<{ seller_id: string }[]>(
           'SELECT seller_id FROM "Listing" WHERE id = $1::uuid', input.listing_id);
         const seller = rows[0]!.seller_id;

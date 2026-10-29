@@ -1,4 +1,13 @@
 {
+  "app.enter_moderation_v1(text,uuid,uuid,uuid,text,text,uuid)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "f28664ae83b93b4b2e56d30d0c00d4c2b4d343843002573e1b0091d322f59440"
+  },
   "app.finish_cleanup_handover_v1(integer)": {
     "result": "integer",
     "language": "plpgsql",
@@ -7,6 +16,15 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "7fb04e051bc86d65f7a18ffa800c037adf94ce59965487a78da7cacbb916f367"
+  },
+  "app.seal_message_v1(uuid)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "a2a352cbf3accbbc8b477d559f36ab3f20132585f80fe495028ac41ce7d6933c"
   },
   "guard.auth_admit_v1()": {
     "result": "trigger",

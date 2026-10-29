@@ -1,0 +1,64 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T02:49:22.424Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b6-social[39m
+
+ [31m❯[39m tests/db/social/retry-route.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[33m 3731[2mms[22m[39m
+[31m   [31m×[31m T03 real-session new-key and parallel enquiries converge without resetting markers[39m[33m 1566[2mms[22m[39m
+[31m   [31m×[31m T05 real-session committed HIDE_LISTING recovers only matching key/payload and target[39m[33m 1237[2mms[22m[39m
+[31m   [31m×[31m T05 real-session committed DISABLE_USER recovers only matching key/payload and target[39m[33m 925[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 3 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/retry-route.test.ts[2m > [22mT03 real-session new-key and parallel enquiries converge without resetting markers
+[31m[1mAssertionError[22m: expected [ 503, 200 ] to deeply equal [ 200, 200 ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  [[22m
+[32m-   200,[39m
+[31m+   503,[39m
+[2m    200,[22m
+[2m  ][22m
+
+[36m [2m❯[22m tests/db/social/retry-route.test.ts:[2m20:42[22m[39m
+    [90m 18| [39m    const enquire = (key: string) => POST(request("/api/messages/enqui…
+    [90m 19| [39m    const responses = await Promise.all([enquire("parallel-a"), enquir…
+    [90m 20| [39m    [34mexpect[39m(responses[33m.[39m[34mmap[39m(r [33m=>[39m r[33m.[39mstatus))[33m.[39m[34mtoEqual[39m([[34m200[39m[33m,[39m [34m200[39m])[33m;[39m
+    [90m   | [39m                                         [31m^[39m
+    [90m 21| [39m    [35mconst[39m bodies [33m=[39m [35mawait[39m [33mPromise[39m[33m.[39m[34mall[39m(responses[33m.[39m[34mmap[39m(r [33m=>[39m r[33m.[39m[34mjson[39m()))[33m;[39m
+    [90m 22| [39m    [35mconst[39m cid [33m=[39m bodies[[34m0[39m][33m.[39mdata[33m.[39mconversation_id[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/retry-route.test.ts[2m > [22mT05 real-session committed HIDE_LISTING recovers only matching key/payload and target
+[41m[1m FAIL [22m[49m tests/db/social/retry-route.test.ts[2m > [22mT05 real-session committed DISABLE_USER recovers only matching key/payload and target
+[31m[1mAssertionError[22m: expected 404 to be 200 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 200[39m
+[31m+ 404[39m
+
+[36m [2m❯[22m tests/db/social/retry-route.test.ts:[2m61:26[22m[39m
+    [90m 59| [39m    const sessions = (await f.db.c.query('SELECT * FROM "Session" ORDE…
+    [90m 60| [39m    [35mconst[39m retry [33m=[39m [35mawait[39m [34minvoke[39m(input)[33m;[39m
+    [90m 61| [39m    [34mexpect[39m(retry[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m200[39m)[33m;[39m
+    [90m   | [39m                         [31m^[39m
+    [90m 62| [39m    [34mexpect[39m([35mawait[39m retry[33m.[39m[34mjson[39m())[33m.[39m[34mtoEqual[39m(body)[33m;[39m
+    [90m 63| [39m    expect((await invoke({ ...input, reason: "changed" })).status).toB…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m3 failed[39m[22m[90m (3)[39m
+[2m   Start at [22m 02:49:23
+[2m   Duration [22m 4.54s[2m (transform 439ms, setup 0ms, import 618ms, tests 3.73s, environment 0ms)[22m
+
+Final suite duration_ms=6108
+Suite gate released total_duration_ms=6119

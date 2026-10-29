@@ -64,5 +64,39 @@ BEGIN
 END $body$;
 REVOKE ALL ON FUNCTION @a@.finish_cleanup_handover_v1(integer) FROM PUBLIC;
 $fn$,'@a@',a),'@g@',g),'@j@',j);
+  -- New-key enquiry receipts may refer to the already committed business
+  -- identity. No social effects are allowed on this duplicate path; the first
+  -- receipt and its complete bundle must already exist.
+  SELECT pg_catalog.pg_get_functiondef(p.oid) INTO STRICT base
+    FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname=current_schema() AND p.proname='seal_message_v1';
+  IF pg_catalog.strpos(base,'IF c.command=''MessageEnquire.v1'' THEN')=0 THEN RAISE EXCEPTION '024 seal message source mismatch'; END IF;
+  base:=pg_catalog.replace(base,'IF c.command=''MessageEnquire.v1'' THEN',
+    'IF c.command=''MessageEnquire.v1'' AND EXISTS(
+       SELECT 1 FROM '||a||'."MutationReceipt" m JOIN '||a||'."Conversation" co ON co.id=m.resource_id
+        JOIN '||a||'."MutationReceipt" original ON original.id=co.id
+       WHERE m.id=receipt_id AND m.resource_id<>receipt_id AND m.resource_kind=''Conversation'' AND m.outcome=''ACCEPTED''
+         AND co.listing_id=c.listing AND co.seller_id=c.owner_id AND co.buyer_id=c.buyer
+         AND original.principal_id=c.principal AND original.command=c.command
+         AND original.resource_kind=''Conversation'' AND original.resource_id=co.id AND original.outcome=''ACCEPTED'') THEN
+      IF EXISTS(SELECT 1 FROM '||g||'.effect_row WHERE xid=c.xid AND relation_name IN (''Conversation'',''Message'',''ReadWatermark''))
+        OR NOT EXISTS(SELECT 1 FROM '||a||'."Message" m JOIN '||a||'."MutationReceipt" r ON r.id=m.conversation_id WHERE r.id=(SELECT resource_id FROM '||a||'."MutationReceipt" WHERE id=receipt_id) AND m.kind=''SYSTEM'' AND m.sender_id IS NULL)
+      THEN RAISE EXCEPTION USING ERRCODE=''23514'',MESSAGE=''duplicate enquiry truth mismatch''; END IF;
+    ELSIF c.command=''MessageEnquire.v1'' THEN');
+  EXECUTE base;
+
+  -- Admit resolved reports only to the same principal/command/delivery slot.
+  -- The kernel verifies canonical hash before finish_recovery; prepare_social
+  -- still requires OPEN for every new write. Existing target locks serialize
+  -- operators; no additional table privileges or lock order are introduced.
+  SELECT pg_catalog.pg_get_functiondef(p.oid) INTO STRICT base
+    FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname=current_schema() AND p.proname='enter_moderation_v1';
+  IF pg_catalog.strpos(base,'IF NOT FOUND OR rstatus<>''OPEN'' THEN')=0 THEN RAISE EXCEPTION '024 moderation source mismatch'; END IF;
+  base:=pg_catalog.replace(base,'IF NOT FOUND OR rstatus<>''OPEN'' THEN',
+    'IF NOT FOUND OR (rstatus<>''OPEN'' AND NOT EXISTS(SELECT 1 FROM '||a||'."MutationReceipt" m JOIN '||a||'."MutationPrincipal" p ON p.id=m.principal_id WHERE p.user_id=actor_id AND p.kind=''USER'' AND m.command=cmd AND m.client_key=delivery_key)) THEN');
+
+  EXECUTE base;
+  EXECUTE 'REVOKE ALL ON FUNCTION '||a||'.seal_message_v1(uuid),'||a||'.enter_moderation_v1(text,uuid,uuid,uuid,text,text,uuid) FROM PUBLIC';
 END $install$;
 COMMIT;
