@@ -41,6 +41,37 @@ export const ThreadSchema = z.strictObject({
   unread_count: z.number().int().min(0), messages: z.array(MessageSchema),
 });
 
+// A detached owner projection is NOT an active Conversation with nullable
+// parties. It contains no deleted identity/listing join and cannot be sent to.
+export const DetachedMessageSchema = z.discriminatedUnion("author_kind", [
+  z.strictObject({
+    message_id: RawUuidSchema, conversation_id: IdSchema,
+    author_kind: z.literal("OWNER"), kind: MessageKindSchema,
+    body: TextBodySchema.nullable(), created_at: UtcInstantSchema,
+  }).refine((row) => row.kind === "SYSTEM" ? row.body === null : row.body !== null,
+    "Owner text requires a body; system events have no body"),
+  z.strictObject({
+    message_id: RawUuidSchema, conversation_id: IdSchema,
+    author_kind: z.literal("DELETED_COUNTERPARTY"), kind: z.literal("NEUTRAL"),
+    body: z.null(), created_at: UtcInstantSchema,
+  }),
+]);
+const DetachedThreadFields = {
+  state: z.literal("DETACHED_DELETED_COUNTERPARTY"), conversation_id: IdSchema,
+  owner_id: IdSchema, owner_role: z.enum(["BUYER", "SELLER"]), variant_id: IdSchema,
+  unread_count: z.number().int().min(0),
+};
+export const DetachedThreadSummarySchema = z.strictObject({
+  ...DetachedThreadFields, last_message_at: UtcInstantSchema.nullable(),
+});
+export const DetachedThreadSchema = z.strictObject({
+  ...DetachedThreadFields, messages: z.array(DetachedMessageSchema),
+}).refine((row) => row.messages.every((message) => message.conversation_id === row.conversation_id),
+  "Displayed messages must belong to this detached conversation");
+export type DetachedMessage = Readonly<z.infer<typeof DetachedMessageSchema>>;
+export type DetachedThreadSummary = Readonly<z.infer<typeof DetachedThreadSummarySchema>>;
+export type DetachedThread = Readonly<z.infer<typeof DetachedThreadSchema>>;
+
 // --- Trust: reviews / references ---------------------------------------------
 
 export const ReviewRequestSchema = z.strictObject({

@@ -1,4 +1,61 @@
-# B8 deletion — contract compatibility checkpoint (NOT implementation completion)
+# B8 deletion — current partial checkpoint (NOT implementation completion)
+
+## Current attempt: resolved DTO contract, new frozen-test collision
+
+Task t_a2d9fb0f, branch cardalog/b8-deletion, isolated workspace
+/opt/data/cardalog-team/implementation/worktrees/b8-deletion.
+Start: 2bfd61c031b0afa22e2ff3dc1230583e34a7094d. Exact new checkpoint SHA is recorded on the task after commit.
+
+The coordinator's 2026-10-29 compatibility comment resolves the two earlier DTO/ownership questions below. Option A is fixed. Implemented only the additive DTO validation layer so far:
+
+- src/contracts/deals.ts: strict CompactedSellerTerminalSchema / CompactedBuyerTerminalSchema, discriminated CompactedTerminalSchema, SellerStatusSchema / BuyerStatusSchema and types. Separate owner-private terminal facts; no fabricated listing/revision/version/due history. Completed seller business requires its ledger reference; completed buyer business requires matching agreed acquisition facts; cancellation forbids both. Active reservation DTOs unchanged.
+- src/contracts/social.ts: strict DetachedMessageSchema, DetachedThreadSummarySchema, DetachedThreadSchema and types. Only owner identity and variant context; deleted-party event has no body or sender identity. Owner-authored text and own bodyless enquiry/system events remain distinct. No changes to active schemas.
+- tests/unit/b8-deletion-projections.test.ts: initial24 tests RED (missing schemas); final25 PASS, including own enquiry preservation. These validate DTOs only, NOT projection persistence/authorization or read/send/ACK service behavior.
+
+No migration025, schema/provisioner/body manifest, compaction recipe, service-path branch, orchestration, finalization or retention API was implemented. No placeholder migration or runtime key backend was created. The new schemas are not yet wired into status/read services. Do not release retention/integration/F3 from this checkpoint.
+
+### Precise new blocker (lead comment457)
+
+TASK_PLAN.md line35 explicitly keeps tests/db/lifecycle/retention-characterization.test.ts unchanged. That test's line43 requires pg_get_viewdef(ReadableRetainedEvidence) to contain now(). IMPLEMENTATION_CONTRACT.md line56 requires025 to replace now() with a current non-transaction-frozen clock. Both cannot be green honestly. Request narrow authorization to update that obsolete view-definition assertion to require clock_timestamp()/exclude now(), preserving historical observations here and all calendar/expiry assertions. This is a test-ownership/compatibility disposition, not a request to weaken a security requirement or change option A.
+
+### Executed commands/results this attempt
+
+1. node_modules/.bin/vitest run --config vitest.config.ts tests/unit/b8-deletion-projections.test.ts: exit1,24 failed/0 skipped before implementation. Missing schemas are the intentional TDD red. Subsequent focused run exit0,25 passed/0 failed/0 skipped.
+2. Initial node docs/b8/evidence/run-deletion-cutoff-contract.mjs without opt-in: exit1 BEFORE starting PostgreSQL (CARDALOG_DISPOSABLE_DB=1 required). No DB claim from this attempt. The actual command is next.
+3. CARDALOG_DISPOSABLE_DB=1 node docs/b8/evidence/run-deletion-cutoff-contract.mjs: exit1. Actual disposable PostgreSQL170006; exclusive suite gate, no foreign heavy work. New deletion-cutoff-contract.test.ts FAILS: after PostgreSQL confirms clock_timestamp()>=purge_at within a transaction begun before the deadline, ReadableRetainedEvidence returns1 instead of0. Existing retention-characterization.test.ts:5 PASS. Total5 passed/1 failed/0 skipped. Real view/software defect, not key-expiry proof. Synthetic ciphertext bytes, migrator fixtures only; no restricted-runtime security acceptance.
+4. Focused eslint exit0, initial app tsc exit2 due deleting a required test-object property; replaced that construction with destructuring. No production error hidden; full checks below pass.
+5. node docs/b8/evidence/run-deletion-checkpoint-gates.mjs: exit0 under one exclusive gate/quiet window (foreign_work_seen=false,103962ms). It executed each command below, all exit0:
+   - node docs/b8/verify-prerequisites.mjs:24 byte-identical migrations001–024, required ancestry audit PASS.
+   - node_modules/.bin/prisma generate.
+   - node_modules/.bin/eslint . --max-warnings 0.
+   - node_modules/.bin/tsc --noEmit.
+   - node_modules/.bin/tsc -p tsconfig.worker.json.
+   - node_modules/.bin/vitest run --config vitest.config.ts:292 passed/0 failed/0 skipped,40 files. This branch has not merged sharing parent's test-only head9fa9055 (integration owns explicit consumption), so counts differ from that sibling.
+   - node_modules/.bin/next build --webpack: success,43 static pages.
+   - node --test tests/lifecycle/key-deadline-checkpoint.mjs:1 passed/0 failed/0 skipped; NEGATIVE unsafe-file evidence only.
+   - git diff --check.
+
+Durable logs alongside this report: deletion-projection-red.log, deletion-projection-green.log, deletion-cutoff-red.log, deletion-checkpoint-gates.log. Full DB suite NOT RUN: new cutoff test deliberately remains red, old frozen test unchanged. No skip/exclusion added to make full DB green. No Docker/image/remote CI/browser/independent QA execution.
+
+Cutoff fixture limitation: it derives a near-current valid calendar deadline from the live PostgreSQL clock. Six-month subtraction/re-addition can be non-invertible on certain end-of-month dates; before promoting this regression to an evergreen acceptance suite, refine fixture clock design without relaxing the actual calendar invariant. Actual 2026-10-29 run reached the intended after-cutoff assertion (not a fixture/calendar failure). No universal clock-independence claim.
+
+### Current status matrix
+
+| Obligation | State |
+| --- | --- |
+| Compacted/detached DTO validators | IMPLEMENTED,25 focused tests PASS; not service integration |
+| Legacy current-clock SQL cutoff | FAIL, real PostgreSQL counterexample retained |
+| Frozen test versus025 clock contract | BLOCKED awaiting narrow lead disposition |
+| Migration025 / schema / guarded compaction / shared repository API | NOT IMPLEMENTED; no checksum/API available |
+| Pending gates, disable/revoke, bounded fenced batches, reconciliation, committed event/deadline/lost ACK | NOT IMPLEMENTED/NOT TESTED |
+| Counterpart survival/resale/corrections/raw-private-chain cleanup/direct restricted ACL | NOT TESTED |
+| Synthetic ciphertext and key-copy negative test | NON-SECURITY evidence only |
+| External encryption/journal/key destruction/backup/restore | BLOCKED/NOT TESTED, unchanged |
+| B8/release acceptance/publication/deployment | NOT ACCEPTED/NOT AUTHORIZED; none performed |
+
+## Historical first checkpoint (superseded questions retained for traceability)
+
+# B8 deletion — first contract compatibility checkpoint (NOT implementation completion)
 
 Task: t_a2d9fb0f. Worktree: /opt/data/cardalog-team/implementation/worktrees/b8-deletion.
 Branch: cardalog/b8-deletion. Starting SHA: e641c05d710b73c448e0cc6ef5aeb659a8874009.
