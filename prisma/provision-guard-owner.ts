@@ -40,7 +40,7 @@ export const guardColumns = {
   Quarantine: ["id", "game_code", "source", "source_id", "reason", "payload_ref", "mapping_version", "created_at"],
   KeepOverride: ["user_id", "variant_id", "keep"], VariantPolicy: ["user_id", "game_code", "keep_default"],
   Listing: ["id", "seller_id", "variant_id", "version", "quantity", "condition", "unit_price_cents", "status"],
-  ListingPhoto: ["id", "listing_id", "object_key", "position", "label"],
+  ListingPhoto: ["id", "listing_id", "object_key", "position", "label", "etag", "byte_size", "finalized_at", "upload_token_hash", "upload_token_expires_at", "upload_token_consumed_at", "upload_revoked_at"],
   Reservation: ["id", "seller_id", "buyer_id", "variant_id", "listing_id", "current_revision_id", "status", "version", "quantity", "condition", "agreed_unit_price_cents"],
   ReservationRevision: ["id", "quantity", "agreed_unit_price_cents", "revision_no", "reservation_id", "prior_revision_id", "effective_cost_total_cents", "recorded_quantity", "defaulted_quantity"],
   Lot: ["id", "user_id", "variant_id", "acquired_at", "fifo_tie_id", "source_tx_id", "quantity", "version", "condition", "cost_version", "unit_cost_cents", "cost_provenance"],
