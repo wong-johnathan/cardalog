@@ -13,12 +13,28 @@ export type ListingsHttpDependencies = { resolve: (request: Request) => Promise<
 const response = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie", "X-Content-Type-Options": "nosniff" } });
 const failure = (status: number, code: string) => response(status, { ok: false, error: { code } });
 
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin || request.headers.get("sec-fetch-site") === "cross-site") return false;
+  const url = new URL(request.url);
+  // Next's production route URL can omit the listening port. Host is the
+  // incoming HTTP authority (including that port), unlike the synthetic URL.
+  // Do not trust forwarded-host/proto overrides or compare hostname alone.
+  const host = request.headers.get("host");
+  if (host !== null) {
+    if (!host || /[\s\\/?#@,]/.test(host)) return false;
+    try {
+      return origin === new URL(`${url.protocol}//${host}`).origin;
+    } catch { return false; }
+  }
+  return origin === url.origin;
+}
+
 // No raw exception, validation issue, token, cost or SQL is logged or serialized.
 export async function handleListingsRequest(request: Request, action: ListingsAction, deps: ListingsHttpDependencies): Promise<Response> {
   try {
     if (request.method !== "GET") {
-      const origin = request.headers.get("origin");
-      if (!origin || origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") return failure(403, "FORBIDDEN");
+      if (!sameOrigin(request)) return failure(403, "FORBIDDEN");
     }
     const service = await deps.resolve(request);
     if (!service) return failure(401, "UNAUTHENTICATED");

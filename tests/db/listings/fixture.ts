@@ -59,6 +59,9 @@ export async function listingsFixture(options: { seed?: (c: pg.Client, ids: Awai
     const key = Buffer.alloc(32, 7);
     const service = new ListingsService(runtime, { user_id: f.ids.seller, session_id: f.session }, key);
     const buyerService = new ListingsService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key);
-    return { ...f, runtime, role, guard, job, key, service, buyerService, close };
+    // Production-route tests must authenticate as this LOGIN, not SET ROLE on
+    // the administrator connection: guarded admission checks session_user.
+    url.searchParams.set("options", settings.options);
+    return { ...f, runtime, runtimeUrl: url.toString(), role, guard, job, key, service, buyerService, close };
   } catch (error) { await close(); throw error; }
 }

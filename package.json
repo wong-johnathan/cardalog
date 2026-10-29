@@ -15,6 +15,7 @@
     "test": "vitest run --config vitest.config.ts",
     "test:db": "prisma generate && node scripts/run-suite.mjs db",
     "test:browser": "node scripts/run-suite.mjs browser",
+    "test:listings:production": "node scripts/test-listings-production.mjs",
     "test:load": "node scripts/run-suite.mjs load",
     "probe:db": "tsx scripts/probe-db.ts",
     "verify": "node scripts/verify.mjs",
