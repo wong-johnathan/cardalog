@@ -5,7 +5,8 @@ export const jobSignatures=["claim_job_v1(text,text,integer)","renew_job_v1(text
 const jobUpdateColumns=["run_id","fence","attempts","lease_until","retries","last_error","cursor","status","quarantine_count","completed_at"] as const;
 const subjectColumns=["subject_id","effective_deleted_at","purge_at","phase","cursor","attempts","fence","run_id","lease_until"] as const;
 export const jobColumns=["id","kind","source","run_id","cursor","lease_until","fence","status","retries","attempts","attempted_count","accepted_count","quarantine_count","retried_count","snapshot_version","mapping_version","code_version","last_error","started_at","completed_at"] as const;
-// Migrator-only, dedicated NOLOGIN job owner. No User/domain read or lock rights.
+// Migrator-only, dedicated NOLOGIN job owner. Only the exact User/Reservation
+// columns required to reconcile a disable-cleanup handover may be read/locked.
 export async function provisionJobOwner(c:pg.Client,schema:string,owner:string,guard:string) {
   if(c.getTransactionStatus()!=="I") throw new Error("PROVISION_REQUIRES_IDLE_CONNECTION");
   const jobs=`${schema}_jobs`,g=`${schema}_guard`;

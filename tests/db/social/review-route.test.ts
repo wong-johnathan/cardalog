@@ -31,11 +31,14 @@ test.each([true, false])("T07 real-session review pending/participant/duplicate 
       expect(replay.status).toBe(200);
       expect(await replay.json()).toEqual(body);
       expect((await POST(request({ ...input, rating: 1 }, f.tokens.buyer))).status).toBe(409);
-      // New-key business duplicate is refused, never a second review. Current
-      // contract does not promise new-key review recovery (unlike enquiry).
+      // A new-key business duplicate is a deterministic domain conflict, never
+      // an outage and never a second review or orphan receipt.
       const duplicate = await POST(request({ ...input, idempotency_key: "new-review" }, f.tokens.buyer));
-      expect(duplicate.status).toBe(503);
-      expect((await duplicate.json()).error.code).toBe("UNAVAILABLE");
+      expect(duplicate.status).toBe(409);
+      expect(await duplicate.json()).toEqual({ ok: false, error: { code: "REVIEW_EXISTS" } });
+      const changedDuplicate = await POST(request({ ...input, rating: 1, body: "changed", idempotency_key: "changed-review" }, f.tokens.buyer));
+      expect(changedDuplicate.status).toBe(409);
+      expect(await changedDuplicate.json()).toEqual({ ok: false, error: { code: "REVIEW_EXISTS" } });
       const seller = await POST(request({ ...input, rating: 3, body: null, idempotency_key: "seller-review" }, f.tokens.seller));
       expect(seller.status).toBe(200);
       expect((await f.db.c.query('SELECT reviewer_id,count(*)::int n FROM "Review" GROUP BY reviewer_id ORDER BY reviewer_id')).rows).toEqual([f.ids.buyer, f.ids.seller].sort().map(reviewer_id => ({ reviewer_id, n: 1 })));

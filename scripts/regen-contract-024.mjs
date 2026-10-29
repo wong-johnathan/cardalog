@@ -23,9 +23,9 @@ await withSuiteGate(async () => {
         pg_catalog.pg_get_function_result(p.oid) result, l.lanname language, p.prokind::text kind,
         p.proisstrict strict, p.proleakproof leakproof, p.proparallel::text parallel
         FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang
-        WHERE (n.nspname=$1 AND p.proname IN ('finish_cleanup_handover_v1','seal_message_v1','enter_moderation_v1'))
+        WHERE (n.nspname=$1 AND p.proname IN ('finish_cleanup_handover_v1','seal_message_v1','enter_message_v1','enter_moderation_v1'))
           OR (n.nspname=$2 AND p.proname='auth_admit_v1') ORDER BY 1,2`, [schema, `${schema}_guard`])).rows;
-      if (rows.length !== 4) throw new Error("024 routine inventory mismatch");
+      if (rows.length !== 5) throw new Error("024 routine inventory mismatch");
       const normalize = value => value.replaceAll(`${schema}_guard`, "@guard@").replaceAll(`${schema}_jobs`, "@jobs@").replaceAll(schema, "@app@");
       const contract = Object.fromEntries(rows.map(({ scope, signature, body, ...attrs }) => [
         `${scope}.${normalize(signature).replaceAll(" ", "")}`, { ...attrs, result: normalize(attrs.result), body_sha256: createHash("sha256").update(normalize(body)).digest("hex") },

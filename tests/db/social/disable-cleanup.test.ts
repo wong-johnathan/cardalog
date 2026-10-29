@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import pg from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../../src/server/generated/prisma/client";
 import { DealsService } from "../../../src/server/deals/service";
@@ -86,6 +87,77 @@ test("restricted runtime cannot mint cleanup authority and partial cleanup remai
   } finally { await f.close(); }
 });
 
+test("cleanup handover helper validates bounds without changing capability or context", async () => {
+  const f = await socialFixture(true);
+  try {
+    await authorizeCleanup(f);
+    const report = await f.buyerModeration.createReport({ target_kind: "USER", target_id: f.ids.seller, reason: "bounds", idempotency_key: "bounds-report" });
+    await f.operatorModeration.act({ report_id: report.current.report_id, action: "DISABLE_USER", reason: "confirmed", idempotency_key: "bounds-disable" });
+    const snapshot = async () => (await f.db.c.query(`SELECT
+      (SELECT count(*)::int FROM "${f.db.schema}_jobs".subject_capability) capabilities,
+      (SELECT count(*)::int FROM "${f.db.schema}_jobs".context) contexts`)).rows;
+    const before = await snapshot();
+    for (const value of [null, 0, 101]) {
+      await expect(f.runtime.$queryRawUnsafe('SELECT finish_cleanup_handover_v1($1::int)::int completed', value)).rejects.toThrow();
+      expect(await snapshot()).toEqual(before);
+    }
+    expect(await f.runtime.$queryRawUnsafe('SELECT finish_cleanup_handover_v1(1)::int completed')).toEqual([{ completed: 0 }]);
+    expect(await f.runtime.$queryRawUnsafe('SELECT finish_cleanup_handover_v1(100)::int completed')).toEqual([{ completed: 0 }]);
+    expect(await snapshot()).toEqual(before);
+  } finally { await f.close(); }
+});
+
+test("more than one worker batch is resumable and retains handover authority", async () => {
+  const f = await socialFixture(true);
+  try {
+    await authorizeCleanup(f);
+    await seedPendingCopies(f, 100);
+    const report = await f.buyerModeration.createReport({ target_kind: "USER", target_id: f.ids.seller, reason: "batch", idempotency_key: "batch-report" });
+    await f.operatorModeration.act({ report_id: report.current.report_id, action: "DISABLE_USER", reason: "confirmed", idempotency_key: "batch-disable" });
+    expect(await runDueTransfers(f.runtime)).toEqual({ scanned: 100, claimed: 0, completed: 0, already_terminal: 100, failed: 0 });
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "${f.db.schema}_jobs".subject_capability WHERE login=$1`, [f.role])).rows).toEqual([{ n: 1 }]);
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "Reservation" WHERE seller_id=$1 AND status=\'PENDING\'', [f.ids.seller])).rows).toEqual([{ n: 1 }]);
+    expect(await runDueTransfers(f.runtime)).toEqual({ scanned: 1, claimed: 0, completed: 0, already_terminal: 1, failed: 0 });
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "${f.db.schema}_jobs".subject_capability WHERE login=$1`, [f.role])).rows).toEqual([{ n: 0 }]);
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "Reservation" WHERE seller_id=$1 AND status=\'CANCELLED\' AND cancellation_reason=\'DISABLED_PARTY\'', [f.ids.seller])).rows).toEqual([{ n: 101 }]);
+  } finally { await f.close(); }
+});
+
+test("more than one hundred subjects finish in bounded batches without consuming another login", async () => {
+  const f = await socialFixture(true);
+  const otherRole = `cleanup_${randomUUID().replaceAll("-", "")}`;
+  const password = randomBytes(24).toString("hex");
+  const otherUrl = new URL(f.roleUrl); otherUrl.username = otherRole; otherUrl.password = password;
+  const other = new pg.Client({ connectionString: otherUrl.toString(), options: `-c search_path=${f.db.schema}` });
+  try {
+    const subjects = Array.from({ length: 101 }, () => randomUUID());
+    await authorizeCleanup(f);
+    await f.db.c.query(`CREATE ROLE "${otherRole}" LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
+    await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${otherRole}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION finish_cleanup_handover_v1(integer) TO "${otherRole}"`);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'DueDisabledCleanup.v1','DISABLE_CLEANUP',1)`, [otherRole]);
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('INSERT INTO "User"(id,disabled_at) SELECT id,clock_timestamp() FROM unnest($1::uuid[]) id', [subjects]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_jobs".subject_capability(login,subject_id) SELECT $1,id FROM unnest($2::uuid[]) id`, [f.role, subjects]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_jobs".subject_capability(login,subject_id) VALUES ($1,$2)`, [otherRole, subjects[0]]);
+    await other.connect();
+    expect(await f.runtime.$queryRawUnsafe('SELECT finish_cleanup_handover_v1(100)::int completed')).toEqual([{ completed: 100 }]);
+    expect((await f.db.c.query(`SELECT login,count(*)::int n FROM "${f.db.schema}_jobs".subject_capability GROUP BY login ORDER BY login`)).rows).toEqual([
+      { login: otherRole, n: 1 }, { login: f.role, n: 1 },
+    ].sort((a, b) => a.login.localeCompare(b.login)));
+    expect(await f.runtime.$queryRawUnsafe('SELECT finish_cleanup_handover_v1(100)::int completed')).toEqual([{ completed: 1 }]);
+    expect((await f.db.c.query(`SELECT login,count(*)::int n FROM "${f.db.schema}_jobs".subject_capability GROUP BY login`)).rows).toEqual([{ login: otherRole, n: 1 }]);
+    expect((await other.query(`SELECT "${f.db.schema}".finish_cleanup_handover_v1(100)::int completed`)).rows).toEqual([{ completed: 1 }]);
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "${f.db.schema}_jobs".subject_capability`)).rows).toEqual([{ n: 0 }]);
+  } finally {
+    await other.end().catch(() => undefined);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit').catch(() => undefined);
+    await f.db.c.query(`DROP OWNED BY "${otherRole}"; DROP ROLE IF EXISTS "${otherRole}"`).catch(() => undefined);
+    await f.close();
+  }
+});
+
 test.each([true, false])("controlled disable/confirm race commits one terminal truth disableFirst=%s", async disableFirst => {
   const f = await socialFixture(true);
   const winnerDb = new PrismaClient({ adapter: new PrismaPg(f.settings, { schema: f.db.schema }) });
@@ -127,6 +199,31 @@ test.each([true, false])("controlled disable/confirm race commits one terminal t
     expect((await f.db.c.query(`SELECT count(*)::int n FROM "${f.db.schema}_jobs".subject_capability`)).rows[0].n).toBe(0);
   } finally { winner.release(); await Promise.allSettled([first, second]); await Promise.all([winnerDb.$disconnect(), loserDb.$disconnect()]); await f.close(); }
 });
+
+async function seedPendingCopies(f: Awaited<ReturnType<typeof socialFixture>>, count: number) {
+  const rows = Array.from({ length: count }, (_, index) => ({
+    reservation: randomUUID(), revision: randomUUID(), allocation: randomUUID(), receipt: randomUUID(), key: `batch-${index}`,
+  }));
+  const principal = (await f.db.c.query('SELECT principal_id FROM "MutationReceipt" WHERE id=$1', [f.ids.receipt])).rows[0].principal_id;
+  const fixtureTables = ["MutationReceipt", "Reservation", "ReservationRevision", "ReservationAllocation", "Lot"];
+  for (const table of fixtureTables) await f.db.c.query(`ALTER TABLE "${table}" DISABLE TRIGGER USER`);
+  await f.db.c.query('BEGIN');
+  try {
+    await f.db.c.query('UPDATE "Lot" SET quantity=$1 WHERE id=$2', [count + 5, f.ids.lot]);
+    for (const row of rows) {
+      await f.db.c.query('INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome) VALUES ($1,$2,\'Reserve.v1\',$3,$4,\'Reservation\',$5,0,\'ACCEPTED\')', [row.receipt, principal, row.key, "a".repeat(64), row.reservation]);
+      await f.db.c.query('INSERT INTO "Reservation"(id,listing_id,buyer_id,seller_id,variant_id,condition,quantity,agreed_unit_price_cents,status,sold_at,due_at,original_revision_id,current_revision_id,created_receipt_id) VALUES ($1,$2,$3,$4,$5,\'NM\',1,150,\'PENDING\',now(),now()+interval \'720 hours\',$6,$6,$7)', [row.reservation, f.ids.listing, f.ids.buyer, f.ids.seller, f.ids.variant, row.revision, row.receipt]);
+      await f.db.c.query('INSERT INTO "ReservationRevision"(id,reservation_id,revision_no,quantity,agreed_unit_price_cents,effective_cost_total_cents,recorded_quantity,defaulted_quantity,actor_id,cause) VALUES ($1,$2,1,1,150,100,1,0,$3,\'RESERVE\')', [row.revision, row.reservation, f.ids.seller]);
+      await f.db.c.query('INSERT INTO "ReservationAllocation" SELECT $1,$2,$3,id,user_id,variant_id,condition,1,1,unit_cost_cents,cost_provenance,coalesce(unit_cost_cents,0),unit_cost_cents IS NULL,cost_version,version FROM "Lot" WHERE id=$4', [row.allocation, row.reservation, row.revision, f.ids.lot]);
+    }
+    await f.db.c.query('COMMIT');
+  } catch (error) {
+    await f.db.c.query('ROLLBACK');
+    throw error;
+  } finally {
+    for (const table of fixtureTables) await f.db.c.query(`ALTER TABLE "${table}" ENABLE TRIGGER USER`);
+  }
+}
 
 function interruptAfter(db: PrismaClient, needle: string) {
   let reached = false;

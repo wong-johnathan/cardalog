@@ -106,7 +106,7 @@ it("closed claim race/renew and exact job-owner privileges reject raw checkpoint
     await expect(f.a.query('UPDATE "WorkerJob" SET cursor=\'forged\',accepted_count=accepted_count+1')).rejects.toMatchObject({code:"42501"});
     for(const sql of [`SET ROLE "${f.jobOwner}"`,`SELECT * FROM "${f.db.schema}_jobs".capability`,`SELECT "${f.db.schema}_jobs".lease_v1('CLAIM','auto-transfer','x',NULL,NULL,60)`,`SELECT seal_domain_v1('${f.ids.receipt}')`,`SELECT enter_owner_v1('Fixture.v1','${f.ids.seller}','${f.session}','${f.ids.seller}','${f.ids.variant}','escape','${"e".repeat(64)}','${f.ids.receipt}')`]) await expect(f.a.query(sql)).rejects.toMatchObject({code:"42501"});
     await provisionJobOwner(f.db.c,f.db.schema,f.jobOwner,f.guard);
-    await f.db.c.query(`GRANT SELECT(id) ON "User" TO "${f.jobOwner}"`);
+    await f.db.c.query(`GRANT SELECT(email_norm) ON "User" TO "${f.jobOwner}"`);
     await expect(provisionJobOwner(f.db.c,f.db.schema,f.jobOwner,f.guard)).rejects.toThrow("JOB_COLUMN_DRIFT");
   } finally {await f.close();}
 });

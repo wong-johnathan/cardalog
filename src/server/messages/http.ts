@@ -12,12 +12,13 @@ const failure = (status: number, code: string) => response(status, { ok: false, 
 
 // Only the guard's explicit domain denial, never a generic permission outage
 // or arbitrary SQL/error text, becomes a client authorization response.
-function isGuardDenial(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
+function guardDenial(error: unknown): "FORBIDDEN" | "NOT_FOUND" | undefined {
+  if (!error || typeof error !== "object") return;
   const e = error as { meta?: { code?: string; message?: string; driverAdapterError?: { cause?: { originalCode?: string; originalMessage?: string } } } };
   const cause = e.meta?.driverAdapterError?.cause;
-  return (e.meta?.code === "42501" && e.meta.message === "FORBIDDEN")
-    || (cause?.originalCode === "42501" && cause.originalMessage === "FORBIDDEN");
+  const code = e.meta?.code ?? cause?.originalCode;
+  const message = e.meta?.message ?? cause?.originalMessage;
+  return code === "42501" && (message === "FORBIDDEN" || message === "NOT_FOUND") ? message : undefined;
 }
 
 export async function handleMessagesRequest(request: Request, action: MessagesAction, deps: MessagesHttpDependencies): Promise<Response> {
@@ -47,7 +48,9 @@ export async function handleMessagesRequest(request: Request, action: MessagesAc
   } catch (error) {
     if (error instanceof ZodError) return failure(422, "VALIDATION");
     const message = error instanceof Error ? error.message : "";
-    if (message === "FORBIDDEN" || isGuardDenial(error)) return failure(403, "FORBIDDEN");
+    const denial = guardDenial(error);
+    if (message === "FORBIDDEN" || denial === "FORBIDDEN") return failure(403, "FORBIDDEN");
+    if (denial === "NOT_FOUND") return failure(404, "NOT_FOUND");
     if (message === "NOT_FOUND") return failure(404, "NOT_FOUND");
     if (message === "VALIDATION") return failure(422, "VALIDATION");
     if (message === "IDEMPOTENCY_CONFLICT") return failure(409, "IDEMPOTENCY_CONFLICT");

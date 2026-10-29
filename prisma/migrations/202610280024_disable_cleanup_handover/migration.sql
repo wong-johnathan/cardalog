@@ -47,7 +47,8 @@ CREATE FUNCTION @a@.finish_cleanup_handover_v1(max_subjects integer) RETURNS int
 DECLARE subject uuid; completed integer:=0;
 BEGIN
   IF pg_catalog.current_setting('transaction_isolation')<>'read committed'
-    OR max_subjects IS NULL OR max_subjects NOT BETWEEN 1 AND 100
+  THEN RAISE EXCEPTION USING ERRCODE='0A000',MESSAGE='unsupported transaction isolation'; END IF;
+  IF max_subjects IS NULL OR max_subjects NOT BETWEEN 1 AND 100
   THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
   IF NOT EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='DueDisabledCleanup.v1' AND recipe='DISABLE_CLEANUP' AND revision=1) THEN RETURN 0; END IF;
   FOR subject IN
@@ -85,6 +86,21 @@ $fn$,'@a@',a),'@g@',g),'@j@',j);
     ELSIF c.command=''MessageEnquire.v1'' THEN');
   EXECUTE base;
 
+  -- A committed enquiry receipt remains recoverable after its listing closes.
+  -- A closed listing is admitted only for the actor's exact existing command/key
+  -- slot; the kernel still verifies the canonical payload before recovery. New
+  -- keys remain NOT_FOUND and cannot create a receipt or social effect.
+  SELECT pg_catalog.pg_get_functiondef(p.oid) INTO STRICT base
+    FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname=current_schema() AND p.proname='enter_message_v1';
+  IF pg_catalog.strpos(base,'WHERE l.id=listing_id AND l.status=''ACTIVE''')=0 THEN RAISE EXCEPTION '024 enter message source mismatch'; END IF;
+  base:=pg_catalog.replace(base,
+    'WHERE l.id=listing_id AND l.status=''ACTIVE''',
+    'WHERE l.id=listing_id AND (l.status=''ACTIVE'' OR EXISTS(
+       SELECT 1 FROM '||a||'."MutationReceipt" m JOIN '||a||'."MutationPrincipal" p ON p.id=m.principal_id
+        WHERE p.kind=''USER'' AND p.user_id=actor_id AND m.command=cmd AND m.client_key=delivery_key))');
+  EXECUTE base;
+
   -- Admit resolved reports only to the same principal/command/delivery slot.
   -- The kernel verifies canonical hash before finish_recovery; prepare_social
   -- still requires OPEN for every new write. Existing target locks serialize
@@ -97,6 +113,6 @@ $fn$,'@a@',a),'@g@',g),'@j@',j);
     'IF NOT FOUND OR (rstatus<>''OPEN'' AND NOT EXISTS(SELECT 1 FROM '||a||'."MutationReceipt" m JOIN '||a||'."MutationPrincipal" p ON p.id=m.principal_id WHERE p.user_id=actor_id AND p.kind=''USER'' AND m.command=cmd AND m.client_key=delivery_key)) THEN');
 
   EXECUTE base;
-  EXECUTE 'REVOKE ALL ON FUNCTION '||a||'.seal_message_v1(uuid),'||a||'.enter_moderation_v1(text,uuid,uuid,uuid,text,text,uuid) FROM PUBLIC';
+  EXECUTE 'REVOKE ALL ON FUNCTION '||a||'.seal_message_v1(uuid),'||a||'.enter_message_v1(text,uuid,uuid,uuid,uuid,text,text,uuid),'||a||'.enter_moderation_v1(text,uuid,uuid,uuid,text,text,uuid) FROM PUBLIC';
 END $install$;
 COMMIT;

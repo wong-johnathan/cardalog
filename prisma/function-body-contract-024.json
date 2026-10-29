@@ -1,4 +1,13 @@
 {
+  "app.enter_message_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "a9ced77d8eaad08b13fa8883f7a7d3a0a4b1d437dec417a3965551059edb0334"
+  },
   "app.enter_moderation_v1(text,uuid,uuid,uuid,text,text,uuid)": {
     "result": "uuid",
     "language": "plpgsql",
@@ -15,7 +24,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "7fb04e051bc86d65f7a18ffa800c037adf94ce59965487a78da7cacbb916f367"
+    "body_sha256": "25f1052e2d2d3362356382e55d354d4527bae07ee7f4bb28a2584fbdc18b85f1"
   },
   "app.seal_message_v1(uuid)": {
     "result": "void",
