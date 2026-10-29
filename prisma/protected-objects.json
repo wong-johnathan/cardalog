@@ -123,11 +123,18 @@
   "ListingPhoto": {
     "kind": "r",
     "columns": [
+      "byte_size",
+      "etag",
+      "finalized_at",
       "id",
       "label",
       "listing_id",
       "object_key",
-      "position"
+      "position",
+      "upload_revoked_at",
+      "upload_token_consumed_at",
+      "upload_token_expires_at",
+      "upload_token_hash"
     ]
   },
   "Lot": {
