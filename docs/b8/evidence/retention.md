@@ -1,4 +1,7 @@
-# B8 retention — blocked prerequisite inspection, not implementation completion
+# B8 retention — current software handoff and preserved prerequisite history
+
+Current disposition is in the resumed-run section below. The first inspection
+is preserved verbatim as historical evidence, not the current missing-SQL state.
 
 Task t_718224c3, branch cardalog/b8-retention, isolated workspace
 /opt/data/cardalog-team/implementation/worktrees/b8-retention.
@@ -102,3 +105,170 @@ No new behavior change means no red-to-green claim.
 No schema/provisioner/DTO/kernel/B4 edits, migration026, local key backend,
 credentials, paid service, infrastructure installation, remote action, main write,
 publication, deployment, or human-gate transition.
+
+## Resumed run — software implementation complete, not B8 acceptance
+
+Task t_718224c3 / b8-contract-r1. Reused clean evidence checkpoint
+f5b3b04882f8bb0743627dcc5c3485272a2197ae. Read the coordinator's independent
+correction acceptance and explicitly merged exact sole025-owner head
+6da234d79458491ca42e4cdc9157f4e316e2022c using --no-ff. Resulting merge/start
+47189fb6ad70a736db54d1aad71521a629c854d2; ancestry check exit0.
+The five formerly missing SQL seams are now supplied by that parent.
+
+Implementation commits:
+- 5219cd3fc65a9ded52a66412bdc3466ffd16a500: fail-closed orchestration/tests.
+- 8fc75e40e285171face63e0ec355992e80871e6f: self-review correction explicitly
+  allow-lists external suppression-journal facts. This is the EXACT VERIFIED
+  SOURCE SHA. Final handoff adds evidence/docs only; its SHA is on the task.
+
+### Owned changes and integration seams
+
+- key-deadline.ts preserves the original backend interface and unavailable
+  default. New nonce-bound current verification binds subject, key, exact
+  deadline, status, signature and observed time; malformed/false/nonboolean
+  verification, replay, foreign identity, stale (>30s) and future assertions deny.
+  Exact string microseconds are compared without Date rounding. The application
+  clock is only an extra software check; PostgreSQL remains deadline truth.
+- requireRetentionLaunch requires key, envelope and journal readiness, rejects
+  every test double, has no testing override, and runs on the production path of
+  RetentionFinalizationAuthority.prepare before any external effect. The existing
+  production deletion worker also retains its default requireDeadlineAuthority.
+- envelope.ts supplies a separate authenticated-envelope dependency and default
+  UNAVAILABLE writer/open operations. RetentionEnvelopeWriter is passed to
+  PgDeletionRepository; there is no local key, local crypto or fake production
+  ciphertext backend. Real adapters must authenticate subject/evidence/version/
+  key binding and their entire envelope inventory.
+- RetentionFinalizationAuthority implements the existing deletion prepare
+  interface: readiness, envelope inventory, exact event-id schedule, fresh key
+  authentication, minimal journal put, fresh journal authentication. A schedule
+  ACK alone is not evidence. All retained refs must match the subject key; a
+  mismatch denies. Existing DeletionService handles uncertain COMMIT/recovery/
+  quarantine without restamping, even after a possibly successful schedule.
+- RetentionService.read uses the owner's restricted scalar SQL/audit gate,
+  authenticates current key state before AND after external open, and wipes the
+  returned byte buffer if the second gate fails. No new HTTP/operator endpoint,
+  broad raw table grant or application-cleanup dependency was added.
+- RestoreService imports one freshly authenticated external event plus current
+  key state before calling the shared suppression/compaction recipe. Expired
+  subjects require DESTROYED state. It progresses at most one bounded existing
+  recipe per step, preserves imported immutable times and ALWAYS returns sealed.
+  Caller acquires/renews the existing subject lease; discovery is not a lease.
+- Journal worker uses exact event-id redelivery, fresh authenticated current
+  journal state, SQL fenced ACK/retries and primary recovery after uncertain ACK.
+  Only subject/event/effective/purge facts leave through put, not checkpoint,
+  key-ref inventory or reconciliation digest. SQL owns max5/backoff/quarantine.
+- Inventory reconciliation requires a fresh authenticated COMPLETE external
+  manifest exactly matching registered IDs before observing assets. Unknown,
+  duplicate, missing or unregistered assets fail; no truncation. Each observation
+  is authenticated and fenced. Shared registration SQL owns <=30-day backup/
+  object expiry and purge_at+30-day journal expiry/retirement prerequisites.
+- Purge worker uses shared bounded due/purge and abandoned-staging recipes,
+  verifies fresh checkpoint/fence, and does not confuse quarantined staging with
+  completed-retention purge. Physical cleanup verifies exact fresh id/kind/ref/
+  nonce receipts before SQL ACK. External deletion is idempotent by job id;
+  stale/lost ACKs cannot extend deadlines or create a sixth executable attempt.
+
+### Executed commands/results
+
+Local pinned tools were absent initially. Compared pnpm-lock.yaml SHA256 with
+the existing deletion worktree: both
+cd12ed549751b253f1f35bbf85838956214ca1e44c95c0652788b5f0e5205149.
+Copied its existing node_modules using cp -a into THIS worktree, then generated
+the local Prisma client. No install, shared generated-client symlink, package,
+lock/config edit or infrastructure change.
+
+Preserved TDD failures (each command exit1):
+- vitest orchestration test initially failed import before new modules existed
+  (0 tests, not a PostgreSQL/security red): retention-red.log.
+- Partial external inventory was incorrectly allowed to seal: 8 pass/1 fail in
+  retention-adapters-red.log, then complete-manifest enforcement made it green.
+- Wrong staging recipe: 5 pass/1 fail in retention-staging-red.log, now green.
+- Truthy nonboolean verifier: 4 pass/1 fail in retention-malformed-red.log,
+  now strict boolean and nonempty key checks green.
+- Overbroad external journal payload: 5 pass/1 fail in
+  retention-journal-minimum-red.log, now explicit projection green.
+One early cutoff-wipe fixture expected a third clock call although the read has
+two; corrected the injected clock to cross on the second, retaining the denial/
+wipe assertions. One initial tsc exit2 was a widened mock status-string type;
+annotated its return DeadlineAttestation. Subsequent tsc exit0. No test removed.
+
+Focused unit command: node_modules/.bin/vitest run --config vitest.config.ts
+tests/unit/b8-retention-*.test.ts: exit0, 11 pass across2 files, zero fail/skip.
+Initial new PG file: exit0,4 pass/0 fail/0 skip (retention-pg-first.log).
+First broad candidate5219:153 pass/27 files,0 fail/skip (retention-candidate-pg.log).
+
+Final exact-source8fc75e4 commands, in sequence (both exit0):
+
+    CARDALOG_DISPOSABLE_DB=1 node docs/b8/evidence/run-deletion-focused.mjs tests/db/lifecycle/deletion-*.test.ts tests/db/lifecycle/retention-*.test.ts tests/db/schema/*.test.ts
+    node docs/b8/evidence/run-deletion-candidate-gates.mjs
+
+retention-final-pg.log:153 pass,27 files,0 fail/skip. Real pinned PostgreSQL
+170006, disposable loopback cluster/synthetic schemas with real restricted LOGIN;
+exclusive gate waited47ms, quiet window117ms, foreign_work_seen=false,
+gate duration172631ms. Covers new4 adapter tests plus preserved SQL cutoff at
+equality/microseconds/long transaction, committed audit/raw denial, journal
+concurrency/retries/quarantine, inventory/journal retirement, sealed restore,
+bounded rollback/staging/purge and fifth-attempt cleanup regression. Includes
+fresh full migration install and seeded001-024->025 upgrades.
+
+retention-final-gates.log: exact candidate SHA printed;24 historical migrations
+byte-identical; prisma generate, eslint . --max-warnings 0, tsc --noEmit,
+tsc -p tsconfig.worker.json, vitest, next build --webpack, negative filesystem
+test and git diff --check each exit0. Unit335 pass across44 files,0 fail/skip;
+build44 static pages. Gate waited33ms, quiet206ms, foreign_work_seen=false,
+duration150860ms. Negative key test1 pass/0 fail/0 skip: copied key STILL decrypts
+after unlink, so irreversible expiry NOT PROVEN. Negative test bytes unchanged.
+Commands are project-local binaries rather than unavailable pnpm CLI.
+
+Read back unchanged parent SQL hashes:
+- migration025:5674c9600655fbde574b0dd6fa14e083b3b0d62aa98a4180b8048ed9fbad5d22
+- body025:56975ce9ed16af7394174417450f9a9ffa20be7ebd18999267784747638c7f07
+- protected025:d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1
+
+git diff --exit-code against exact6da234d for all prisma, shared DTO, existing
+service/projection, negative-key test and retention-characterization bytes: exit0.
+No schema/provisioner/kernel/B4/shared SQL edits or migration026. No hotspot edits
+beyond the exclusively allocated key-deadline.ts; no concurrent sibling writer.
+
+### Implemented / NON-SECURITY / BLOCKED matrix and limits
+
+| Obligation | Disposition |
+| --- | --- |
+| Orchestration, default fail-closed readiness/read/finalization | IMPLEMENTED; fresh unit and real restricted PostgreSQL tests PASS |
+| Current-clock SQL cutoff, bounded purge/staging, retries/fences, inventory expiry | Parent implementation REUSED; freshly PG verified; software invariants only |
+| Fresh attestation validation, envelope/journal/inventory/cleanup progression | NON-SECURITY doubles only; synthetic byte/callbacks do not sign, encrypt or delete external copies |
+| Restore suppression/credential scrub through compaction | Software PG PASS; always sealed; NOT real backup restoration/unsealing proof |
+| Exact purge_at irreversible key destruction with workers down / backup-copy resistance | P1 BLOCKED; no authorized implementation, no attestation evidence |
+| Actual envelope crypto, non-rewindable journal, object/version/backup expiry/delete | UNAVAILABLE / NOT TESTED; no local substitute |
+| Whole B8, integration, independent QA, release | NOT ACCEPTED; existing downstream lanes must run |
+
+Read denial cannot revoke plaintext already delivered, erase process/swap copies,
+defeat a superuser/raw backup or rewindable clock, or prove exact-deadline key
+destruction. Buffer wiping is best-effort local hygiene, not cryptographic erasure.
+EXTERNAL_VERIFIED is a trusted adapter classification, never itself proof; no such
+adapter is supplied. Every implemented success path authenticates current state
+through that future adapter; tests opt into NON_SECURITY_TEST_DOUBLE explicitly.
+
+There is deliberately NO traffic-unseal API. Complete external journal enumeration
+(including deletions absent from the restored DB), a network-denied restore gate,
+global inventory/stock/FK/clock reconciliation and credential nonresurrection must
+be independently exercised before traffic. Per-event RECONCILED is NOT permission
+to unseal. Restore after destroyed keys with real envelope/compaction also needs
+external disposable proof; synthetic resealing is not a solution to that seam.
+
+Worker functions are bounded callable steps, not a newly installed daemon/timer.
+src/worker/index.ts remains the upstream module-graph stub. Integration owns actual
+worker command/packaging/CI parity; no hourly scheduling or <=1h physical-cleanup
+SLA is established here. Cleanup lost-ACK/stale failures remain fail-closed; same
+opaque job may be redelivered after lease expiry, and a DONE row is not reclaimed.
+No Docker/image/browser/external CI or full combined application DB gate ran in
+this slice. The153-test focus is NOT the whole repository DB acceptance gate.
+
+Remaining P1: human-authorized concrete KMS/HSM/service with independently verified
+non-rewindable irreversible exact deadline (not reversible disable), authenticated
+fresh state, real envelope crypto, finite external journal/backup/version inventory,
+disposable worker-down/copy/restore tests, network gate and independent exact-SHA
+verification. No paid services, credentials, installation, remote/main/push/PR,
+deployment or human-gate action was taken. Existing original B8/release remain
+blocked; complete this SOFTWARE implementation phase only to release integration
+t_7cca9506 then independent QA t_bcf7ecbc. Do not request duplicate same-card review.
