@@ -1,6 +1,6 @@
 # B8 retention — current software handoff and preserved prerequisite history
 
-Current disposition is in the R2 recovery section at the end. The first inspection
+Current disposition is in the R3 multi-journal section at the end. The first inspection
 is preserved verbatim as historical evidence, not the current missing-SQL state.
 
 Task t_718224c3, branch cardalog/b8-retention, isolated workspace
@@ -353,3 +353,100 @@ shared DTO/provisioner/kernel/B4/UI/config edits, install, credentials, external
 service, push/PR, main write, deployment or human-gate action. Changed source
 since92c4f2f is only lifecycle/{retention,restore}.ts and the allocated PG test.
 Completion releases the pre-existing integration lane, not a second review lane.
+
+## R3 multi-journal correction — current handoff (supersedes R2 acceptance claim)
+
+Independent review rejected e49eaf511cec5be694054b264d5a960bb2a8c5bc for a
+remaining multi-JOURNAL deadlock; its R2 restore correction remains preserved.
+The coordinator recorded independent ACCEPT_FOR_RETENTION_REBASE for sole025
+f7410c450ecb8e0239c10c48a33dba168a693f45 before this run resumed.
+
+Explicit merge command, exit0:
+
+    git merge --no-ff f7410c450ecb8e0239c10c48a33dba168a693f45 -m "merge: accepted sole025 multi-journal retirement correction"
+
+Merge SHA 5b619ece04c303d4163cc2bfccb665e6542fe42f, from clean e49eaf5.
+Verified source SHA f613bc53672cd5f5a2d865e1dbfd94046dd29d8b adds only the
+allocated tests/db/lifecycle/retention-orchestration.test.ts regression (63 lines).
+Final handoff commit adds documentation/logs only; exact SHA is in the task handoff.
+No retention-authored migration/schema/shared SQL changes: the exact owner merge
+supplies the atomic full-inventory reseal after terminal JOURNAL retirement.
+
+### New higher-level restricted-LOGIN regression
+
+NON-SECURITY external adapter doubles, real PostgreSQL guarded recipes:
+
+- Register one backup and two expired journals. Authenticate the complete manifest,
+  observe backup deletion and journals PRESENT, then seal the inventory.
+- Invoke reconcileRetentionInventory with journal retirement observations. Its
+  first guarded observation commits normally. A test-only repository wrapper
+  executes the second guarded observation in a real restricted LOGIN transaction,
+  rolls it back and throws an interruption. No alternate production recipe.
+- Assert first retirement persists, second remains byte-for-byte/fence identical
+  to pre-attempt PRESENT state, and the exact complete inventory seal digest is
+  already refreshed. This specifically detects the former seal-loss deadlock.
+- Reject missing terminal ID, duplicate IDs and unknown extra ID before any new
+  observation. Reject stale terminal fence and raw SELECT/UPDATE with42501.
+- Retry through the ordinary repository: only remaining journal is observed;
+  terminal backup/first journal rows and fences stay unchanged; both journals
+  converge to DELETED and returned digest equals exact DB row-aggregate digest.
+  An all-terminal retry still authenticates a fresh complete manifest, performs
+  no observations and preserves rows/digest.
+
+Initial focused command exit1:10 passed/1 failed/0 skipped. The only failure
+was final whole-response equality comparing verified_at, which correctly changes
+on fresh reconciliation. Corrected assertion compares verified/item_count/digest;
+exact rows/fences/digest checks remain. This diagnostic is preserved in
+retention-r3-focused.log. It is NOT the original defect's red evidence: upstream
+deletion-r5-red.log preserves that red->green SQL correction. This run adds tests,
+not a new production behavior change or a fabricated pre-fix execution.
+
+### Fresh final verification (on exact f613bc5 source)
+
+Commands, run serially, both exit0:
+
+    CARDALOG_DISPOSABLE_DB=1 node docs/b8/evidence/run-deletion-focused.mjs tests/db/lifecycle/deletion-*.test.ts tests/db/lifecycle/retention-*.test.ts tests/db/schema/*.test.ts tests/db/transactions/closure-inventory.test.ts tests/db/transactions/function-body-drift.test.ts tests/db/transactions/subject-fence.test.ts > docs/b8/evidence/retention-r3-final-pg.log 2>&1
+    node docs/b8/evidence/run-deletion-candidate-gates.mjs > docs/b8/evidence/retention-r3-final-gates.log 2>&1
+
+- PostgreSQL174/174 across30 files, zero failures/skips, including11 higher-level
+  orchestration tests. Disposable PostgreSQL170006, isolated synthetic schemas
+  and real restricted LOGIN. Fresh/upgrade, cutoff, raw privacy, journal/inventory,
+  restore, purge/queue and additive shared contract regressions pass. Exclusive
+  gate quiet window foreign_work_seen=false; total165915ms. Not the full combined
+  application DB gate; integration still owns that gate.
+- Prisma generate, eslint --max-warnings0, app tsc --noEmit, worker tsc, unit
+ 335/335 across44 files, Next build44 static pages, unchanged negative filesystem
+  test1/1 and git diff --check all exit0; zero test failures/skips. Exclusive gate
+  foreign_work_seen=false; total117698ms. Historical001-024 all BYTE_IDENTICAL.
+- git diff --exit-code f7410c4 HEAD -- prisma:exit0; git diff --exit-code e49eaf5
+  HEAD -- src app tests/lifecycle/key-deadline-checkpoint.mjs:exit0. Existing
+  R2 restore and complete external manifest authentication remain unchanged.
+
+SHA256 readback:
+
+    migration025 64c92524f60c4f9374e28821f693de88f895a1bb595f8c5a26ecf382341913b9
+    body025 22e414e56cf035e89853aa91806d348228b5b712baf4727dfcbbf7bed3649e99
+    protected025 d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1
+    retention-r3-final-pg.log 8feaaacb572ec803fbc7f399354e4806f93af16a1ec2d48c288d7696cff1740e
+    retention-r3-final-gates.log a86985e34fd6c8b08f3988d226ede824da2e0e482d507ef70b20ad2a1d8e00ea
+
+### Current status matrix and next gate
+
+IMPLEMENTED/TESTED: software multi-journal interrupted/retry orchestration against
+accepted owner SQL, fresh complete manifests, exact digest, terminal fences and
+raw ACL negatives; existing R2 restoration guards and default denial preserved.
+NON-SECURITY: synthetic bytes/key/envelope/journal/inventory/cleanup doubles prove
+orchestration, never authenticated external encryption/destruction/asset expiry.
+BLOCKED P1: human-authorized concrete irreversible non-rewindable deadline service
+plus real envelope/current journal/backup/object adapters, disposable worker-down,
+copy/restore integration and independent verification. Defaults stay UNAVAILABLE;
+final launch rejects test doubles. Restore stays sealed, never authorizes traffic.
+DOWNSTREAM: independent exact-SHA correction review BEFORE accepted integration;
+full combined integration, worker/packaging/CI parity, independent QA and human
+release. Existing integration diagnostic5ef272a/run1042 is not accepted. No hourly
+daemon/<=1h physical-cleanup SLA, Docker/image/browser/remote CI or external
+security verification performed here. SQL denial cannot revoke already delivered
+plaintext or defeat raw backups/superusers/rewound clocks. No install, credentials,
+paid service, publication, push, PR, main write, deployment or human-gate action.
+Slice completion releases existing downstream lanes for their assigned gates only,
+not B8 acceptance or release, and does not confer independent self-approval.
