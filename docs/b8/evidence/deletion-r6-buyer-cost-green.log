@@ -1,0 +1,27 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T15:36:10.221Z waited_ms=16
+Quiet suite window verified waited_ms=37 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/lifecycle/deletion-retained-minimum.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 16227[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1362[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1438[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1444[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1184[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1185[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1715[2mms[22m[39m
+   [33m[2m✓[22m[39m seller evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1578[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1246[2mms[22m[39m
+   [33m[2m✓[22m[39m changed minimum digest and envelope failure roll back all source removal and checkpoint [33m 1022[2mms[22m[39m
+   [33m[2m✓[22m[39m original UNKNOWN acceptance and subsequent ZERO/RECORDED reconciliation revisions survive as separate minimum facts [33m 1559[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer current null basis remains distinct from original accepted acquisition cost [33m 1293[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer current 0 basis remains distinct from original accepted acquisition cost [33m 1198[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+[2m   Start at [22m 15:36:11
+[2m   Duration [22m 17.13s[2m (transform 490ms, setup 0ms, import 741ms, tests 16.23s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=18796

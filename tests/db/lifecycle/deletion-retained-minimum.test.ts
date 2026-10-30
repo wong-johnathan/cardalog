@@ -110,3 +110,22 @@ test('original UNKNOWN acceptance and subsequent ZERO/RECORDED reconciliation re
   expect(minimum!.cost_corrections).toHaveLength(2);expect(JSON.stringify(minimum)).not.toContain('SECRET_REASON');
  }finally{await f.close();}
 });
+
+test.each([null,'0'])('buyer current %s basis remains distinct from original accepted acquisition cost',async cents=>{
+ const f=await deletionRuntimeFixture({resale:true});
+ try {
+  const buyer=new DealsService(f.runtime,{user_id:f.ids.buyer,session_id:f.bid},Buffer.alloc(32,1));
+  const l=(await f.db.c.query('SELECT id,version,cost_version FROM "Lot" WHERE user_id=$1',[f.ids.buyer])).rows[0];
+  const s=(await f.db.c.query('SELECT version FROM "StockVersion" WHERE user_id=$1',[f.ids.buyer])).rows[0];
+  const cost=cents===null?{unit_cost:null,cost_provenance:'UNKNOWN' as const}:{unit_cost:{amount_cents:cents,currency:'USD' as const},cost_provenance:'RECORDED_ZERO' as const};
+  const input={lot_id:l.id,expected_stock_version:s.version,expected_lot_version:l.version,expected_cost_version:l.cost_version,cost,reason:'PRIVATE_REASON'};
+  const preview=await buyer.previewCostCorrection(input);await buyer.costCorrection({...input,preview_token:preview.preview_token,idempotency_key:'correct'});
+  let minimum:Json|undefined;
+  const repo=new PgDeletionRepository(f.pool,{async seal(s,id,v,bytes){minimum=JSON.parse(Buffer.from(bytes).toString());return {encrypted_payload:Buffer.from([1]),key_ref:'NON_SECURITY_TEST_DOUBLE'};}});
+  await f.pool.query('SELECT request_deletion_v1($1,$2)',[f.ids.buyer,f.bid]);await f.pool.query('SELECT deletion_acquire_v1($1)',[f.ids.buyer]);
+  const d=await repo.disable(await repo.read(f.ids.buyer));await repo.project(d,1);
+  expect(minimum!.acquisition).toMatchObject({accepted_unit_cost_cents:'150',accepted_cost_provenance:'RECORDED',current_unit_cost_cents:cents,current_cost_provenance:cost.cost_provenance,cost_version:1});
+  expect(minimum!.cost_corrections).toEqual([expect.objectContaining({before_cents:'150',after_cents:cents,after_provenance:cost.cost_provenance})]);
+  expect(minimum).not.toHaveProperty('ledger');expect(minimum).not.toHaveProperty('accepted_revisions');expect(JSON.stringify(minimum)).not.toContain('PRIVATE_REASON');
+ }finally{await f.close();}
+});
