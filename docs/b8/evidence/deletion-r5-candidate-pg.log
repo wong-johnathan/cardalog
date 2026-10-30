@@ -1,0 +1,618 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T09:56:59.806Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/schema/dependencies.test.ts [2m([22m[2m34 tests[22m[2m)[22m[33m 35266[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET condition='LP' (lot identity) [33m 1087[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET condition='LP' (listing reservation composite) [33m 695[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL DELETE FROM "Listing" (listing delete referenced) [33m 803[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL DELETE FROM "Reservation" (reservation delete referenced) [33m 801[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL DELETE FROM "ReservationRevision" (revision delete) [33m 718[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Reservation" SET original_revision_id=gen_random_uuid() (original pointer) [33m 784[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Reservation" SET current_revision_id=gen_random_uuid() (current successor) [33m 1032[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET quantity=-1 (quantity lower bound) [33m 682[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET quantity=1000001 (quantity upper bound) [33m 943[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET unit_cost_cents=NULL,cost_provenance='RECORDED_ZERO' (null recorded zero) [33m 863[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET unit_cost_cents=0,cost_provenance='RECORDED' (positive recorded) [33m 902[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET unit_price_cents=-1 (negative price) [33m 1133[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET currency='EUR' (USD-only sale) [33m 1153[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET quantity=1,status='CLOSED' (closed offer) [33m 853[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "MutationPrincipal" VALUES (gen_random_uuid(),'WORKER',NULL,NULL) (worker null allowlist) [33m 1361[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "MutationPrincipal" VALUES (gen_random_uuid(),'WORKER',NULL,'untrusted.v1') (worker allowlist) [33m 1289[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "ReservationRevision" SELECT gen_random_uuid(),reservation_id,2,quantity,agreed_unit_price_cents,effective_cost_total_cents,recorded_quantity,defaulted_quantity,actor_id,cause,id,NULL,now() FROM "ReservationRevision" (new revision requires complete allocations) [33m 858[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "ReservationAllocation" SELECT gen_random_uuid(),reservation_id,revision_id,lot_id,seller_id,variant_id,'LP',2,1,100,'RECORDED',100,false,0,0 FROM "ReservationAllocation" (allocation composite condition) [33m 1133[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "ReservationAllocation" SELECT gen_random_uuid(),reservation_id,revision_id,lot_id,seller_id,variant_id,condition,2,1,NULL,'UNKNOWN',0,false,0,0 FROM "ReservationAllocation" (allocation default flag) [33m 1214[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "SourceIdentity" SELECT 'POKEMON','fixture','opaque-01','VARIANT',id FROM "Variant" (cross-game mapping) [33m 1302[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "SourceIdentity" VALUES ('MTG','fixture','000opaque','CARD',gen_random_uuid()) (unresolved mapping) [33m 832[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable ReservationRevision [33m 1046[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable ReservationAllocation [33m 1000[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable Transfer [33m 1503[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable SaleAllocation [33m 1195[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable LedgerEntry [33m 1063[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable CostCorrection [33m 1145[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable FinancialCorrection [33m 1060[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable StockAdjustment [33m 1267[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable StockAdjustmentAllocation [33m 1190[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable MutationReceipt [33m 1166[2mms[22m[39m
+   [33m[2m✓[22m[39m reverse mapping guards reject changing/deleting target Card [33m 1531[2mms[22m[39m
+   [33m[2m✓[22m[39m reverse mapping guards reject changing/deleting target Printing [33m 745[2mms[22m[39m
+   [33m[2m✓[22m[39m reverse mapping guards reject changing/deleting target Variant [33m 908[2mms[22m[39m
+ [32m✓[39m tests/db/schema/terminal-fields.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 22896[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid current_revision_id,seller_id,buyer_id -> current_revision_id,buyer_id,seller_id (parties) [33m 1636[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid condition,quantity,agreed_unit_price_cents -> condition,quantity+1,agreed_unit_price_cents (quantity) [33m 1180[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid quantity,agreed_unit_price_cents, -> quantity,agreed_unit_price_cents+1, (buyer price) [33m 1118[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid condition,quantity,agreed_unit_price_cents -> 'LP',quantity,agreed_unit_price_cents (condition) [33m 1094[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid 'BUYER' -> 'WORKER' (cause) [33m 1452[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid condition,quantity,source_unit_cost_cents -> condition,quantity+1,source_unit_cost_cents (quantity) [33m 1013[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid condition,quantity,source_unit_cost_cents -> 'LP',quantity,source_unit_cost_cents (condition) [33m 1128[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid quantity,source_unit_cost_cents,cost_provenance,effective_unit_cost_cents -> quantity,101,cost_provenance,101 (accepted cost) [33m 1133[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid source_unit_cost_cents,cost_provenance,effective_unit_cost_cents,defaulted -> NULL,'UNKNOWN',0,true (accepted provenance) [33m 879[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.seller_id, -> r.buyer_id, (recognition owner) [33m 1121[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid 'SALE' -> 'OTHER' (recognition kind) [33m 1100[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.condition,r.quantity, -> 'LP',r.quantity, (condition) [33m 1216[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.condition,r.quantity, -> r.condition,r.quantity+1, (quantity) [33m 957[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.quantity*r.agreed_unit_price_cents,v.effective_cost_total_cents -> r.quantity*r.agreed_unit_price_cents+1,v.effective_cost_total_cents (proceeds) [33m 1054[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid v.effective_cost_total_cents,r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents -> v.effective_cost_total_cents+1,r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents-1 (accepted cost) [33m 954[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents -> r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents+1 (gross) [33m 1225[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid to_user_id,variant_id -> from_user_id,variant_id (acquisition owner) [33m 1333[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid condition,quantity,buyer_cost_cents -> condition,quantity+1,buyer_cost_cents (acquisition quantity) [33m 995[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid condition,quantity,buyer_cost_cents -> 'LP',quantity,buyer_cost_cents (acquisition condition) [33m 996[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid condition,quantity,buyer_cost_cents -> condition,quantity,buyer_cost_cents+1 (acquisition cost) [33m 1306[2mms[22m[39m
+ [32m✓[39m tests/db/schema/migrations.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 72374[2mms[22m[39m
+   [33m[2m✓[22m[39m deploys full history empty, upgrades 1–3 through 008 then new corrections/bootstrap with pending evidence and preserves SQL-only drift inventory [33m 61012[2mms[22m[39m
+   [33m[2m✓[22m[39m records a failed transactional migration, blocks deploy, and recovers via resolve/forward repair without data deletion [33m 11359[2mms[22m[39m
+ [32m✓[39m tests/db/social/retry-kernel.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 25494[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 enquire recovers an actual committed transaction after lost ACK [33m 2263[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 enquire-duplicate recovers an actual committed transaction after lost ACK [33m 1847[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 send recovers an actual committed transaction after lost ACK [33m 2079[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 moderate recovers an actual committed transaction after lost ACK [33m 2082[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 disable recovers an actual committed transaction after lost ACK [33m 2189[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after INSERT INTO "ModerationAction" leaves no partial effect and same-key retry succeeds [33m 2464[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after UPDATE "Report" leaves no partial effect and same-key retry succeeds [33m 1648[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 HIDE_LISTING rollback after UPDATE "Listing" leaves no partial effect and same-key retry succeeds [33m 2033[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after UPDATE "User" leaves no partial effect and same-key retry succeeds [33m 1893[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after UPDATE "Session" leaves no partial effect and same-key retry succeeds [33m 1790[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after INSERT INTO "MutationReceipt" leaves no partial effect and same-key retry succeeds [33m 1721[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 DISABLE_USER rollback after SELECT seal_write_v1 leaves no partial effect and same-key retry succeeds [33m 1634[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 SQL rejects a service-side redirected target and rolls back the action [33m 1843[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.12310200000001714}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1068.812523}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1449.5862929999998}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1460.5716590000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1535.3103070000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1564.0432850000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1671.1557819999998}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1896.028917}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.011520999999902415}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":761.9778580000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1226.787244}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1238.37104}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1265.1219340000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1285.6630519999999}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1385.388124}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1786.465599}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.006550000000061118}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":976.307393}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1338.9469259999996}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1348.0066989999996}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1371.9813459999996}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1384.2542939999994}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1426.0299529999993}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1663.787397}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.008370999999897322}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":818.0268589999996}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1133.1988659999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1141.433916}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1165.519104}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1177.7615419999993}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1252.0570319999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1475.6939659999998}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.005949999999756983}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":757.8970179999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1095.148509999999}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1102.8653009999998}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1122.4987239999991}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1133.6336429999992}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1187.2393919999995}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1383.6194340000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.004420000001118751}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":731.6011420000013}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1174.830272000001}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1191.7095680000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1230.7905210000008}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1263.72689}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1380.9994400000014}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1599.4463460000006}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.0035800000005110633}
+
+ [32m✓[39m tests/db/social/disable-cleanup.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 23256[2mms[22m[39m
+   [33m[2m✓[22m[39m report-disable hands future-due seller reservations to B4 [33m 2461[2mms[22m[39m
+   [33m[2m✓[22m[39m report-disable hands future-due buyer reservations to B4 [33m 1699[2mms[22m[39m
+   [33m[2m✓[22m[39m disable, session revocation, and cleanup authority roll back atomically [33m 1742[2mms[22m[39m
+   [33m[2m✓[22m[39m completed evidence is byte-preserved while an empty disable handover completes [33m 1612[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted runtime cannot mint cleanup authority and partial cleanup remains resumable [33m 1719[2mms[22m[39m
+   [33m[2m✓[22m[39m cleanup handover helper validates bounds without changing capability or context [33m 1746[2mms[22m[39m
+   [33m[2m✓[22m[39m more than one worker batch is resumable and retains handover authority [33m 6967[2mms[22m[39m
+   [33m[2m✓[22m[39m more than one hundred subjects finish in bounded batches without consuming another login [33m 1438[2mms[22m[39m
+   [33m[2m✓[22m[39m controlled disable/confirm race commits one terminal truth disableFirst=true [33m 1762[2mms[22m[39m
+   [33m[2m✓[22m[39m controlled disable/confirm race commits one terminal truth disableFirst=false [33m 2105[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":969.8015930000001}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1311.3952979999995}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1327.352229}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1328.1110520000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1339.756949999999}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":3458.0138769999994}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":3663.9314510000004}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.003989999999248539}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":688.3358779999999}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1101.1907419999989}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1112.5494049999998}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1112.7579979999991}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1125.2206699999988}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":2233.989180999999}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":2424.5957240000007}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.005769999999756692}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":768.0211789999994}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1191.4431129999975}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1204.8048799999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1235.3112269999983}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1252.0842019999982}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1305.6971109999977}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1628.2183330000007}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.004000000000814907}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":715.770574000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1094.9589870000018}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1103.929849}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1126.438381}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1139.7596170000033}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1339.682348000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1570.3148010000004}
+
+ [32m✓[39m tests/db/transactions/subject-fence.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 19112[2mms[22m[39m
+   [33m[2m✓[22m[39m SUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject [33m 1899[2mms[22m[39m
+   [33m[2m✓[22m[39m disabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time [33m 1788[2mms[22m[39m
+   [33m[2m✓[22m[39m subject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back [33m 1665[2mms[22m[39m
+   [33m[2m✓[22m[39m concurrent absent init holds User-first serialization; loser never creates a second subject fence [33m 1477[2mms[22m[39m
+   [33m[2m✓[22m[39m subject job-only lease cannot escalate to User/domain in later statements or savepoints [33m 1385[2mms[22m[39m
+   [33m[2m✓[22m[39m subject effect and same-key recovery require the actual current held run/fence; checkpoint is once only [33m 1600[2mms[22m[39m
+   [33m[2m✓[22m[39m subject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry [33m 3665[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits [33m 2425[2mms[22m[39m
+   [33m[2m✓[22m[39m subject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command [33m 1629[2mms[22m[39m
+   [33m[2m✓[22m[39m subject isolation, private helper/trigger grants and job-owner compartment rights are fail closed [33m 1571[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 20062[2mms[22m[39m
+   [33m[2m✓[22m[39m exact runtime cutoff predicate is strict at both microsecond deadlines and not frozen by a long transaction [33m 1549[2mms[22m[39m
+   [33m[2m✓[22m[39m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML [33m 1891[2mms[22m[39m
+   [33m[2m✓[22m[39m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny [33m 1782[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement [33m 2346[2mms[22m[39m
+   [33m[2m✓[22m[39m restore suppression scrubs access, reuses compaction and never restamps the imported event [33m 2978[2mms[22m[39m
+   [33m[2m✓[22m[39m multiple expired journals retire across committed interruption and retry without losing verified inventory [33m 2348[2mms[22m[39m
+   [33m[2m✓[22m[39m journal retries are bounded, quarantine is terminal and LOGIN cannot access private executor [33m 1787[2mms[22m[39m
+   [33m[2m✓[22m[39m journal expired claim recovery increments fence and excludes overlapping deliveries [33m 2129[2mms[22m[39m
+   [33m[2m✓[22m[39m abandoned staging is bounded, fenced, transactional and leaves subject quarantined without completion [33m 1745[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed restore with pending truth disables access but cannot bypass ordinary pending/reconciliation gates [33m 1503[2mms[22m[39m
+ [32m✓[39m tests/db/schema/terminal.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 16498[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal receipt and rolls back entire bundle [33m 1848[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal transfer and rolls back entire bundle [33m 1464[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal sale and rolls back entire bundle [33m 1102[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal ledger and rolls back entire bundle [33m 986[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal buyer and rolls back entire bundle [33m 1020[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal terminal and rolls back entire bundle [33m 1078[2mms[22m[39m
+   [33m[2m✓[22m[39m commits exact terminal bundle, then buyer remaining cost/removal changes do not rewrite original transfer or seller ledger [33m 1158[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted Transfer dependency of a completed bundle [33m 961[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted SaleAllocation dependency of a completed bundle [33m 1176[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted LedgerEntry dependency of a completed bundle [33m 1101[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted buyer Lot dependency of a completed bundle [33m 1745[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted terminal Reservation dependency of a completed bundle [33m 1873[2mms[22m[39m
+   [33m[2m✓[22m[39m current quantity uses a successor while original snapshot remains immutable and is not double-counted [33m 981[2mms[22m[39m
+ [32m✓[39m tests/db/schema/retention-provenance.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 9911[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion is rejected with pending seller obligations [33m 1075[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion is rejected with pending buyer obligations [33m 926[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual email instead of starting retention clock [33m 995[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual session instead of starting retention clock [33m 996[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual profile instead of starting retention clock [33m 929[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual token instead of starting retention clock [33m 787[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual sharing instead of starting retention clock [33m 813[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual preference instead of starting retention clock [33m 980[2mms[22m[39m
+   [33m[2m✓[22m[39m month-end retention deadlines and read cutoff remain exact even without physical purge [33m 1200[2mms[22m[39m
+   [33m[2m✓[22m[39m missing and explicit zero reference prices remain distinct; known/zero/unknown cost provenance are valid exact states [33m 1205[2mms[22m[39m
+ [32m✓[39m tests/db/social/read-race.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 19335[2mms[22m[39m
+   [33m[2m✓[22m[39m watermark uses database microseconds and UUID tie-break, tied=true [33m 3389[2mms[22m[39m
+   [33m[2m✓[22m[39m watermark uses database microseconds and UUID tie-break, tied=false [33m 1970[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize text-send, ackFirst=true [33m 2260[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize text-send, ackFirst=false [33m 2011[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize system-send, ackFirst=true [33m 1942[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize system-send, ackFirst=false [33m 2530[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize ordered-acks, ackFirst=true [33m 2115[2mms[22m[39m
+   [33m[2m✓[22m[39m two checked-out connections serialize ordered-acks, ackFirst=false [33m 3113[2mms[22m[39m
+ [32m✓[39m tests/db/schema/writer-privileges.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 10182[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted LOGIN executes exact cost predicate and auth/deal/cost validators without ciphertext or helper rights [33m 1393[2mms[22m[39m
+   [33m[2m✓[22m[39m final validator owners execute a positive PROCESSING terminal bundle and buyer acquisition under restricted LOGIN [33m 1617[2mms[22m[39m
+   [33m[2m✓[22m[39m seeded retention metadata validates without ciphertext rights; invalid retained deadline rejects ordinary auth writes [33m 1486[2mms[22m[39m
+   [33m[2m✓[22m[39m function/column ACL inventory is closed, repeatable, and cannot be shadowed through temp search_path [33m 1161[2mms[22m[39m
+   [33m[2m✓[22m[39m provisioning refuses runtime/owner aliases and cannot commit an existing caller transaction [33m 1165[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual READ UNCOMMITTED before privileged authority; custom GUC cannot attest RC [33m 1030[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual REPEATABLE READ before privileged authority; custom GUC cannot attest RC [33m 1215[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual SERIALIZABLE before privileged authority; custom GUC cannot attest RC [33m 1111[2mms[22m[39m
+ [32m✓[39m tests/db/social/service.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 16822[2mms[22m[39m
+     [33m[2m✓[22m[39m enquiry creates a conversation with a system message and buyer watermark, idempotently [33m 2962[2mms[22m[39m
+     [33m[2m✓[22m[39m a seller cannot enquire on their own listing [33m 1806[2mms[22m[39m
+     [33m[2m✓[22m[39m non-participants cannot send to or read a thread and must not learn it exists [33m 1584[2mms[22m[39m
+     [33m[2m✓[22m[39m participants can message and read; watermark tracks unread [33m 2426[2mms[22m[39m
+     [33m[2m✓[22m[39m a completed participant may leave one review; non-participants cannot [33m 1563[2mms[22m[39m
+     [33m[2m✓[22m[39m references reject self and accept non-self [33m 1677[2mms[22m[39m
+     [33m[2m✓[22m[39m reports are ordinary-user creatable but the queue is operator-only [33m 1575[2mms[22m[39m
+     [33m[2m✓[22m[39m an operator can hide a reported listing; a non-operator cannot act [33m 1615[2mms[22m[39m
+     [33m[2m✓[22m[39m an operator can disable a reported user and revoke their sessions [33m 1610[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-projections.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 5177[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition validates owner independently, never using a neutral private-chain copy [33m 911[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition immutable original quantity is not current remaining quantity [33m 1030[2mms[22m[39m
+   [33m[2m✓[22m[39m two simultaneous acquisition origins cannot be committed [33m 1029[2mms[22m[39m
+   [33m[2m✓[22m[39m detached watermark may only belong to its conversation owner [33m 989[2mms[22m[39m
+   [33m[2m✓[22m[39m journal inventory deadline cannot drift from the committed purge deadline [33m 1215[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-repository.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5101[2mms[22m[39m
+   [33m[2m✓[22m[39m unfinished disable-cleanup capability blocks deletion without starting the clock [33m 1483[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted LOGIN executes closed repository, cannot read raw compartments or mutate projection directly [33m 2022[2mms[22m[39m
+   [33m[2m✓[22m[39m default unavailable envelope refuses destructive compaction without advancing checkpoint [33m 1593[2mms[22m[39m
+ [32m✓[39m tests/db/schema/invariants.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 12153[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Lot" SET quantity=1 at write or deferred commit (overpin) [33m 999[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Listing" SET quantity=4 at write or deferred commit (open offer overflow) [33m 1140[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET quantity=3 at write or deferred commit (current quantity) [33m 882[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET status='PROCESSING' at write or deferred commit (durable processing) [33m 1028[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET status='COMPLETED',completed_at=now(),completed_cause='BUYER' at write or deferred commit (incomplete bundle) [33m 991[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "ReservationRevision" SET effective_cost_total_cents=199 at write or deferred commit (immutable revision) [33m 1190[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects DELETE FROM "ReservationAllocation" at write or deferred commit (immutable allocation) [33m 909[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Lot" SET unit_cost_cents=101,cost_version=1 at write or deferred commit (unaccepted pinned cost) [33m 989[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET due_at=due_at+interval '1 hour' at write or deferred commit (immutable clock) [33m 908[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "ReservationAllocation" SET condition='LP' at write or deferred commit (condition compatibility) [33m 878[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Lot" SET cost_provenance='UNKNOWN' at write or deferred commit (null provenance equivalence) [33m 1067[2mms[22m[39m
+     [33m[2m✓[22m[39m commits circular non-null pointers and cancels without deleting accepted history [33m 1167[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/retention-characterization.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 5606[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2023-08-31T12:34:56.123456Z) [33m 1370[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-08-31T12:34:56.123456Z) [33m 930[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-02-29T00:00:00.000001Z) [33m 1038[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-12-31T23:59:59.999999Z) [33m 1023[2mms[22m[39m
+   [33m[2m✓[22m[39m legacy view denies already-expired rows without cleanup but still uses transaction-start time [33m 1241[2mms[22m[39m
+ [32m✓[39m tests/db/social/retry-route.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 11322[2mms[22m[39m
+   [33m[2m✓[22m[39m T03 real-session new-key and parallel enquiries converge without resetting markers [33m 2898[2mms[22m[39m
+   [33m[2m✓[22m[39m T03 committed enquiry recovers after listing close while changed payload conflicts and a new key has no effects [33m 2310[2mms[22m[39m
+   [33m[2m✓[22m[39m T03 real-session send replay/conflict and disabled counterpart are domain denials [33m 2118[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 real-session committed HIDE_LISTING recovers only matching key/payload and target [33m 2077[2mms[22m[39m
+   [33m[2m✓[22m[39m T05 real-session committed DISABLE_USER recovers only matching key/payload and target [33m 1916[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-state.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 5804[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as seller [33m 1211[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as buyer [33m 1312[2mms[22m[39m
+   [33m[2m✓[22m[39m request cannot be authenticated by another user session [33m 1048[2mms[22m[39m
+   [33m[2m✓[22m[39m closed disable rejects pending role under a real held subject lease [33m 1013[2mms[22m[39m
+   [33m[2m✓[22m[39m closed disable removes identifying auth fields and publishes no completion clock [33m 1214[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-faults.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 6370[2mms[22m[39m
+   [33m[2m✓[22m[39m lost final COMMIT acknowledgement recovers the exact microsecond event without rescheduling [33m 2003[2mms[22m[39m
+   [33m[2m✓[22m[39m concurrent checkpoint contenders commit exactly once; precommit rollback and stale fence leave raw rows intact [33m 2196[2mms[22m[39m
+   [33m[2m✓[22m[39m both participants later deleting removes all owner projections, raw private links and content [33m 2169[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-counterpart-business.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 5707[2mms[22m[39m
+   [33m[2m✓[22m[39m seller deletion after buyer correction and resale preserves current lot, allocation history, future correction and resale [33m 3266[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer deletion preserves seller ledger ID and permits subsequent financial correction without old private chain [33m 2439[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-compaction.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4034[2mms[22m[39m
+   [33m[2m✓[22m[39m closed terminal compaction preserves independent seller counterpart truth [33m 1547[2mms[22m[39m
+   [33m[2m✓[22m[39m closed terminal compaction preserves independent buyer counterpart truth [33m 1281[2mms[22m[39m
+   [33m[2m✓[22m[39m missing envelope rolls back projection and checkpoint atomically [33m 1203[2mms[22m[39m
+ [32m✓[39m tests/db/social/retry-race.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 8525[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection enquiry-new-key recovers committed winner [33m 2601[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection enquiry-same-key recovers committed winner [33m 1838[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection send recovers committed winner [33m 1937[2mms[22m[39m
+   [33m[2m✓[22m[39m T03/T05 forced two-connection moderation recovers committed winner [33m 2147[2mms[22m[39m
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.06348100000013801}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":850.607391}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1173.053793}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1181.9851750000003}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1206.240726}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1221.433743}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1475.3415650000002}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1688.9084230000003}
+
+ [32m✓[39m tests/db/schema/seeded-upgrade.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 3160[2mms[22m[39m
+   [33m[2m✓[22m[39m seeded pre012 history upgrades through every later migration without changing pending pointers, costs or receipts [33m 1466[2mms[22m[39m
+   [33m[2m✓[22m[39m late owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry [33m 1691[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-cleanup-contract.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 3917[2mms[22m[39m
+   [33m[2m✓[22m[39m photo queue uses opaque handle, fenced claim/ack is bounded and cannot be acknowledged by stale worker [33m 1897[2mms[22m[39m
+   [33m[2m✓[22m[39m expired fifth cleanup claim quarantines without returning an executable job or lease [33m 2018[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-compatibility.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2479[2mms[22m[39m
+   [33m[2m✓[22m[39m survivor status and detached thread contain no deleted linkage; detached send denied [33m 2477[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.11409199999991415}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":829.9050699999999}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1291.8466359999998}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1326.5427139999997}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1372.8011179999999}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1391.6476869999997}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1451.784736}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1960.9096009999998}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.007969999999659194}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1257.3106109999999}
+
+ [32m✓[39m tests/db/schema/accepted-costs.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4402[2mms[22m[39m
+   [33m[2m✓[22m[39m all-affected cost acceptance spans two buyers atomically (omit second acceptance=false) [33m 1477[2mms[22m[39m
+   [33m[2m✓[22m[39m all-affected cost acceptance spans two buyers atomically (omit second acceptance=true) [33m 960[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer resale consumes its own agreed-price basis without invalidating either immutable original transfer [33m 1961[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1634.2138359999994}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1645.06306}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1672.80942}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1685.3508129999996}
+
+ [32m✓[39m tests/db/lifecycle/deletion-retention-restore-complete.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2584[2mms[22m[39m
+   [33m[2m✓[22m[39m restore of an already compacted completed snapshot reconciles without restamping [33m 2583[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mFUNCTION_BODY_DRIFT_SIGNATURES {"reached":126,"restored":126,"semantic_replacement":"separate same-signature enter_cost_v1 test; this all-signature check uses body-comment drift"}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":5007.869081999999}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":5223.21523}
+
+ [32m✓[39m tests/db/transactions/function-body-drift.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 7194[2mms[22m[39m
+   [33m[2m✓[22m[39m same-signature same-ACL privileged body replacement fails closed provisioning [33m 1967[2mms[22m[39m
+   [33m[2m✓[22m[39m every final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration [33m 5224[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-worker.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2177[2mms[22m[39m
+   [33m[2m✓[22m[39m production bounded worker disables once then quarantines unavailable envelope without moving clock [33m 2174[2mms[22m[39m
+ [32m✓[39m tests/db/social/read-route.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4625[2mms[22m[39m
+   [33m[2m✓[22m[39m real-session ACKs are monotone, other-party only, and user/thread scoped [33m 2814[2mms[22m[39m
+   [33m[2m✓[22m[39m enquiry SYSTEM event counts for seller and emitted non-RFC identity round-trips through ACK [33m 1809[2mms[22m[39m
+ [32m✓[39m tests/db/social/review-route.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4413[2mms[22m[39m
+   [33m[2m✓[22m[39m T07 real-session review pending/participant/duplicate and authoritative aggregate, pending=true [33m 2253[2mms[22m[39m
+   [33m[2m✓[22m[39m T07 real-session review pending/participant/duplicate and authoritative aggregate, pending=false [33m 2158[2mms[22m[39m
+T06_CAPTURE {"successControlLines":["{\"level\":\"info\",\"event\":\"auth.session_resolve\",\"request_id\":\"privacy-control\",\"outcome\":\"ok\"}"],"routeLines":[],"errorControlLines":["{\"level\":\"error\",\"event\":\"auth.mutation_rejected\",\"request_id\":\"[REDACTED]\",\"outcome\":\"error\"}"],"outboundFetchCalls":0,"actualDatabaseFault":"fixture Session SELECT revoked; all three routes 503 UNAVAILABLE"}
+ [32m✓[39m tests/db/social/privacy-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3363[2mms[22m[39m
+   [33m[2m✓[22m[39m real-session send/report/reference success, replay and refusal have closed logs, metadata and egress [33m 3361[2mms[22m[39m
+ [32m✓[39m tests/db/schema/foundation-upgrade.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 681[2mms[22m[39m
+   [33m[2m✓[22m[39m 012 upgrade revokes renamed wrapper grants at both private helper boundaries [33m 678[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-cutoff-contract.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1973[2mms[22m[39m
+   [33m[2m✓[22m[39m B8 retained SQL view denies within a transaction that spans its deadline [33m 1970[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-upgrade.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1321[2mms[22m[39m
+   [33m[2m✓[22m[39m seeded 001-024 upgrade to 025 preserves terminal business bytes and installs closed entries [33m 1319[2mms[22m[39m
+ [32m✓[39m tests/db/social/report-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2562[2mms[22m[39m
+   [33m[2m✓[22m[39m POST /api/reports hides private-message existence and preserves participant report scope [33m 2561[2mms[22m[39m
+ [32m✓[39m tests/db/social/identity-route.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3235[2mms[22m[39m
+   [33m[2m✓[22m[39m T01 complete real-session thread/send/read identity oracle matrix and report-only operator queue [33m 3233[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.0680009999999811}
+
+[90mstdout[2m | tests/db/schema/adjust-upgrade.test.ts[2m > [22m[2m019 upgrades an existing 017/018 planner preserving owner, ACL and all other code
+[22m[39m019 installed catalogue plan_adjust_v1 body_sha256=98994fd880635a3f611782ff7126b50d99e755f88d01f287750e89ea7db0e6e1
+
+[90mstdout[2m | tests/db/schema/adjust-upgrade.test.ts[2m > [22m[2m019 upgrades an existing 017/018 planner preserving owner, ACL and all other code
+[22m[39m019 installed catalogue admit_v1 body_sha256=7163336ab6b43fe25a93265797df4de1f2bf464627610978ed54c6b82903507d
+
+ [32m✓[39m tests/db/schema/adjust-upgrade.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 599[2mms[22m[39m
+   [33m[2m✓[22m[39m 019 upgrades an existing 017/018 planner preserving owner, ACL and all other code [33m 595[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":794.127764}
+
+ [32m✓[39m tests/db/schema/install.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 243[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1147.4202289999998}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1159.2015889999998}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1183.898897}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1195.0349259999998}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1221.967702}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1394.8341110000001}
+
+ [32m✓[39m tests/db/transactions/closure-inventory.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1400[2mms[22m[39m
+   [33m[2m✓[22m[39m installed table/operation/recipe inventory is closed to observed objects and records actual coverage limits [33m 1398[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m40 passed[39m[22m[90m (40)[39m
+[2m      Tests [22m [1m[32m219 passed[39m[22m[90m (219)[39m
+[2m   Start at [22m 09:57:01
+[2m   Duration [22m 216.35s[2m (transform 2.88s, setup 0ms, import 11.08s, tests 411.34s, environment 10ms)[22m
+
+Suite gate released total_duration_ms=222490
