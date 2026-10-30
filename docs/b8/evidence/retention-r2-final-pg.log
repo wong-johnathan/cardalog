@@ -1,0 +1,230 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T09:31:17.625Z waited_ms=5
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [32m✓[39m tests/db/schema/dependencies.test.ts [2m([22m[2m34 tests[22m[2m)[22m[33m 36413[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET condition='LP' (lot identity) [33m 854[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET condition='LP' (listing reservation composite) [33m 873[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL DELETE FROM "Listing" (listing delete referenced) [33m 1186[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL DELETE FROM "Reservation" (reservation delete referenced) [33m 778[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL DELETE FROM "ReservationRevision" (revision delete) [33m 1122[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Reservation" SET original_revision_id=gen_random_uuid() (original pointer) [33m 1218[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Reservation" SET current_revision_id=gen_random_uuid() (current successor) [33m 993[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET quantity=-1 (quantity lower bound) [33m 940[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET quantity=1000001 (quantity upper bound) [33m 1120[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET unit_cost_cents=NULL,cost_provenance='RECORDED_ZERO' (null recorded zero) [33m 937[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Lot" SET unit_cost_cents=0,cost_provenance='RECORDED' (positive recorded) [33m 1247[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET unit_price_cents=-1 (negative price) [33m 894[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET currency='EUR' (USD-only sale) [33m 1102[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL UPDATE "Listing" SET quantity=1,status='CLOSED' (closed offer) [33m 830[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "MutationPrincipal" VALUES (gen_random_uuid(),'WORKER',NULL,NULL) (worker null allowlist) [33m 999[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "MutationPrincipal" VALUES (gen_random_uuid(),'WORKER',NULL,'untrusted.v1') (worker allowlist) [33m 875[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "ReservationRevision" SELECT gen_random_uuid(),reservation_id,2,quantity,agreed_unit_price_cents,effective_cost_total_cents,recorded_quantity,defaulted_quantity,actor_id,cause,id,NULL,now() FROM "ReservationRevision" (new revision requires complete allocations) [33m 1721[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "ReservationAllocation" SELECT gen_random_uuid(),reservation_id,revision_id,lot_id,seller_id,variant_id,'LP',2,1,100,'RECORDED',100,false,0,0 FROM "ReservationAllocation" (allocation composite condition) [33m 791[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "ReservationAllocation" SELECT gen_random_uuid(),reservation_id,revision_id,lot_id,seller_id,variant_id,condition,2,1,NULL,'UNKNOWN',0,false,0,0 FROM "ReservationAllocation" (allocation default flag) [33m 889[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "SourceIdentity" SELECT 'POKEMON','fixture','opaque-01','VARIANT',id FROM "Variant" (cross-game mapping) [33m 997[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects direct invalid dependency SQL INSERT INTO "SourceIdentity" VALUES ('MTG','fixture','000opaque','CARD',gen_random_uuid()) (unresolved mapping) [33m 874[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable ReservationRevision [33m 1149[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable ReservationAllocation [33m 1393[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable Transfer [33m 1061[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable SaleAllocation [33m 1262[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable LedgerEntry [33m 900[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable CostCorrection [33m 1072[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable FinancialCorrection [33m 1256[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable StockAdjustment [33m 1144[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable StockAdjustmentAllocation [33m 1326[2mms[22m[39m
+   [33m[2m✓[22m[39m both UPDATE and DELETE preserve immutable MutationReceipt [33m 1540[2mms[22m[39m
+   [33m[2m✓[22m[39m reverse mapping guards reject changing/deleting target Card [33m 1063[2mms[22m[39m
+   [33m[2m✓[22m[39m reverse mapping guards reject changing/deleting target Printing [33m 1045[2mms[22m[39m
+   [33m[2m✓[22m[39m reverse mapping guards reject changing/deleting target Variant [33m 953[2mms[22m[39m
+ [32m✓[39m tests/db/schema/terminal-fields.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 23107[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid current_revision_id,seller_id,buyer_id -> current_revision_id,buyer_id,seller_id (parties) [33m 1079[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid condition,quantity,agreed_unit_price_cents -> condition,quantity+1,agreed_unit_price_cents (quantity) [33m 1131[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid quantity,agreed_unit_price_cents, -> quantity,agreed_unit_price_cents+1, (buyer price) [33m 1218[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid condition,quantity,agreed_unit_price_cents -> 'LP',quantity,agreed_unit_price_cents (condition) [33m 1278[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Transfer with invalid 'BUYER' -> 'WORKER' (cause) [33m 1495[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid condition,quantity,source_unit_cost_cents -> condition,quantity+1,source_unit_cost_cents (quantity) [33m 956[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid condition,quantity,source_unit_cost_cents -> 'LP',quantity,source_unit_cost_cents (condition) [33m 1154[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid quantity,source_unit_cost_cents,cost_provenance,effective_unit_cost_cents -> quantity,101,cost_provenance,101 (accepted cost) [33m 1017[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT SaleAllocation with invalid source_unit_cost_cents,cost_provenance,effective_unit_cost_cents,defaulted -> NULL,'UNKNOWN',0,true (accepted provenance) [33m 1114[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.seller_id, -> r.buyer_id, (recognition owner) [33m 1492[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid 'SALE' -> 'OTHER' (recognition kind) [33m 934[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.condition,r.quantity, -> 'LP',r.quantity, (condition) [33m 1120[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.condition,r.quantity, -> r.condition,r.quantity+1, (quantity) [33m 1021[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.quantity*r.agreed_unit_price_cents,v.effective_cost_total_cents -> r.quantity*r.agreed_unit_price_cents+1,v.effective_cost_total_cents (proceeds) [33m 1280[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid v.effective_cost_total_cents,r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents -> v.effective_cost_total_cents+1,r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents-1 (accepted cost) [33m 1159[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT LedgerEntry with invalid r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents -> r.quantity*r.agreed_unit_price_cents-v.effective_cost_total_cents+1 (gross) [33m 968[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid to_user_id,variant_id -> from_user_id,variant_id (acquisition owner) [33m 1119[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid condition,quantity,buyer_cost_cents -> condition,quantity+1,buyer_cost_cents (acquisition quantity) [33m 1360[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid condition,quantity,buyer_cost_cents -> 'LP',quantity,buyer_cost_cents (acquisition condition) [33m 863[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects terminal INSERT Lot with invalid condition,quantity,buyer_cost_cents -> condition,quantity,buyer_cost_cents+1 (acquisition cost) [33m 1341[2mms[22m[39m
+ [32m✓[39m tests/db/schema/migrations.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 66602[2mms[22m[39m
+   [33m[2m✓[22m[39m deploys full history empty, upgrades 1–3 through 008 then new corrections/bootstrap with pending evidence and preserves SQL-only drift inventory [33m 55258[2mms[22m[39m
+   [33m[2m✓[22m[39m records a failed transactional migration, blocks deploy, and recovers via resolve/forward repair without data deletion [33m 11342[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/retention-orchestration.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 20800[2mms[22m[39m
+   [33m[2m✓[22m[39m default backend fails real finalization and read before audit; no retained plaintext or committed deadline [33m 2340[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read integrates fresh authority and envelope only with NON-SECURITY opt-in, raw data remains denied [33m 2226[2mms[22m[39m
+   [33m[2m✓[22m[39m journal delivery retry and physical cleanup receipts use real fences and queues, not deletion proof [33m 2183[2mms[22m[39m
+   [33m[2m✓[22m[39m predeletion restore stays sealed, scrubs credentials through compaction, denies expired read and purges bounded raw bytes [33m 2000[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory retry after partial success authenticates the complete manifest without updating terminal rows [33m 1991[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory can seal backup deletion then retire the journal and retry with unchanged terminal fences [33m 2075[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore applies suppression through the shared gate even before purge is due [33m 1812[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore applies newly imported suppression before reporting reconciliation, including retries [33m 2260[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1997[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1912[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 17636[2mms[22m[39m
+   [33m[2m✓[22m[39m exact runtime cutoff predicate is strict at both microsecond deadlines and not frozen by a long transaction [33m 1865[2mms[22m[39m
+   [33m[2m✓[22m[39m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML [33m 2015[2mms[22m[39m
+   [33m[2m✓[22m[39m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny [33m 2135[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement [33m 1864[2mms[22m[39m
+   [33m[2m✓[22m[39m restore suppression scrubs access, reuses compaction and never restamps the imported event [33m 2195[2mms[22m[39m
+   [33m[2m✓[22m[39m journal retries are bounded, quarantine is terminal and LOGIN cannot access private executor [33m 2362[2mms[22m[39m
+   [33m[2m✓[22m[39m journal expired claim recovery increments fence and excludes overlapping deliveries [33m 1746[2mms[22m[39m
+   [33m[2m✓[22m[39m abandoned staging is bounded, fenced, transactional and leaves subject quarantined without completion [33m 1921[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed restore with pending truth disables access but cannot bypass ordinary pending/reconciliation gates [33m 1529[2mms[22m[39m
+ [32m✓[39m tests/db/schema/terminal.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 15487[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal receipt and rolls back entire bundle [33m 1281[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal transfer and rolls back entire bundle [33m 1340[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal sale and rolls back entire bundle [33m 1180[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal ledger and rolls back entire bundle [33m 937[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal buyer and rolls back entire bundle [33m 1158[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects missing terminal terminal and rolls back entire bundle [33m 947[2mms[22m[39m
+   [33m[2m✓[22m[39m commits exact terminal bundle, then buyer remaining cost/removal changes do not rewrite original transfer or seller ledger [33m 1154[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted Transfer dependency of a completed bundle [33m 967[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted SaleAllocation dependency of a completed bundle [33m 1667[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted LedgerEntry dependency of a completed bundle [33m 1188[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted buyer Lot dependency of a completed bundle [33m 1689[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects changed/deleted terminal Reservation dependency of a completed bundle [33m 978[2mms[22m[39m
+   [33m[2m✓[22m[39m current quantity uses a successor while original snapshot remains immutable and is not double-counted [33m 996[2mms[22m[39m
+ [32m✓[39m tests/db/schema/invariants.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 13543[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Lot" SET quantity=1 at write or deferred commit (overpin) [33m 1166[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Listing" SET quantity=4 at write or deferred commit (open offer overflow) [33m 840[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET quantity=3 at write or deferred commit (current quantity) [33m 1278[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET status='PROCESSING' at write or deferred commit (durable processing) [33m 1216[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET status='COMPLETED',completed_at=now(),completed_cause='BUYER' at write or deferred commit (incomplete bundle) [33m 876[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "ReservationRevision" SET effective_cost_total_cents=199 at write or deferred commit (immutable revision) [33m 1435[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects DELETE FROM "ReservationAllocation" at write or deferred commit (immutable allocation) [33m 1216[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Lot" SET unit_cost_cents=101,cost_version=1 at write or deferred commit (unaccepted pinned cost) [33m 1025[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Reservation" SET due_at=due_at+interval '1 hour' at write or deferred commit (immutable clock) [33m 1810[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "ReservationAllocation" SET condition='LP' at write or deferred commit (condition compatibility) [33m 935[2mms[22m[39m
+     [33m[2m✓[22m[39m rejects UPDATE "Lot" SET cost_provenance='UNKNOWN' at write or deferred commit (null provenance equivalence) [33m 939[2mms[22m[39m
+     [33m[2m✓[22m[39m commits circular non-null pointers and cancels without deleting accepted history [33m 800[2mms[22m[39m
+ [32m✓[39m tests/db/schema/writer-privileges.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 10733[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted LOGIN executes exact cost predicate and auth/deal/cost validators without ciphertext or helper rights [33m 1221[2mms[22m[39m
+   [33m[2m✓[22m[39m final validator owners execute a positive PROCESSING terminal bundle and buyer acquisition under restricted LOGIN [33m 1859[2mms[22m[39m
+   [33m[2m✓[22m[39m seeded retention metadata validates without ciphertext rights; invalid retained deadline rejects ordinary auth writes [33m 1411[2mms[22m[39m
+   [33m[2m✓[22m[39m function/column ACL inventory is closed, repeatable, and cannot be shadowed through temp search_path [33m 1577[2mms[22m[39m
+   [33m[2m✓[22m[39m provisioning refuses runtime/owner aliases and cannot commit an existing caller transaction [33m 1162[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual READ UNCOMMITTED before privileged authority; custom GUC cannot attest RC [33m 1095[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual REPEATABLE READ before privileged authority; custom GUC cannot attest RC [33m 1311[2mms[22m[39m
+   [33m[2m✓[22m[39m rejects actual SERIALIZABLE before privileged authority; custom GUC cannot attest RC [33m 1093[2mms[22m[39m
+ [32m✓[39m tests/db/schema/retention-provenance.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 11126[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion is rejected with pending seller obligations [33m 1636[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion is rejected with pending buyer obligations [33m 1222[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual email instead of starting retention clock [33m 1576[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual session instead of starting retention clock [33m 923[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual profile instead of starting retention clock [33m 875[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual token instead of starting retention clock [33m 869[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual sharing instead of starting retention clock [33m 903[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion completion rejects residual preference instead of starting retention clock [33m 1219[2mms[22m[39m
+   [33m[2m✓[22m[39m month-end retention deadlines and read cutoff remain exact even without physical purge [33m 995[2mms[22m[39m
+   [33m[2m✓[22m[39m missing and explicit zero reference prices remain distinct; known/zero/unknown cost provenance are valid exact states [33m 902[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-faults.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 6361[2mms[22m[39m
+   [33m[2m✓[22m[39m lost final COMMIT acknowledgement recovers the exact microsecond event without rescheduling [33m 2075[2mms[22m[39m
+   [33m[2m✓[22m[39m concurrent checkpoint contenders commit exactly once; precommit rollback and stale fence leave raw rows intact [33m 2036[2mms[22m[39m
+   [33m[2m✓[22m[39m both participants later deleting removes all owner projections, raw private links and content [33m 2247[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-repository.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5757[2mms[22m[39m
+   [33m[2m✓[22m[39m unfinished disable-cleanup capability blocks deletion without starting the clock [33m 1861[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted LOGIN executes closed repository, cannot read raw compartments or mutate projection directly [33m 2391[2mms[22m[39m
+   [33m[2m✓[22m[39m default unavailable envelope refuses destructive compaction without advancing checkpoint [33m 1502[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-projections.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 5818[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition validates owner independently, never using a neutral private-chain copy [33m 1307[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition immutable original quantity is not current remaining quantity [33m 949[2mms[22m[39m
+   [33m[2m✓[22m[39m two simultaneous acquisition origins cannot be committed [33m 1556[2mms[22m[39m
+   [33m[2m✓[22m[39m detached watermark may only belong to its conversation owner [33m 967[2mms[22m[39m
+   [33m[2m✓[22m[39m journal inventory deadline cannot drift from the committed purge deadline [33m 1037[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-counterpart-business.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 5963[2mms[22m[39m
+   [33m[2m✓[22m[39m seller deletion after buyer correction and resale preserves current lot, allocation history, future correction and resale [33m 3671[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer deletion preserves seller ledger ID and permits subsequent financial correction without old private chain [33m 2289[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/retention-characterization.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4953[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2023-08-31T12:34:56.123456Z) [33m 982[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-08-31T12:34:56.123456Z) [33m 987[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-02-29T00:00:00.000001Z) [33m 953[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-12-31T23:59:59.999999Z) [33m 1126[2mms[22m[39m
+   [33m[2m✓[22m[39m legacy view denies already-expired rows without cleanup but still uses transaction-start time [33m 901[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-state.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 5675[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as seller [33m 1034[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as buyer [33m 1263[2mms[22m[39m
+   [33m[2m✓[22m[39m request cannot be authenticated by another user session [33m 1168[2mms[22m[39m
+   [33m[2m✓[22m[39m closed disable rejects pending role under a real held subject lease [33m 1360[2mms[22m[39m
+   [33m[2m✓[22m[39m closed disable removes identifying auth fields and publishes no completion clock [33m 845[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-compaction.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4174[2mms[22m[39m
+   [33m[2m✓[22m[39m closed terminal compaction preserves independent seller counterpart truth [33m 1696[2mms[22m[39m
+   [33m[2m✓[22m[39m closed terminal compaction preserves independent buyer counterpart truth [33m 1252[2mms[22m[39m
+   [33m[2m✓[22m[39m missing envelope rolls back projection and checkpoint atomically [33m 1223[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-cleanup-contract.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4251[2mms[22m[39m
+   [33m[2m✓[22m[39m photo queue uses opaque handle, fenced claim/ack is bounded and cannot be acknowledged by stale worker [33m 2124[2mms[22m[39m
+   [33m[2m✓[22m[39m expired fifth cleanup claim quarantines without returning an executable job or lease [33m 2124[2mms[22m[39m
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.04302100000018072}
+
+ [32m✓[39m tests/db/schema/accepted-costs.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 3478[2mms[22m[39m
+   [33m[2m✓[22m[39m all-affected cost acceptance spans two buyers atomically (omit second acceptance=false) [33m 1076[2mms[22m[39m
+   [33m[2m✓[22m[39m all-affected cost acceptance spans two buyers atomically (omit second acceptance=true) [33m 1439[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer resale consumes its own agreed-price basis without invalidating either immutable original transfer [33m 959[2mms[22m[39m
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":791.849109}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1108.3127620000002}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1118.2336990000001}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1150.093725}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1162.92372}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1383.198145}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1645.0762500000003}
+
+ [32m✓[39m tests/db/schema/seeded-upgrade.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2557[2mms[22m[39m
+   [33m[2m✓[22m[39m seeded pre012 history upgrades through every later migration without changing pending pointers, costs or receipts [33m 908[2mms[22m[39m
+   [33m[2m✓[22m[39m late owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry [33m 1647[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-compatibility.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3020[2mms[22m[39m
+   [33m[2m✓[22m[39m survivor status and detached thread contain no deleted linkage; detached send denied [33m 3018[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-cutoff-contract.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2633[2mms[22m[39m
+   [33m[2m✓[22m[39m B8 retained SQL view denies within a transaction that spans its deadline [33m 2629[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-retention-restore-complete.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1977[2mms[22m[39m
+   [33m[2m✓[22m[39m restore of an already compacted completed snapshot reconciles without restamping [33m 1975[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-worker.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1718[2mms[22m[39m
+   [33m[2m✓[22m[39m production bounded worker disables once then quarantines unavailable envelope without moving clock [33m 1715[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-upgrade.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1269[2mms[22m[39m
+   [33m[2m✓[22m[39m seeded 001-024 upgrade to 025 preserves terminal business bytes and installs closed entries [33m 1265[2mms[22m[39m
+ [32m✓[39m tests/db/schema/foundation-upgrade.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 974[2mms[22m[39m
+   [33m[2m✓[22m[39m 012 upgrade revokes renamed wrapper grants at both private helper boundaries [33m 972[2mms[22m[39m
+[90mstdout[2m | tests/db/schema/adjust-upgrade.test.ts[2m > [22m[2m019 upgrades an existing 017/018 planner preserving owner, ACL and all other code
+[22m[39m019 installed catalogue plan_adjust_v1 body_sha256=98994fd880635a3f611782ff7126b50d99e755f88d01f287750e89ea7db0e6e1
+
+[90mstdout[2m | tests/db/schema/adjust-upgrade.test.ts[2m > [22m[2m019 upgrades an existing 017/018 planner preserving owner, ACL and all other code
+[22m[39m019 installed catalogue admit_v1 body_sha256=7163336ab6b43fe25a93265797df4de1f2bf464627610978ed54c6b82903507d
+
+ [32m✓[39m tests/db/schema/install.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 942[2mms[22m[39m
+     [33m[2m✓[22m[39m installs all identity, stock, receipt and deletion compartments [33m 936[2mms[22m[39m
+ [32m✓[39m tests/db/schema/adjust-upgrade.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1666[2mms[22m[39m
+   [33m[2m✓[22m[39m 019 upgrades an existing 017/018 planner preserving owner, ACL and all other code [33m 1663[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m27 passed[39m[22m[90m (27)[39m
+[2m      Tests [22m [1m[32m159 passed[39m[22m[90m (159)[39m
+[2m   Start at [22m 09:31:18
+[2m   Duration [22m 145.16s[2m (transform 1.47s, setup 0ms, import 5.31s, tests 278.63s, environment 7ms)[22m
+
+Suite gate released total_duration_ms=148106
