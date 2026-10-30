@@ -28,9 +28,9 @@ export async function handleDealsRequest(request: Request, action: DealsAction, 
       if ([...url.searchParams.keys()].some((k) => k !== "reservation_id") || url.searchParams.getAll("reservation_id").length !== 1) return failure(422, "VALIDATION");
       const reservationId = IdSchema.parse(url.searchParams.get("reservation_id"));
       // Buyer-safe by default; the seller path uses a distinct authorized read.
-      const data = await service.statusBuyer(reservationId).catch(() => null);
+      const data = await service.statusBuyerDetail(reservationId).catch(() => null);
       if (!data) {
-        const seller = await service.statusSeller(reservationId).catch(() => null);
+        const seller = await service.statusSellerDetail(reservationId).catch(() => null);
         if (!seller) return failure(404, "NOT_FOUND");
         return response(200, { ok: true, data: seller });
       }

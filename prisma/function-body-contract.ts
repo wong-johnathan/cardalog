@@ -6,6 +6,7 @@ import repair020 from './function-body-contract-020.json';
 import repair021 from './function-body-contract-021.json';
 import repair022 from './function-body-contract-022.json';
 import repair024 from './function-body-contract-024.json';
+import repair025 from './function-body-contract-025.json';
 
 type Attributes={result:string;language:string;kind:string;strict:boolean;leakproof:boolean;parallel:string;body_sha256:string};
 // Migrator-side drift check, not an authorization API. Schema placeholders bind
@@ -19,7 +20,7 @@ export async function assertFunctionBodies(c:pg.Client,schema:string) {
     FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace JOIN pg_catalog.pg_language l ON l.oid=p.prolang WHERE n.nspname IN ($1,$2,$3)`,[schema,`${schema}_guard`,`${schema}_jobs`])).rows;
   // Additive versioned repair; historical hashes stay recorded, but only the
   // latest approved body is accepted on the fully migrated installation.
-  const contract:Readonly<Record<string,Attributes>>={...frozen,...repair019,...repair020,...repair021,...repair022,...repair024};
+  const contract:Readonly<Record<string,Attributes>>={...frozen,...repair019,...repair020,...repair021,...repair022,...repair024,...repair025};
   for(const {scope,signature,body,...attrs} of rows) {
     const key=`${scope}.${normalize(signature).replaceAll(' ','')}`;
     const expected=contract[key];
