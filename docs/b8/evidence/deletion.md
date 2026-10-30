@@ -1,7 +1,9 @@
 # B8 deletion — migration025 implementation handoff
 
 Current continuation supersedes the historical partial-checkpoint claims below.
-Exact candidate SHA is recorded on t_a2d9fb0f completion (and candidate gate log).
+Verified implementation SHA: 556bcce27f8d6885375f0db936f5d0de059a47e5.
+Completion SHA may add only this evidence update and module-load smoke script;
+the exact implementation tree comparison is recorded on t_a2d9fb0f.
 This is a developer slice, NOT independent QA, B8 acceptance or release approval.
 
 Implemented: consolidated 025; guarded independent acquisition/business and
@@ -30,9 +32,12 @@ Executed evidence:
   explicit precommit rollback, lost final COMMIT ACK and both deletion directions.
 - run-deletion-candidate-gates.mjs: serialized byte audit, generation, lint,
   app and worker tsc, unit, Next build, negative file-key test, diff check.
-  Last green before final SQL revoke-order hardening:324 unit/42 files/0 skips,
-  Next44 pages; all commands exit0 (deletion-candidate-gates-second.log).
-  Final exact-candidate rerun is recorded separately on the task.
+  Exact implementation candidate rerun:324 unit/42 files/0 skips, Next44 pages;
+  all commands exit0. Logs: .verification/b8-deletion/exact-candidate-gates.log
+  and exact-candidate-pg.log (138/24/zero skips; PostgreSQL170006). Both exclusive
+  quiet-window executions passed. Compiled worker real Node module-load smoke
+  also exited0: node --conditions=react-server docs/b8/evidence/load-deletion-worker.mjs.
+  Server condition is required by existing server-only imports, not a scheduler.
 - Retained red logs are intentional historical evidence, not current green claims.
   Revoke-order red reproduced a remaining live session row; SQL now removes
   Session/AuthToken atomically before ACCESS_DISABLED. Schema/ACL red inventories
