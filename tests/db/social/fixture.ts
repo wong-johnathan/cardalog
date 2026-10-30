@@ -10,6 +10,7 @@ import { provisionValidatorOwners } from "../../../prisma/provision-validator-ow
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { provisionJobOwner } from "../../../prisma/provision-job-owner";
 import { jobSignatures } from "../../../prisma/provision-job-owner";
+import { provisionDeletionOwner } from "../../../prisma/provision-deletion-owner";
 import { kernelFixture } from "../transactions/kernel-fixture";
 import { observeCommittedWrites } from "../transactions/write-observer";
 import { completionFixture } from "../schema/completion-fixture";
@@ -36,9 +37,9 @@ export async function socialFixture(pending = false) {
   if (!pending) await completionFixture(f.db.c, f.ids);
   await f.db.c.query("COMMIT");
   const suffix = randomUUID().replaceAll("-", "");
-  const role = `sr_${suffix}`, guard = `sg_${suffix}`, job = `sj_${suffix}`;
+  const role = `sr_${suffix}`, guard = `sg_${suffix}`, job = `sj_${suffix}`, deletion = `sx_${suffix}`;
   const validators = { domain: `sd_${suffix}`, catalogue: `sc_${suffix}`, retention: `st_${suffix}` };
-  const roles = [role, guard, job, ...Object.values(validators)];
+  const roles = [role, guard, job, deletion, ...Object.values(validators)];
   const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
   const password = randomBytes(24).toString("hex");
   for (const r of roles) await admin.query(`CREATE ROLE "${r}" ${r === role ? `LOGIN PASSWORD '${password}'` : "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
@@ -59,10 +60,15 @@ export async function socialFixture(pending = false) {
     await provisionValidatorOwners(f.db.c, f.db.schema, validators);
     await provisionGuardOwner(f.db.c, f.db.schema, guard);
     await provisionJobOwner(f.db.c, f.db.schema, job, guard);
+    await provisionDeletionOwner(f.db.c, f.db.schema, deletion);
     await f.db.c.query("BEGIN");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,recipe,1 FROM unnest(ARRAY['MessageEnquire.v1','MessageSend.v1','MessageRead.v1','ReviewCreate.v1','ReferenceCreate.v1','ReportCreate.v1','ModerationAct.v1'],ARRAY['MESSAGE','MESSAGE','MESSAGE','TRUST','TRUST','REPORT','MODERATION']) AS t(cmd,recipe)`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")},${jobSignatures.join(",")} TO "${role}"`);
+    // Migration025's survivor-only read projection and closed ACK entry. No
+    // retention/private-chain rights or direct detached-message DML are granted.
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION detached_ack_v1(uuid,uuid,uuid,uuid,text) TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "CounterpartConversation","CounterpartMessage","CounterpartReadWatermark" TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "Session","User","Variant","Listing","Reservation","MutationPrincipal","MutationReceipt","Conversation","Message","ReadWatermark","Review","Reference","Report","ModerationAction" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","Conversation","Message","ReadWatermark","Review","Reference","Report","ModerationAction" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "ReadWatermark","Report","Listing","User","Session" TO "${role}"`);

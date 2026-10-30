@@ -57,7 +57,7 @@ it('SUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations d
 it('disabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time',async()=>{
  const f=await fixture();try {
   await bootstrap(f);
-  expect((await f.a.query('SELECT * FROM "DeletionRecord"')).rows).toEqual([{subject_id:f.ids.seller,effective_deleted_at:null,purge_at:null,phase:'DISABLED',cursor:null,attempts:0,fence:'0',run_id:null,lease_until:null}]);
+  expect((await f.a.query('SELECT * FROM "DeletionRecord"')).rows).toEqual([{subject_id:f.ids.seller,effective_deleted_at:null,purge_at:null,phase:'DISABLED',cursor:null,attempts:0,fence:'0',run_id:null,lease_until:null,checkpoint_version:'0',reconciliation_digest:null,finalization_event_id:null,failure_status:null,last_error:null,next_attempt:null}]);
   await expect(f.a.query('SELECT * FROM claim_subject_v1($1,60)',[f.ids.buyer])).rejects.toMatchObject({code:'42501'});
  }finally{await f.close();}
 });

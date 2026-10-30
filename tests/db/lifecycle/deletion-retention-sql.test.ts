@@ -126,6 +126,50 @@ test('restore suppression scrubs access, reuses compaction and never restamps th
   await expect(new PgRetentionRepository(f.pool).readCiphertext(f.ids.seller,randomUUID())).rejects.toThrow('RETAINED_READ_DENIED');
  } finally {await f.close();}
 });
+test('multiple expired journals retire across committed interruption and retry without losing verified inventory',async()=>{
+ const f=await deletionRuntimeFixture();try {
+  for(const command of ['RestoreSuppression.v1','RetentionInventory.v1']) await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,$2,'SUBJECT_EFFECT',1)`,[f.role,command]);
+  const retention=new PgRetentionRepository(f.pool);
+  const event={subject_id:f.ids.seller,event_id:randomUUID(),effective_deleted_at:'2025-01-31T12:34:56.123456Z',purge_at:'2025-07-31T12:34:56.123456Z'};
+  await retention.suppressRestore(event,1);
+  await f.pool.query('SELECT deletion_acquire_v1($1)',[f.ids.seller]);
+  const repo=new PgDeletionRepository(f.pool,{async seal(){return {encrypted_payload:Buffer.from([1]),key_ref:'NON_SECURITY_TEST_DOUBLE'};}});
+  const service=new DeletionService(repo);let d=await repo.read(f.ids.seller);
+  for(let n=0;n<100 && d.phase!=='RECONCILING';n++)d=await service.step(d,1);
+  await retention.finishRestore(d);
+  const backup=await retention.registerInventory({id:randomUUID(),kind:'BACKUP',opaque_ref:randomUUID(),subject_id:f.ids.seller,created_at:'2025-07-01T00:00:00.000001Z',expires_at:'2025-07-30T00:00:00.000001Z'});
+  const journals=[];
+  for(let n=0;n<2;n++) {
+   const item=await retention.registerInventory({id:randomUUID(),kind:'JOURNAL',opaque_ref:randomUUID(),subject_id:f.ids.seller,created_at:event.effective_deleted_at,expires_at:'2025-08-30T12:34:56.123456Z'});
+   journals.push(await retention.observeInventory(item.id,item.fence,false));
+  }
+  const ids=[backup.id,...journals.map(j=>j.id)];
+  await expect(retention.reconcileInventory(f.ids.seller,ids)).rejects.toThrow('INVENTORY_UNVERIFIED');
+  await retention.observeInventory(backup.id,backup.fence,true);
+  for(const invalid of [ids.slice(1),[...ids,ids[0]!],[...ids,randomUUID()]]) await expect(retention.reconcileInventory(f.ids.seller,invalid)).rejects.toThrow('INVENTORY_UNVERIFIED');
+  await expect(retention.observeInventory(journals[0]!.id,journals[0]!.fence,true)).rejects.toThrow('JOURNAL_RETIREMENT_BLOCKED');
+  await retention.reconcileInventory(f.ids.seller,ids);
+  const first=await retention.observeInventory(journals[0]!.id,journals[0]!.fence,true);
+  expect((await f.db.c.query(`SELECT s.item_count,s.manifest_digest=encode(sha256(convert_to((SELECT jsonb_agg(to_jsonb(i) ORDER BY id)::text FROM "RetentionInventory" i WHERE i.subject_id=s.subject_id),'UTF8')),'hex') exact_digest FROM "RetentionInventorySeal" s WHERE subject_id=$1`,[f.ids.seller])).rows).toEqual([{item_count:3,exact_digest:true}]);
+  // Pool calls above each commit. Recovery must not depend on the caller
+  // remembering to reconcile between two externally irreversible retirements.
+  await expect(retention.observeInventory(first.id,journals[0]!.fence,true)).rejects.toThrow('STALE_INVENTORY_FENCE');
+  const second=journals[1]!;
+  const beforeRetry=await retention.inventory(f.ids.seller);
+  const c=await f.pool.connect();try {
+   await c.query('BEGIN');await c.query('SELECT retention_observe_inventory_v1($1,$2,true)',[second.id,second.fence]);await c.query('ROLLBACK');
+  }finally{c.release();}
+  expect((await retention.inventory(f.ids.seller)).verified).toBe(true);
+  expect(await retention.inventory(f.ids.seller)).toEqual(beforeRetry);
+  const retired=await retention.observeInventory(second.id,second.fence,true);
+  expect(retired.status).toBe('DELETED');expect(BigInt(retired.fence)).toBe(BigInt(second.fence)+1n);
+  const inventory=await retention.inventory(f.ids.seller);
+  expect(inventory.verified).toBe(true);expect(inventory.items).toHaveLength(3);
+  expect(inventory.items.every(item=>item.status==='DELETED' && item.observed_deleted_at!==null)).toBe(true);
+  await expect(retention.observeInventory(retired.id,second.fence,true)).rejects.toThrow('STALE_INVENTORY_FENCE');
+  for(const sql of ['SELECT * FROM "RetentionInventorySeal"','UPDATE "RetentionInventory" SET status=\'DELETED\'','DELETE FROM "RetentionInventorySeal"']) await expect(f.pool.query(sql)).rejects.toMatchObject({code:'42501'});
+ }finally{await f.close();}
+});
 test('journal retries are bounded, quarantine is terminal and LOGIN cannot access private executor',async()=>{
  const f=await fixture();try {
   for(const sql of ["SELECT retention_enter_v1(gen_random_uuid(),'RETENTION_JOURNAL')","SELECT deletion_write_v1('FinalizationJournalEvent',NULL,'{}')",'SELECT * FROM "RetentionInventory"','DELETE FROM "RetainedEvidence"','UPDATE "RetentionReadAudit" SET read_at=clock_timestamp()']) await expect(f.pool.query(sql)).rejects.toMatchObject({code:'42501'});
