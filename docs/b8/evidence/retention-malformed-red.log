@@ -1,0 +1,47 @@
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/unit/b8-retention-orchestration.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 66[2mms[22m[39m
+   [32m✓[39m default launch, finalization, envelope and restore deny; doubles cannot pass launch[32m 8[2mms[22m[39m
+   [32m✓[39m microsecond deadline parsing does not round equality or accept normalized invalid dates[32m 3[2mms[22m[39m
+   [32m✓[39m fresh nonce-bound current attestation binds subject, key, exact deadline and signature[32m 23[2mms[22m[39m
+[31m   [31m×[31m malformed authenticator results and empty key references never count as verification[39m[32m 24[2mms[22m[39m
+   [32m✓[39m read checks authority before and after decrypt and wipes plaintext when cutoff crosses[32m 5[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-orchestration.test.ts[2m > [22mmalformed authenticator results and empty key references never count as verification
+[31m[1mAssertionError[22m: promise resolved "{ authority: 'NON-SECURITY', …(7) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ {[39m
+[31m+   "authority": "NON-SECURITY",[39m
+[31m+   "key_ref": "test-key",[39m
+[31m+   "nonce": "a5e228bc-f099-43d3-90b9-5d1f748cfad9",[39m
+[31m+   "observed_at": "2026-10-30T00:00:00.123455Z",[39m
+[31m+   "purge_at": "2026-10-30T00:00:00.123456Z",[39m
+[31m+   "signed_attestation": "NON-SECURITY",[39m
+[31m+   "status": "SCHEDULED_IRREVERSIBLE",[39m
+[31m+   "subject_id": "00000000-0000-4000-8000-000000000001",[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/unit/b8-retention-orchestration.test.ts:[2m41:93[22m[39m
+    [90m 39| [39mtest('malformed authenticator results and empty key references never c…
+    [90m 40| [39m [35mconst[39m malformed[33m=[39m[34mbackend[39m()[33m;[39mmalformed[33m.[39mverify[33m=[39m[35masync[39m()[33m=>[39m([32m'yes'[39m [35mas[39m never)[33m;[39m
+    [90m 41| [39m await expect(requireCurrentDeadline(malformed,expected,{now:()=>now,a…
+    [90m   | [39m                                                                                            [31m^[39m
+    [90m 42| [39m await expect(requireCurrentDeadline(backend({key_ref:''}),{...expecte…
+    [90m 43| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 06:21:14
+[2m   Duration [22m 3.53s[2m (transform 1.69s, setup 0ms, import 1.98s, tests 66ms, environment 0ms)[22m
+

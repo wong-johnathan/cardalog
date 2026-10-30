@@ -1,0 +1,48 @@
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/unit/b8-retention-adapters.test.ts [2m([22m[2m6 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 29[2mms[22m[39m
+   [32m✓[39m journal lost external ACK redelivers same event; lost DB ACK recovers without false failure[32m 7[2mms[22m[39m
+   [32m✓[39m all default workers fail before claiming; invalid limit is not clamped[32m 3[2mms[22m[39m
+[31m   [31m×[31m finalization schedules exact event then authenticates fresh key, envelope inventory and current journal[39m[32m 12[2mms[22m[39m
+   [32m✓[39m inventory cannot seal a partial registered set while external manifest contains unknown assets[32m 1[2mms[22m[39m
+   [32m✓[39m cleanup authenticates exact receipt; foreign ref quarantines without logging error payload[32m 2[2mms[22m[39m
+   [32m✓[39m due abandoned staging uses quarantine cleanup, never completed-retention purge[32m 1[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-adapters.test.ts[2m > [22mfinalization schedules exact event then authenticates fresh key, envelope inventory and current journal
+[31m[1mAssertionError[22m: expected last "vi.fn()" call to have been called with [ { subject_id: 'subject', …(3) } ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  [[22m
+[2m    {[22m
+[2m      "effective_deleted_at": "2026-01-01T00:00:00.000001Z",[22m
+[2m      "event_id": "event",[22m
+[31m+     "key_refs": [[39m
+[31m+       "test-key",[39m
+[31m+     ],[39m
+[2m      "purge_at": "2026-07-01T00:00:00.000001Z",[22m
+[31m+     "reconciliation_digest": "digest",[39m
+[2m      "subject_id": "subject",[22m
+[2m    },[22m
+[2m  ][22m
+
+[36m [2m❯[22m tests/unit/b8-retention-adapters.test.ts:[2m36:22[22m[39m
+    [90m 34| [39m await authority.prepare({...event,key_refs:['test-key'],reconciliatio…
+    [90m 35| [39m expect(schedule).toHaveBeenCalledWith({subject_id:event.subject_id,pu…
+    [90m 36| [39m [34mexpect[39m(journal[33m.[39mput)[33m.[39m[34mtoHaveBeenLastCalledWith[39m(event)[33m;[39m
+    [90m   | [39m                     [31m^[39m
+    [90m 37| [39m await expect(authority.prepare({...event,key_refs:['foreign'],reconci…
+    [90m 38| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m5 passed[39m[22m[90m (6)[39m
+[2m   Start at [22m 06:27:31
+[2m   Duration [22m 366ms[2m (transform 130ms, setup 0ms, import 181ms, tests 29ms, environment 0ms)[22m
+
