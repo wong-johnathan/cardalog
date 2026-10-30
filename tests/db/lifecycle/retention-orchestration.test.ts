@@ -182,6 +182,69 @@ test('inventory can seal backup deletion then retire the journal and retry with 
  }finally{await f.close();}
 });
 
+test('two-journal orchestration resumes after committed retirement and rolled-back second observation',async()=>{
+ const f=await historicalFixture();try {
+  const subject=f.ids.seller;
+  const backup=await f.retention.registerInventory({id:randomUUID(),subject_id:subject,kind:'BACKUP',opaque_ref:randomUUID(),created_at:'2025-07-01T00:00:00.000001Z',expires_at:'2025-07-30T00:00:00.000001Z'});
+  const journals:RetentionInventoryItem[]=[];
+  for(let n=0;n<2;n++)journals.push(await f.retention.registerInventory({id:randomUUID(),subject_id:subject,kind:'JOURNAL',opaque_ref:randomUUID(),created_at:f.event.effective_deleted_at,expires_at:'2025-08-30T12:34:56.123456Z'}));
+  const ids=[backup.id,...journals.map(i=>i.id)];
+  let retire=false;
+  const observe=vi.fn(async(item:RetentionInventoryItem,nonce:string)=>({id:item.id,fence:item.fence,deleted:item.kind!=='JOURNAL'||retire,nonce,observed_at:new Date().toISOString(),proof:'NON-SECURITY'}));
+  const manifest=vi.fn(async(subject_id:string,nonce:string)=>({subject_id,nonce,ids,observed_at:new Date().toISOString(),proof:'NON-SECURITY'}));
+  const backend:RetentionInventoryBackend={evidence:'NON_SECURITY_TEST_DOUBLE',readiness:async()=>true,manifest,verifyManifest:async()=>true,observe,verify:async()=>true};
+  const exactSeal=async()=>expect((await f.db.c.query(`SELECT s.item_count,s.manifest_digest=encode(sha256(convert_to((SELECT jsonb_agg(to_jsonb(i) ORDER BY id)::text FROM "RetentionInventory" i WHERE i.subject_id=s.subject_id),'UTF8')),'hex') exact_digest FROM "RetentionInventorySeal" s WHERE subject_id=$1`,[subject])).rows).toEqual([{item_count:3,exact_digest:true}]);
+  expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
+  const sealed=await f.retention.inventory(subject);
+  expect(sealed.items.find(i=>i.id===backup.id)?.status).toBe('DELETED');
+  expect(sealed.items.filter(i=>i.kind==='JOURNAL').map(i=>i.status)).toEqual(['PRESENT','PRESENT']);
+  await exactSeal();
+  retire=true;observe.mockClear();
+  let retired:RetentionInventoryItem|undefined,rolledBack:RetentionInventoryItem|undefined;
+  const interrupted={
+   inventory:(s:string)=>f.retention.inventory(s),
+   reconcileInventory:(s:string,items:readonly string[])=>f.retention.reconcileInventory(s,items),
+   observeInventory:async(id:string,fence:string,deleted:boolean)=>{
+    if(!retired){retired=await f.retention.observeInventory(id,fence,deleted);return retired;}
+    // Real restricted LOGIN transaction executes the second observation, then
+    // rolls back. The first retirement was committed by a separate pool call.
+    const c=await f.pool.connect();try {
+     await c.query('BEGIN');
+     const result=await c.query('SELECT retention_observe_inventory_v1($1,$2,$3) result',[id,fence,deleted]);
+     rolledBack=result.rows[0].result as RetentionInventoryItem;
+     await c.query('ROLLBACK');
+    }finally{c.release();}
+    throw new Error('NON-SECURITY interruption after second observation rollback');
+   },
+  };
+  await expect(reconcileRetentionInventory(interrupted,subject,backend,options)).rejects.toThrow('interruption after second observation rollback');
+  expect(observe).toHaveBeenCalledTimes(2);expect(retired?.status).toBe('DELETED');expect(rolledBack?.status).toBe('DELETED');
+  const partial=await f.retention.inventory(subject);expect(partial.verified).toBe(true);
+  expect(partial.items.find(i=>i.id===retired!.id)).toEqual(retired);
+  const remaining=partial.items.find(i=>i.id===rolledBack!.id)!;
+  expect(remaining).toEqual(sealed.items.find(i=>i.id===remaining.id));expect(remaining.status).toBe('PRESENT');
+  await exactSeal();
+  for(const invalid of [ids.filter(id=>id!==retired!.id),[...ids,ids[0]!],[...ids,randomUUID()]]) {
+   observe.mockClear();
+   await expect(reconcileRetentionInventory(f.retention,subject,{...backend,manifest:async(subject_id,nonce)=>({subject_id,nonce,ids:invalid,observed_at:new Date().toISOString(),proof:'NON-SECURITY'})},options)).rejects.toThrow('INVENTORY_MANIFEST_MISMATCH');
+   expect(observe).not.toHaveBeenCalled();expect(await f.retention.inventory(subject)).toEqual(partial);
+  }
+  await expect(f.retention.observeInventory(retired!.id,sealed.items.find(i=>i.id===retired!.id)!.fence,true)).rejects.toThrow('STALE_INVENTORY_FENCE');
+  for(const sql of ['SELECT * FROM "RetentionInventory"','UPDATE "RetentionInventory" SET status=\'DELETED\''])await expect(f.pool.query(sql)).rejects.toMatchObject({code:'42501'});
+  observe.mockClear();manifest.mockClear();
+  const result=await reconcileRetentionInventory(f.retention,subject,backend,options);
+  expect(result).toMatchObject({verified:true,item_count:3});expect(manifest).toHaveBeenCalledTimes(1);
+  expect(observe).toHaveBeenCalledTimes(1);expect(observe.mock.calls[0]![0]).toEqual(remaining);
+  const finished=await f.retention.inventory(subject);expect(finished.items.every(i=>i.status==='DELETED')).toBe(true);
+  expect(finished.items.find(i=>i.id===backup.id)).toEqual(sealed.items.find(i=>i.id===backup.id));
+  expect(finished.items.find(i=>i.id===retired!.id)).toEqual(retired);await exactSeal();
+  const seal=(await f.db.c.query('SELECT manifest_digest FROM "RetentionInventorySeal" WHERE subject_id=$1',[subject])).rows[0];
+  expect(result.manifest_digest).toBe(seal.manifest_digest);
+  observe.mockClear();manifest.mockClear();expect(await reconcileRetentionInventory(f.retention,subject,backend,options)).toMatchObject({verified:true,item_count:3,manifest_digest:result.manifest_digest});
+  expect(manifest).toHaveBeenCalledTimes(1);expect(observe).not.toHaveBeenCalled();expect(await f.retention.inventory(subject)).toEqual(finished);
+ }finally{await f.close();}
+});
+
 test('DELETED_COMPLETE restore applies suppression through the shared gate even before purge is due',async()=>{
  const f=await fixture();try {
   const d=await f.deletion.read(f.ids.seller),event={subject_id:d.subject_id,event_id:d.finalization_event_id!,effective_deleted_at:d.effective_deleted_at!,purge_at:d.purge_at!};const {key,journal}=authorities(event);
