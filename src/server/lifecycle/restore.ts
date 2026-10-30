@@ -23,8 +23,11 @@ export class RestoreService {
   if(!this.deletion) return {...result,outcome:'SUPPRESSED'};
   const checkpoint=await this.deletion.read(assertion.event.subject_id);
   if(checkpoint.failure_status) throw new Error('RESTORE_QUARANTINED');
-  if(checkpoint.phase==='RECONCILING') await this.repository.finishRestore(checkpoint);
-  else if(checkpoint.phase==='DELETED_COMPLETE') {
+  // Completed snapshots must revalidate raw state and apply the imported
+  // suppression too. Phase/inventory alone cannot establish restore completion.
+  if(checkpoint.phase==='RECONCILING' || checkpoint.phase==='DELETED_COMPLETE' || checkpoint.phase==='PURGED') await this.repository.finishRestore(checkpoint);
+  if(checkpoint.phase==='RECONCILING') return {...result,outcome:'PROGRESSED'};
+  if(checkpoint.phase==='DELETED_COMPLETE') {
    if(deadlineMicros(authorityNow(this.options))<deadlineMicros(assertion.event.purge_at)) return {...result,outcome:'SUPPRESSED'};
    await this.repository.purge(checkpoint,limit);
   }

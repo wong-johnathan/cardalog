@@ -124,3 +124,101 @@ test('predeletion restore stays sealed, scrubs credentials through compaction, d
   expect(await restore.step(event.event_id,1)).toMatchObject({sealed:true,outcome:'RECONCILED'});
  }finally{await f.close();}
 });
+
+test('inventory retry after partial success authenticates the complete manifest without updating terminal rows',async()=>{
+ const f=await fixture();try {
+  const subject=f.ids.seller;
+  const items=[];
+  for(let n=0;n<2;n++)items.push(await f.retention.registerInventory({id:randomUUID(),subject_id:subject,kind:'BACKUP',opaque_ref:randomUUID(),created_at:'2025-07-01T00:00:00.000001Z',expires_at:'2025-07-30T00:00:00.000001Z'}));
+  let calls=0;const observe=vi.fn(async(item:typeof items[number],nonce:string)=>{
+   if(++calls===2)throw new Error('NON-SECURITY partial transport fault');
+   return {id:item.id,fence:item.fence,deleted:true,nonce,observed_at:new Date().toISOString(),proof:'NON-SECURITY'};
+  });
+  const backend:RetentionInventoryBackend={evidence:'NON_SECURITY_TEST_DOUBLE',readiness:async()=>true,
+   manifest:async(subject_id,nonce)=>({subject_id,nonce,ids:items.map(i=>i.id),observed_at:new Date().toISOString(),proof:'NON-SECURITY'}),verifyManifest:async()=>true,observe,verify:async()=>true};
+  await expect(reconcileRetentionInventory(f.retention,subject,backend,options)).rejects.toThrow('partial transport fault');
+  const partial=await f.retention.inventory(subject);expect(partial.verified).toBe(false);
+  const terminal=partial.items.find(i=>i.status==='DELETED')!;expect(terminal).toBeDefined();
+  await expect(f.pool.query('UPDATE "RetentionInventory" SET status=\'DELETED\'')).rejects.toMatchObject({code:'42501'});
+  await expect(reconcileRetentionInventory(f.retention,subject,{...backend,manifest:async(subject_id,nonce)=>({subject_id,nonce,ids:items.filter(i=>i.id!==terminal.id).map(i=>i.id),observed_at:new Date().toISOString(),proof:'NON-SECURITY'})},options)).rejects.toThrow('INVENTORY_MANIFEST_MISMATCH');
+  observe.mockClear();
+  expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
+  expect(observe).toHaveBeenCalledTimes(1);expect(observe.mock.calls[0][0].id).not.toBe(terminal.id);
+  expect((await f.retention.inventory(subject)).items.find(i=>i.id===terminal.id)).toEqual(terminal);
+  observe.mockClear();expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
+  expect(observe).not.toHaveBeenCalled();
+ }finally{await f.close();}
+});
+
+async function historicalFixture() {
+ const f=await fixture(false);
+ try {
+  const event={subject_id:f.ids.seller,event_id:randomUUID(),effective_deleted_at:'2025-01-31T12:34:56.123456Z',purge_at:'2025-07-31T12:34:56.123456Z'};
+  const {key,journal}=authorities(event,true);
+  await f.retention.suppressRestore(event,100);await f.pool.query('SELECT deletion_acquire_v1($1)',[event.subject_id]);
+  let d=await f.deletion.read(event.subject_id);const service=new DeletionService(f.deletion);
+  for(let n=0;n<100 && d.phase!=='RECONCILING';n++)d=await service.step(d,100);
+  expect(d.phase).toBe('RECONCILING');await f.retention.finishRestore(d);
+  expect((await f.deletion.read(event.subject_id)).phase).toBe('DELETED_COMPLETE');
+  return {...f,event,key,journal};
+ }catch(error){await f.close();throw error;}
+}
+
+test('inventory can seal backup deletion then retire the journal and retry with unchanged terminal fences',async()=>{
+ const f=await historicalFixture();try {
+  const subject=f.ids.seller;
+  const backup=await f.retention.registerInventory({id:randomUUID(),subject_id:subject,kind:'BACKUP',opaque_ref:randomUUID(),created_at:'2025-07-01T00:00:00.000001Z',expires_at:'2025-07-30T00:00:00.000001Z'});
+  const journal=await f.retention.registerInventory({id:randomUUID(),subject_id:subject,kind:'JOURNAL',opaque_ref:randomUUID(),created_at:f.event.effective_deleted_at,expires_at:'2025-08-30T12:34:56.123456Z'});
+  let retire=false;const observe=vi.fn(async(item:typeof backup,nonce:string)=>({id:item.id,fence:item.fence,deleted:item.kind!=='JOURNAL'||retire,nonce,observed_at:new Date().toISOString(),proof:'NON-SECURITY'}));
+  const backend:RetentionInventoryBackend={evidence:'NON_SECURITY_TEST_DOUBLE',readiness:async()=>true,
+   manifest:async(subject_id,nonce)=>({subject_id,nonce,ids:[backup.id,journal.id],observed_at:new Date().toISOString(),proof:'NON-SECURITY'}),verifyManifest:async()=>true,observe,verify:async()=>true};
+  expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
+  const first=await f.retention.inventory(subject);expect(first.items.find(i=>i.id===backup.id)?.status).toBe('DELETED');expect(first.items.find(i=>i.id===journal.id)?.status).toBe('PRESENT');
+  retire=true;observe.mockClear();expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
+  expect(observe).toHaveBeenCalledTimes(1);expect(observe.mock.calls[0][0].id).toBe(journal.id);
+  const retired=await f.retention.inventory(subject);expect(retired.items.every(i=>i.status==='DELETED')).toBe(true);
+  observe.mockClear();expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
+  expect(observe).not.toHaveBeenCalled();expect((await f.retention.inventory(subject)).items).toEqual(retired.items);
+ }finally{await f.close();}
+});
+
+test('DELETED_COMPLETE restore applies suppression through the shared gate even before purge is due',async()=>{
+ const f=await fixture();try {
+  const d=await f.deletion.read(f.ids.seller),event={subject_id:d.subject_id,event_id:d.finalization_event_id!,effective_deleted_at:d.effective_deleted_at!,purge_at:d.purge_at!};const {key,journal}=authorities(event);
+  const restore=new RestoreService(f.retention,f.deletion,key,journal,options);
+  expect(await restore.step(event.event_id)).toMatchObject({sealed:true,outcome:'SUPPRESSED'});
+  expect((await f.db.c.query('SELECT status FROM "RestoreSuppression"')).rows).toEqual([{status:'APPLIED'}]);
+  expect(await f.deletion.read(d.subject_id)).toEqual(d);
+ }finally{await f.close();}
+});
+
+test('PURGED restore applies newly imported suppression before reporting reconciliation, including retries',async()=>{
+ const f=await historicalFixture();try {
+  await f.retention.purge(await f.deletion.read(f.ids.seller),100);
+  const d=await f.deletion.read(f.ids.seller);expect(d.phase).toBe('PURGED');
+  await f.retention.reconcileInventory(f.ids.seller,[]);
+  // Migrator-only backup fixture: completed state without the imported journal.
+  await f.db.c.query('ALTER TABLE "RestoreSuppression" DISABLE TRIGGER guard_admit');
+  await f.db.c.query('DELETE FROM "RestoreSuppression"');
+  await f.db.c.query('ALTER TABLE "RestoreSuppression" ENABLE TRIGGER guard_admit');
+  const restore=new RestoreService(f.retention,f.deletion,f.key,f.journal,options);
+  expect(await restore.step(f.event.event_id)).toMatchObject({sealed:true,outcome:'RECONCILED'});
+  expect((await f.db.c.query('SELECT status FROM "RestoreSuppression"')).rows).toEqual([{status:'APPLIED'}]);
+  expect(await restore.step(f.event.event_id)).toMatchObject({sealed:true,outcome:'RECONCILED'});expect(await f.deletion.read(f.ids.seller)).toEqual(d);
+ }finally{await f.close();}
+});
+
+for(const phase of ['DELETED_COMPLETE','PURGED'] as const)test(`${phase} restore rejects resurrected raw staging through RestoreService, never reports reconciliation`,async()=>{
+ const f=await historicalFixture();try {
+  if(phase==='PURGED')await f.retention.purge(await f.deletion.read(f.ids.seller),100);
+  const d=await f.deletion.read(f.ids.seller);expect(d.phase).toBe(phase);
+  await f.retention.reconcileInventory(f.ids.seller,[]);
+  // Deliberately inconsistent backup seeded by migrator only, not runtime DML.
+  await f.db.c.query('ALTER TABLE "DeletionEnvelope" DISABLE TRIGGER guard_admit');
+  await f.db.c.query('INSERT INTO "DeletionEnvelope"(subject_id,phase,opaque_evidence_id,encrypted_payload,key_ref,schema_version) VALUES($1,\'PROJECTING\',$2,$3,\'NON_SECURITY_TEST_DOUBLE\',1)',[f.ids.seller,randomUUID(),Buffer.from([1])]);
+  await f.db.c.query('ALTER TABLE "DeletionEnvelope" ENABLE TRIGGER guard_admit');
+  await expect(f.pool.query('SELECT * FROM "DeletionEnvelope"')).rejects.toMatchObject({code:'42501'});
+  await expect(new RestoreService(f.retention,f.deletion,f.key,f.journal,options).step(f.event.event_id)).rejects.toThrow('DELETION_RAW_REMAINS');
+  expect(await f.deletion.read(f.ids.seller)).toEqual(d);
+ }finally{await f.close();}
+});

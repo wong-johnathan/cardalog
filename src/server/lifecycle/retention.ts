@@ -100,6 +100,10 @@ export async function reconcileRetentionInventory(repository:Pick<PgRetentionRep
  const ids=new Set(manifest.ids);
  if(ids.size!==manifest.ids.length || ids.size!==inventory.items.length || inventory.items.some(item=>!ids.has(item.id))) throw new Error('INVENTORY_MANIFEST_MISMATCH');
  for(const item of inventory.items) {
+  // DELETED is terminal in the guarded SQL contract. Preserve its committed
+  // observation/fence on retry, but authenticate the COMPLETE manifest above
+  // even when every row is terminal; a partial/unknown asset set never seals.
+  if(item.status==='DELETED') continue;
   const nonce=randomUUID();const observed=await backend.observe(item,nonce);
   if(observed.id!==item.id || observed.fence!==item.fence || observed.nonce!==nonce || typeof observed.proof!=='string' || !observed.proof || typeof observed.deleted!=='boolean' || (await backend.verify(observed,item,nonce))!==true) throw new Error('INVALID_INVENTORY_ATTESTATION');
   const now=deadlineMicros(authorityNow(options)),at=deadlineMicros(observed.observed_at);
