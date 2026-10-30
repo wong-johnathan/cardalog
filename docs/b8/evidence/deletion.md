@@ -1,5 +1,10 @@
 # B8 deletion — migration025 implementation handoff
 
+Latest corrected025 retention SQL handoff: [deletion-r3.md](deletion-r3.md),
+verified implementation 5bdbd809c8dd98f24a01a02ba00c82d4a0ac2f59.
+That correction supersedes the SQL deferral below and supplies updated hashes;
+the prior implementation/evidence remains preserved here as history.
+
 Current continuation supersedes the historical partial-checkpoint claims below.
 Verified implementation SHA: 556bcce27f8d6885375f0db936f5d0de059a47e5.
 Completion SHA may add only this evidence update and module-load smoke script;
