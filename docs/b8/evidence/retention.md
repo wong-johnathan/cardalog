@@ -1,6 +1,6 @@
 # B8 retention — current software handoff and preserved prerequisite history
 
-Current disposition is in the resumed-run section below. The first inspection
+Current disposition is in the R2 recovery section at the end. The first inspection
 is preserved verbatim as historical evidence, not the current missing-SQL state.
 
 Task t_718224c3, branch cardalog/b8-retention, isolated workspace
@@ -272,3 +272,84 @@ verification. No paid services, credentials, installation, remote/main/push/PR,
 deployment or human-gate action was taken. Existing original B8/release remain
 blocked; complete this SOFTWARE implementation phase only to release integration
 t_7cca9506 then independent QA t_bcf7ecbc. Do not request duplicate same-card review.
+
+## R2 recovery — reviewed software defects corrected, fresh gates PASS
+
+Supersedes the software candidate92c4f2f above, not its external capability limits.
+Recovered commits preserved without reset/rewrite:
+- 5ed9226a78d081d0647440609af3b21ed48d6cf0 fixes R1/R2 and adds six PG regressions.
+- 0e8f19424396d38b97a138f096c860652fa52c9e types the retry fixtures for strict tsc.
+  This is the exact freshly VERIFIED SOURCE SHA. Final handoff commit adds only
+  docs/log evidence; its exact SHA is recorded in the task transition.
+
+R1: reconcileRetentionInventory authenticates a fresh COMPLETE manifest on every
+call, including all-terminal retries, then skips observation/UPDATE of terminal
+DELETED rows as required by025. Partial progress remains durable; subsequent
+backup-to-journal retirement can proceed without STALE_INVENTORY_FENCE. Tests
+reject an incomplete manifest after partial success and verify terminal fences
+remain identical across retries. Runtime raw UPDATE remains denied.
+
+R2: RestoreService calls shared finishRestore for RECONCILING, DELETED_COMPLETE
+and PURGED before completion/purge/inventory decisions. Completed imported
+suppression must become APPLIED, and raw-state reconciliation must pass. Tests
+cover pre-purge DELETED_COMPLETE, newly imported PURGED suppression/retry, and
+both completed phases rejecting resurrected staging via RestoreService. Broken
+backup state is seeded by migrator-only fixture access; restricted LOGIN cannot
+read it. No production DML bypass or shared SQL change was added. All results
+remain sealed:true; per-event reconciliation never authorizes network unsealing.
+
+### Preserved diagnostics and fresh execution
+
+Recovered retention-r2-red.log: focused real PG exit1,4 passed/6 failed before
+the correction (two STALE_INVENTORY_FENCE, two SCRUBBING instead of APPLIED,
+two raw-state rejections incorrectly resolved). retention-r2-green.log preserves
+focused green. retention-r2-candidate-pg.log preserves159/159 PG on5ed9226.
+retention-r2-candidate-gates.log preserves the first strict tsc exit2 on that
+commit;0e8f194 corrects fixture types without weakening assertions. Quota-wall
+respawns did not discard recovered commits/logs. This recovery added no further
+behavior change and did not repeat the already-preserved red step artificially.
+
+Fresh commands run sequentially on0e8f194, both exit0:
+
+    node docs/b8/evidence/run-deletion-candidate-gates.mjs > docs/b8/evidence/retention-r2-final-gates.log 2>&1
+    CARDALOG_DISPOSABLE_DB=1 node docs/b8/evidence/run-deletion-focused.mjs tests/db/lifecycle/deletion-*.test.ts tests/db/lifecycle/retention-*.test.ts tests/db/schema/*.test.ts > docs/b8/evidence/retention-r2-final-pg.log 2>&1
+
+- Final gates:24 historical migrations BYTE_IDENTICAL; Prisma generate, eslint
+  --max-warnings0, tsc --noEmit, worker tsc, unit335/335 across44 files, Next
+  production build44 static pages, negative filesystem1/1 and diff check all
+  exit0. Zero failed/skipped tests. Exclusive gate waited3ms, quiet6ms,
+  foreign_work_seen=false, duration97647ms.
+- Final PG:159/159 across27 files, zero fail/skip, PostgreSQL170006 disposable
+  loopback cluster, synthetic schemas and real restricted LOGIN. Includes all10
+  orchestration tests, fresh install/upgrade, current-clock cutoff/raw denial,
+  queues/fences/retries and all six R1/R2 regressions. Exclusive gate waited5ms,
+  quiet6ms, foreign_work_seen=false, duration148106ms. Focus is NOT the full
+  combined application DB acceptance gate, which remains integration-owned.
+- git merge-base --is-ancestor6da234d HEAD:exit0; existing explicit merge47189fb
+  remains. git diff --exit-code6da234d HEAD -- prisma:exit0, and negative test
+  comparison against92c4f2f:exit0. All025 hashes remain as recorded above.
+- An audit command first requested nonexistent protected-function-contract-025.json
+  and exited1; corrected read of actual protected-objects-025.json matched the
+  expected d9798fd... hash. This was a filename lookup error, not schema drift.
+
+Final logs SHA256:
+- retention-r2-final-gates.log:3a14d8842db36d74ea17c7f6c142d78be7c715f18f9d5257578337e2fc52310c
+- retention-r2-final-pg.log:64aa9c322ede1185a532c74ea10ea20fef48bb9c3f7b397fd0da2a501a3c58f3
+
+### Current disposition matrix
+
+| Category | Evidence/status |
+| --- | --- |
+| IMPLEMENTED | R1 terminal inventory resume and R2 shared completed-restore validation; real restricted PG regressions and complete local gates PASS |
+| NON-SECURITY | External manifest/key/journal/envelope/delete doubles and synthetic bytes prove orchestration only; no external signatures, encryption, expiry or destruction exercised |
+| BLOCKED P1 | Concrete human-authorized irreversible non-rewindable KMS/HSM/service, real envelope/journal/backup/object adapters, worker-down/copy/restore disposable integration and independent verification |
+| DOWNSTREAM | Exact-head lead integration/full DB/worker packaging/CI parity and independent QA; no B8/release acceptance |
+
+All defaults remain UNAVAILABLE; final-launch readiness rejects doubles. Restore
+has no traffic-unseal API. Read denial cannot revoke delivered plaintext, defeat
+backup/superuser/clock rewind or prove exact-deadline destruction. Worker entry,
+hourly scheduling and <=1h physical SLA remain unproved, as above. No new schema,
+shared DTO/provisioner/kernel/B4/UI/config edits, install, credentials, external
+service, push/PR, main write, deployment or human-gate action. Changed source
+since92c4f2f is only lifecycle/{retention,restore}.ts and the allocated PG test.
+Completion releases the pre-existing integration lane, not a second review lane.

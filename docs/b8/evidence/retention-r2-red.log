@@ -1,0 +1,152 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T06:51:38.130Z waited_ms=24
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/db/lifecycle/retention-orchestration.test.ts [2m([22m[2m10 tests[22m[2m | [22m[31m6 failed[39m[2m)[22m[33m 14335[2mms[22m[39m
+   [33m[2m✓[22m[39m default backend fails real finalization and read before audit; no retained plaintext or committed deadline [33m 1592[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read integrates fresh authority and envelope only with NON-SECURITY opt-in, raw data remains denied [33m 1468[2mms[22m[39m
+   [33m[2m✓[22m[39m journal delivery retry and physical cleanup receipts use real fences and queues, not deletion proof [33m 1730[2mms[22m[39m
+   [33m[2m✓[22m[39m predeletion restore stays sealed, scrubs credentials through compaction, denies expired read and purges bounded raw bytes [33m 1575[2mms[22m[39m
+[31m   [31m×[31m inventory retry after partial success authenticates the complete manifest without updating terminal rows[39m[33m 1330[2mms[22m[39m
+[31m   [31m×[31m inventory can seal backup deletion then retire the journal and retry with unchanged terminal fences[39m[33m 1264[2mms[22m[39m
+[31m   [31m×[31m DELETED_COMPLETE restore applies suppression through the shared gate even before purge is due[39m[33m 1256[2mms[22m[39m
+[31m   [31m×[31m PURGED restore applies newly imported suppression before reporting reconciliation, including retries[39m[33m 1542[2mms[22m[39m
+[31m   [31m×[31m DELETED_COMPLETE restore rejects resurrected raw staging through RestoreService, never reports reconciliation[39m[33m 1306[2mms[22m[39m
+[31m   [31m×[31m PURGED restore rejects resurrected raw staging through RestoreService, never reports reconciliation[39m[33m 1270[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 6 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-orchestration.test.ts[2m > [22minventory retry after partial success authenticates the complete manifest without updating terminal rows
+[31m[1merror[22m: STALE_INVENTORY_FENCE[39m
+[90m [2m❯[22m node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.1/node_modules/pg-pool/index.js:[2m45:11[22m[39m
+[36m [2m❯[22m PgRetentionRepository.call src/server/lifecycle/projection.ts:[2m87:73[22m[39m
+    [90m 85| [39m[35mexport[39m [35mclass[39m [33mPgRetentionRepository[39m {
+    [90m 86| [39m [34mconstructor[39m([35mprivate[39m readonly primary[33m:[39mpg[33m.[39m[33mPool[39m) {}
+    [90m 87| [39m private async call<T>(sql:string,values:unknown[]):Promise<T> {return…
+    [90m   | [39m                                                                        [31m^[39m
+    [90m 88| [39m async readCiphertext(subject:string,evidence:string,request:string=ra…
+    [90m 89| [39m  [subject[33m,[39mevidence[33m,[39mrequest][33m.[39m[34mforEach[39m(id[33m=>[39m[33mIdSchema[39m[33m.[39m[34mparse[39m(id))[33m;[39m
+[90m [2m❯[22m Module.reconcileRetentionInventory src/server/lifecycle/retention.ts:[2m108:3[22m[39m
+[90m [2m❯[22m tests/db/lifecycle/retention-orchestration.test.ts:[2m145:11[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-orchestration.test.ts[2m > [22minventory can seal backup deletion then retire the journal and retry with unchanged terminal fences
+[31m[1merror[22m: STALE_INVENTORY_FENCE[39m
+[90m [2m❯[22m node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.1/node_modules/pg-pool/index.js:[2m45:11[22m[39m
+[36m [2m❯[22m PgRetentionRepository.call src/server/lifecycle/projection.ts:[2m87:73[22m[39m
+    [90m 85| [39m[35mexport[39m [35mclass[39m [33mPgRetentionRepository[39m {
+    [90m 86| [39m [34mconstructor[39m([35mprivate[39m readonly primary[33m:[39mpg[33m.[39m[33mPool[39m) {}
+    [90m 87| [39m private async call<T>(sql:string,values:unknown[]):Promise<T> {return…
+    [90m   | [39m                                                                        [31m^[39m
+    [90m 88| [39m async readCiphertext(subject:string,evidence:string,request:string=ra…
+    [90m 89| [39m  [subject[33m,[39mevidence[33m,[39mrequest][33m.[39m[34mforEach[39m(id[33m=>[39m[33mIdSchema[39m[33m.[39m[34mparse[39m(id))[33m;[39m
+[90m [2m❯[22m Module.reconcileRetentionInventory src/server/lifecycle/retention.ts:[2m108:3[22m[39m
+[90m [2m❯[22m tests/db/lifecycle/retention-orchestration.test.ts:[2m177:43[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-orchestration.test.ts[2m > [22mDELETED_COMPLETE restore applies suppression through the shared gate even before purge is due
+[31m[1mAssertionError[22m: expected [ { status: 'SCRUBBING' } ] to deeply equal [ { status: 'APPLIED' } ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  [[22m
+[2m    {[22m
+[32m-     "status": "APPLIED",[39m
+[31m+     "status": "SCRUBBING",[39m
+[2m    },[22m
+[2m  ][22m
+
+[36m [2m❯[22m tests/db/lifecycle/retention-orchestration.test.ts:[2m190:80[22m[39m
+    [90m188| [39m  const restore=new RestoreService(f.retention,f.deletion,key,journal,…
+    [90m189| [39m  expect(await restore.step(event.event_id)).toMatchObject({sealed:tru…
+    [90m190| [39m  expect((await f.db.c.query('SELECT status FROM "RestoreSuppression"'…
+    [90m   | [39m                                                                               [31m^[39m
+    [90m191| [39m  [34mexpect[39m([35mawait[39m f[33m.[39mdeletion[33m.[39m[34mread[39m(d[33m.[39msubject_id))[33m.[39m[34mtoEqual[39m(d)[33m;[39m
+    [90m192| [39m }[35mfinally[39m{[35mawait[39m f[33m.[39m[34mclose[39m()[33m;[39m}
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-orchestration.test.ts[2m > [22mPURGED restore applies newly imported suppression before reporting reconciliation, including retries
+[31m[1mAssertionError[22m: expected [ { status: 'SCRUBBING' } ] to deeply equal [ { status: 'APPLIED' } ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  [[22m
+[2m    {[22m
+[32m-     "status": "APPLIED",[39m
+[31m+     "status": "SCRUBBING",[39m
+[2m    },[22m
+[2m  ][22m
+
+[36m [2m❯[22m tests/db/lifecycle/retention-orchestration.test.ts:[2m206:80[22m[39m
+    [90m204| [39m  const restore=new RestoreService(f.retention,f.deletion,f.key,f.jour…
+    [90m205| [39m  expect(await restore.step(f.event.event_id)).toMatchObject({sealed:t…
+    [90m206| [39m  expect((await f.db.c.query('SELECT status FROM "RestoreSuppression"'…
+    [90m   | [39m                                                                               [31m^[39m
+    [90m207| [39m  expect(await restore.step(f.event.event_id)).toMatchObject({sealed:t…
+    [90m208| [39m }[35mfinally[39m{[35mawait[39m f[33m.[39m[34mclose[39m()[33m;[39m}
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-orchestration.test.ts[2m > [22mDELETED_COMPLETE restore rejects resurrected raw staging through RestoreService, never reports reconciliation
+[31m[1mAssertionError[22m: promise resolved "{ sealed: true, …(2) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ {[39m
+[31m+   "event_id": "823ebd44-0c69-4808-855e-b9e01bb50118",[39m
+[31m+   "outcome": "PROGRESSED",[39m
+[31m+   "sealed": true,[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/retention-orchestration.test.ts:[2m221:105[22m[39m
+    [90m219| [39m  await f.db.c.query('ALTER TABLE "DeletionEnvelope" ENABLE TRIGGER gu…
+    [90m220| [39m  await expect(f.pool.query('SELECT * FROM "DeletionEnvelope"')).rejec…
+    [90m221| [39m  await expect(new RestoreService(f.retention,f.deletion,f.key,f.journ…
+    [90m   | [39m                                                                                                        [31m^[39m
+    [90m222| [39m  [34mexpect[39m([35mawait[39m f[33m.[39mdeletion[33m.[39m[34mread[39m(f[33m.[39mids[33m.[39mseller))[33m.[39m[34mtoEqual[39m(d)[33m;[39m
+    [90m223| [39m }[35mfinally[39m{[35mawait[39m f[33m.[39m[34mclose[39m()[33m;[39m}
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-orchestration.test.ts[2m > [22mPURGED restore rejects resurrected raw staging through RestoreService, never reports reconciliation
+[31m[1mAssertionError[22m: promise resolved "{ sealed: true, …(2) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ {[39m
+[31m+   "event_id": "fc146bdd-25e8-4a96-95eb-3e964fc4f89d",[39m
+[31m+   "outcome": "RECONCILED",[39m
+[31m+   "sealed": true,[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/retention-orchestration.test.ts:[2m221:105[22m[39m
+    [90m219| [39m  await f.db.c.query('ALTER TABLE "DeletionEnvelope" ENABLE TRIGGER gu…
+    [90m220| [39m  await expect(f.pool.query('SELECT * FROM "DeletionEnvelope"')).rejec…
+    [90m221| [39m  await expect(new RestoreService(f.retention,f.deletion,f.key,f.journ…
+    [90m   | [39m                                                                                                        [31m^[39m
+    [90m222| [39m  [34mexpect[39m([35mawait[39m f[33m.[39mdeletion[33m.[39m[34mread[39m(f[33m.[39mids[33m.[39mseller))[33m.[39m[34mtoEqual[39m(d)[33m;[39m
+    [90m223| [39m }[35mfinally[39m{[35mawait[39m f[33m.[39m[34mclose[39m()[33m;[39m}
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m6 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (10)[39m
+[2m   Start at [22m 06:51:40
+[2m   Duration [22m 15.75s[2m (transform 619ms, setup 0ms, import 1.19s, tests 14.34s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=18387
