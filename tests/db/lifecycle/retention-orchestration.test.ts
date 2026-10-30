@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect,test,vi } from 'vitest';
-import { PgDeletionRepository,PgRetentionRepository } from '../../../src/server/lifecycle/projection';
+import { PgDeletionRepository,PgRetentionRepository,type RetentionInventoryItem } from '../../../src/server/lifecycle/projection';
 import { DeletionService } from '../../../src/server/lifecycle/service';
 import { RetentionService,RetentionFinalizationAuthority,reconcileRetentionInventory,type RetentionJournalBackend,type SuppressionEvent,type RetentionInventoryBackend } from '../../../src/server/lifecycle/retention';
 import { RestoreService } from '../../../src/server/lifecycle/restore';
@@ -128,7 +128,7 @@ test('predeletion restore stays sealed, scrubs credentials through compaction, d
 test('inventory retry after partial success authenticates the complete manifest without updating terminal rows',async()=>{
  const f=await fixture();try {
   const subject=f.ids.seller;
-  const items=[];
+  const items:RetentionInventoryItem[]=[];
   for(let n=0;n<2;n++)items.push(await f.retention.registerInventory({id:randomUUID(),subject_id:subject,kind:'BACKUP',opaque_ref:randomUUID(),created_at:'2025-07-01T00:00:00.000001Z',expires_at:'2025-07-30T00:00:00.000001Z'}));
   let calls=0;const observe=vi.fn(async(item:typeof items[number],nonce:string)=>{
    if(++calls===2)throw new Error('NON-SECURITY partial transport fault');
@@ -143,7 +143,7 @@ test('inventory retry after partial success authenticates the complete manifest 
   await expect(reconcileRetentionInventory(f.retention,subject,{...backend,manifest:async(subject_id,nonce)=>({subject_id,nonce,ids:items.filter(i=>i.id!==terminal.id).map(i=>i.id),observed_at:new Date().toISOString(),proof:'NON-SECURITY'})},options)).rejects.toThrow('INVENTORY_MANIFEST_MISMATCH');
   observe.mockClear();
   expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
-  expect(observe).toHaveBeenCalledTimes(1);expect(observe.mock.calls[0][0].id).not.toBe(terminal.id);
+  expect(observe).toHaveBeenCalledTimes(1);expect(observe.mock.calls[0]![0].id).not.toBe(terminal.id);
   expect((await f.retention.inventory(subject)).items.find(i=>i.id===terminal.id)).toEqual(terminal);
   observe.mockClear();expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
   expect(observe).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ test('inventory can seal backup deletion then retire the journal and retry with 
   expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
   const first=await f.retention.inventory(subject);expect(first.items.find(i=>i.id===backup.id)?.status).toBe('DELETED');expect(first.items.find(i=>i.id===journal.id)?.status).toBe('PRESENT');
   retire=true;observe.mockClear();expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
-  expect(observe).toHaveBeenCalledTimes(1);expect(observe.mock.calls[0][0].id).toBe(journal.id);
+  expect(observe).toHaveBeenCalledTimes(1);expect(observe.mock.calls[0]![0].id).toBe(journal.id);
   const retired=await f.retention.inventory(subject);expect(retired.items.every(i=>i.status==='DELETED')).toBe(true);
   observe.mockClear();expect((await reconcileRetentionInventory(f.retention,subject,backend,options)).verified).toBe(true);
   expect(observe).not.toHaveBeenCalled();expect((await f.retention.inventory(subject)).items).toEqual(retired.items);
