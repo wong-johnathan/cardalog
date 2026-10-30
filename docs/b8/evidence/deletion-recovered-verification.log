@@ -1,0 +1,32 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T23:21:02.556Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/lifecycle/deletion-projections.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4544[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition validates owner independently, never using a neutral private-chain copy [33m 1074[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition immutable original quantity is not current remaining quantity [33m 753[2mms[22m[39m
+   [33m[2m✓[22m[39m two simultaneous acquisition origins cannot be committed [33m 820[2mms[22m[39m
+   [33m[2m✓[22m[39m detached watermark may only belong to its conversation owner [33m 772[2mms[22m[39m
+   [33m[2m✓[22m[39m journal inventory deadline cannot drift from the committed purge deadline [33m 1122[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-state.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4626[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as seller [33m 818[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as buyer [33m 1061[2mms[22m[39m
+   [33m[2m✓[22m[39m request cannot be authenticated by another user session [33m 764[2mms[22m[39m
+   [33m[2m✓[22m[39m closed disable rejects pending role under a real held subject lease [33m 853[2mms[22m[39m
+   [33m[2m✓[22m[39m closed disable removes identifying auth fields and publishes no completion clock [33m 1127[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/retention-characterization.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 2966[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2023-08-31T12:34:56.123456Z) [33m 650[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-08-31T12:34:56.123456Z) [33m 570[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-02-29T00:00:00.000001Z) [33m 623[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-12-31T23:59:59.999999Z) [33m 558[2mms[22m[39m
+   [33m[2m✓[22m[39m legacy view denies already-expired rows without cleanup but still uses transaction-start time [33m 562[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m15 passed[39m[22m[90m (15)[39m
+[2m   Start at [22m 23:21:03
+[2m   Duration [22m 8.15s[2m (transform 118ms, setup 0ms, import 286ms, tests 12.14s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=9768

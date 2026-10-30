@@ -1,4 +1,93 @@
-# B8 deletion — current partial checkpoint (NOT implementation completion)
+# B8 deletion — migration025 implementation handoff
+
+Current continuation supersedes the historical partial-checkpoint claims below.
+Exact candidate SHA is recorded on t_a2d9fb0f completion (and candidate gate log).
+This is a developer slice, NOT independent QA, B8 acceptance or release approval.
+
+Implemented: consolidated 025; guarded independent acquisition/business and
+detached conversation projections; dedicated NOLOGIN owner; exact-row private
+executor with current fence/CAS; bounded repository; authenticated CSRF request
+route; callable one-step worker; default envelope/finalization refusal; six UTC
+calendar-month microsecond finalization; exact-event lost-ACK recovery. Surviving
+lot cost corrections/resales and seller financial corrections execute through
+the existing real services after compaction. Both later deleting removes the
+last owner projection. Photos enqueue opaque photo handles, NOT legacy keys
+embedding subject/listing identity. External adapter must resolve staging/final
+versions; missing inventory remains sealed, never a fabricated deletion ACK.
+
+Migration SHA256: f7d330ca14f3f6dc6d2612600ed658adfaa87374694210563966f191c62e2c94.
+025 body manifest SHA256: 70e1e3c5d4d31b682ee5b7206923efd452141cd260b3d3a6eb2422297babb7d3.
+025 protected objects SHA256: 17a5bbaa84f585c76f78fdf301b41c2ed45d0876702a0da7807003103ccc7e20.
+Historical001–024 checked against PREREQUISITES.json, unchanged. Accepted
+022–024 manifests are unchanged; function-body-contract.ts composes additive025.
+
+Executed evidence:
+- run-deletion-artifacts.mjs: exit0, real disposable PostgreSQL170006.
+- Final focused lifecycle + all schema tests: exit0,138 pass/24 files/0 skips,
+  deletion-candidate-pg-green.log. Exclusive gate/quiet window, no foreign work.
+  Includes empty installs, seeded024->025 upgrade, calendar/non-UTC/microseconds,
+  long transaction cutoff, real restricted LOGIN raw denial, concurrent CAS,
+  explicit precommit rollback, lost final COMMIT ACK and both deletion directions.
+- run-deletion-candidate-gates.mjs: serialized byte audit, generation, lint,
+  app and worker tsc, unit, Next build, negative file-key test, diff check.
+  Last green before final SQL revoke-order hardening:324 unit/42 files/0 skips,
+  Next44 pages; all commands exit0 (deletion-candidate-gates-second.log).
+  Final exact-candidate rerun is recorded separately on the task.
+- Retained red logs are intentional historical evidence, not current green claims.
+  Revoke-order red reproduced a remaining live session row; SQL now removes
+  Session/AuthToken atomically before ACCESS_DISABLED. Schema/ACL red inventories
+  were updated additively for nine new guarded tables and closed025 entries,
+  without deleting ordinary guard negatives. Initial worker tsc extension error
+  was fixed with NodeNext .js imports and direct existing authority readiness.
+
+Shared API for retention (must merge exact completion SHA, not branch tip):
+- PgDeletionRepository in src/server/lifecycle/projection.ts implements the
+  DeletionRepository interface in service.ts: read, disable, project(limit1..100),
+  reconcile, finalize(prepare), recoverFinalization, quarantine. Envelope writer
+  seal(subjectId,opaqueId,1,Uint8Array) returns ciphertext+key_ref. Default throws;
+  no encryption implementation is supplied. Plaintext buffer is zeroed finally.
+- DeletionCheckpoint has decimal-string fence/version and exact UTC microsecond
+  timestamp strings. Never use Date/millisecond round trips as deadline truth.
+- All exact SQL signatures: prisma/deletion-contract.ts. Internal signatures
+  and deletion_context must NEVER be granted to LOGIN. provisionDeletionOwner
+  is separate from product registration; install025 before enabling writers.
+- DeletionEnvelope PK(subject_id,phase,opaque_evidence_id), ciphertext/key_ref/
+  schema_version1; no ordinary SELECT. Final transaction moves staging into
+  RetainedEvidence and inserts FinalizationJournalEvent, then removes staging.
+- FinalizationJournalEvent event_id PK, subject_id UNIQUE, exact immutable event
+  times; status PENDING|DELIVERED|QUARANTINED, attempts0..5,next_attempt. This DB
+  delivery ledger is NOT an external non-rewindable journal.
+- RetentionInventory kinds BACKUP|OBJECT_VERSION|JOURNAL; opaque_ref UNIQUE per
+  kind, subject optional, created/expires/observed_deleted, status, attempts,
+  next_attempt,fence. Backup/object maximum720h, journal constraint is validated
+  against committed purge_at+30days. PhysicalCleanupQueue kinds CIPHERTEXT|
+  OBJECT|RECEIPT|HASH|LINK, unique(kind,opaque_ref), cutoff,state,next_attempt,
+  run_id,lease_until,fence,attempts0..5,last safe error.
+- retention_claim_cleanup_v1(limit1..100) / retention_finish_cleanup_v1(id,run,
+  fence,success,safeCode) require RetentionSweep.v1/SUBJECT_EFFECT registration;
+  use SKIP LOCKED,60s lease,monotonic fence,bounded jitter/retries/quarantine.
+  Success is an adapter assertion, NOT independently proved external erasure.
+- Additional privileged read/journal/inventory/purge/restore SQL seams needed by
+  retention must be returned to this sole025 owner through the lead; no direct
+  table grants, second migration or sibling shared-schema editing is authorized.
+
+Status matrix / limitations:
+- IMPLEMENTED/real PG: deletion software, closed recipe guards, raw access
+  denial, typed survivor preservation and atomic finalization/event recovery.
+- NON-SECURITY: explicitly synthetic envelope bytes and injected prepare callback
+  in progression tests. No ciphertext authenticity/external schedule proof.
+- BLOCKED external: authenticated encryption, irreversible exact-deadline key
+  destruction, worker-down execution, backup-copy resistance and external journal.
+  Default production authority/envelope cannot finalize; original B8 stays blocked.
+- DOWNSTREAM: retention attestation/read wrapper, staging abandonment/replay,
+  journal delivery, sealed restore and physical purge integration. No production
+  objects/backups were accessed. Full combined DB gate, independent QA, Docker,
+  browser/listening-route and CI verification belong to integration/QA. Callable
+  worker compiled/tested; existing standalone worker entry remains its documented
+  legacy stub, not an exercised deployment scheduler. No deployment claim.
+- No push/PR/main write, install, paid service, credentials or UI/config change.
+
+## Historical partial checkpoints (superseded, preserved as evidence)
 
 ## Renewed execution: orchestration core only, still incomplete
 

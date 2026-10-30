@@ -1,0 +1,18 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T23:26:39.208Z waited_ms=5
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/lifecycle/deletion-compaction.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2523[2mms[22m[39m
+   [33m[2m✓[22m[39m closed terminal compaction preserves independent seller counterpart truth [33m 876[2mms[22m[39m
+   [33m[2m✓[22m[39m closed terminal compaction preserves independent buyer counterpart truth [33m 850[2mms[22m[39m
+   [33m[2m✓[22m[39m missing envelope rolls back projection and checkpoint atomically [33m 795[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 23:26:40
+[2m   Duration [22m 2.85s[2m (transform 88ms, setup 0ms, import 142ms, tests 2.52s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=4185

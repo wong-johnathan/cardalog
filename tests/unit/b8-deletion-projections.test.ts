@@ -7,7 +7,7 @@ const otherId = "22222222-2222-4222-8222-222222222222";
 const at = "2026-08-31T12:34:56.123456Z";
 const business = {
   state: "COMPACTED", role: "SELLER", outcome: "COMPLETED",
-  terminal_effect_id: id, variant_id: otherId, condition: "NM", quantity: 2,
+  terminal_effect_id: id, terminal_transaction_id: otherId, variant_id: otherId, condition: "NM", quantity: 2,
   agreed_unit_price_cents: "150", completed_at: at, ledger_entry_id: id,
 };
 const summary = {

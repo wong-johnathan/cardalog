@@ -37,7 +37,7 @@ export async function handleMessagesRequest(request: Request, action: MessagesAc
     }
     if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return failure(422, "VALIDATION");
     const body: unknown = await request.json().catch(() => null);
-    let result: Awaited<ReturnType<MessagesService["enquire"]>>;
+    let result: {current:unknown};
     switch (action) {
       case "ENQUIRE": result = await service.enquire(EnquireRequestSchema.parse(body)); break;
       case "SEND": result = await service.send(SendMessageRequestSchema.parse(body)); break;

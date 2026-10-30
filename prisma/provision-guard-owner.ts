@@ -1,6 +1,8 @@
 import type pg from "pg";
 import protectedObjects from "./protected-objects.json";
+import deletionObjects from "./protected-objects-025.json";
 import { assertFunctionBodies } from './function-body-contract';
+import { deletionPredicate } from './deletion-contract';
 
 const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const entrySignatures = [
@@ -50,7 +52,7 @@ export const guardColumns = {
   Transfer: ["id", "reservation_id", "created_receipt_id"],
   SaleAllocation: ["transfer_id"], LedgerEntry: ["id", "user_id", "variant_id", "transfer_id", "reservation_id"],
   WorkerJob: ["id","kind","source","run_id","cursor","lease_until","fence","status","retries","attempts","attempted_count","accepted_count","quarantine_count","retried_count","snapshot_version","mapping_version","code_version","last_error","started_at","completed_at"],
-  DeletionRecord: ["subject_id","effective_deleted_at","purge_at","phase","cursor","attempts","fence","run_id","lease_until"],
+  DeletionRecord: ["subject_id","effective_deleted_at","purge_at","phase","cursor","attempts","fence","run_id","lease_until","checkpoint_version","reconciliation_digest","finalization_event_id","failure_status","last_error","next_attempt"],
   StockAdjustment: ["id", "user_id", "kind", "reason", "actor_id", "created_at", "created_receipt_id"], Outbox: ["id"],
   StockAdjustmentAllocation: ["adjustment_id", "lot_id", "variant_id", "condition", "quantity", "source_unit_cost_cents", "cost_provenance"],
   Conversation: ["id", "listing_id", "buyer_id", "seller_id"],
@@ -66,7 +68,7 @@ const protectedTables = ["Game","Card","Printing","Variant","SourceIdentity","Qu
 
 async function assertTriggerInventory(c: pg.Client, schema: string, priv: string) {
   const jobs=`${schema}_jobs`;
-  const expected = protectedTables.map((table) => ({ schema, table, name:"guard_admit", fn:table==='MutationPrincipal'?'principal_v2':table==='DeletionRecord'?'subject_admit_v1':['User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame'].includes(table)?'auth_admit_v1':"admit_v1", type:31, deferred:false }));
+  const expected: {schema:string;table:string;name:string;fn:string;type:number;deferred:boolean}[] = [...protectedTables,...Object.keys(deletionObjects).filter(t=>!(t in protectedObjects))].map((table) => ({ schema, table, name:"guard_admit", fn:table==='MutationPrincipal'?'principal_v2':table==='DeletionRecord'?'subject_admit_v1':['User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame'].includes(table)?'auth_admit_v1':"admit_v1", type:31, deferred:false }));
   expected.push({ schema, table:"MutationReceipt", name:"guard_fresh_receipt", fn:"fresh_receipt_v1", type:5, deferred:false });
   for (const table of ["Card","Printing","Variant","PricePoint","Quarantine","Listing","ListingPhoto","StockVersion","StockAdjustment","Outbox","Reservation","ReservationRevision","ReservationAllocation","CostCorrection","Lot","Transfer","SaleAllocation","LedgerEntry","DeletionRecord","Conversation","Message","Review","Reference","Report","ModerationAction"]) expected.push({ schema, table: table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
   expected.push({ schema, table:"ReadWatermark", name:"guard_effect", fn:"read_watermark_effect_v1", type:29, deferred:false });
@@ -97,7 +99,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
       ARRAY(SELECT attname::text FROM pg_catalog.pg_attribute WHERE attrelid=r.oid AND attnum>0 AND NOT attisdropped ORDER BY attname) columns
       FROM pg_catalog.pg_class r JOIN pg_catalog.pg_namespace n ON n.oid=r.relnamespace
       WHERE n.nspname=$1 AND r.relkind IN ('r','p','v','m','f','S') AND r.relname<>'_prisma_migrations' ORDER BY r.relname`,[schema])).rows;
-    const frozen = Object.entries(protectedObjects).map(([name,value])=>({name,kind:value.kind,columns:[...value.columns].sort()})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+    const frozen = Object.entries({...protectedObjects,...deletionObjects}).map(([name,value])=>({name,kind:value.kind,columns:[...value.columns].sort()})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
     if (JSON.stringify(objects)!==JSON.stringify(frozen)) throw new Error("GUARD_OBJECT_DRIFT");
     const roles = await c.query<{ unsafe: boolean }>(`SELECT (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
       OR EXISTS(SELECT 1 FROM pg_auth_members WHERE member=r.oid OR roleid=r.oid)
@@ -128,13 +130,14 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
     await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${q(owner)} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
     await c.query(`GRANT USAGE,CREATE ON SCHEMA ${q(schema)} TO ${q(owner)}`);
     await c.query(`ALTER SCHEMA ${q(priv)} OWNER TO ${q(owner)}`);
-    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth","auth_plan","planned_deal","planned_cost","cost_member","inventory_plan","inventory_lot","planned_adjust","adjust_member"]) {
+    for (const table of ["command","permission","context","member_user","member_stock","member_row","effect_row","ticket","planned_auth","auth_plan","planned_deal","planned_cost","cost_member","inventory_plan","inventory_lot","planned_adjust","adjust_member","deletion_context"]) {
       await c.query(`ALTER TABLE ${q(priv)}.${q(table)} OWNER TO ${q(owner)}`);
     }
     for (const fn of ["lifecycle_v1()","admit_v1()","auth_admit_v1()","subject_admit_v1()","fresh_receipt_v1()","effect_v1()","principal_v2()","read_watermark_effect_v1()"] as const) {
       await c.query(`ALTER FUNCTION ${q(priv)}.${fn} OWNER TO ${q(owner)}`);
     }
     for (const fn of [...entrySignatures,...guardHelperSignatures]) await c.query(`ALTER FUNCTION ${q(schema)}.${fn} OWNER TO ${q(owner)}`);
+    await c.query(`ALTER FUNCTION ${q(schema)}.${deletionPredicate} OWNER TO ${q(owner)}`);
     await c.query(`REVOKE CREATE ON SCHEMA ${q(schema)} FROM ${q(owner)}`);
     for (const [table, columns] of Object.entries(guardColumns)) {
       await c.query(`GRANT SELECT (${columns.map(q).join(",")}) ON ${q(schema)}.${q(table)} TO ${q(owner)}`);

@@ -116,7 +116,7 @@ export const BuyerReservationSchema = z.strictObject({
 // OWNER-PRIVATE terminal split after lifecycle compaction. Never manufacture
 // an accepted revision, listing, due date or version to fit an active DTO.
 const CompactedTerms = {
-  state: z.literal("COMPACTED"), terminal_effect_id: IdSchema,
+  state: z.literal("COMPACTED"), terminal_effect_id: IdSchema, terminal_transaction_id: IdSchema.nullable(),
   outcome: z.enum(["COMPLETED", "CANCELLED"]), variant_id: IdSchema,
   condition: ConditionSchema, quantity: QuantitySchema,
   agreed_unit_price_cents: AgreedPriceSchema, completed_at: UtcInstantSchema,
