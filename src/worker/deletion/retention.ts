@@ -1,7 +1,7 @@
 import 'server-only';
 import type { PgRetentionRepository } from '../../server/lifecycle/projection.js';
 import { requireAuthorityDependency, type AuthorityOptions } from '../../server/lifecycle/key-deadline.js';
-import { batchLimit,currentJournal,sameEvent,unavailableRetentionJournalBackend,type RetentionJournalBackend } from '../../server/lifecycle/retention.js';
+import { batchLimit,currentJournal,sameEvent,suppressionEvent,unavailableRetentionJournalBackend,type RetentionJournalBackend } from '../../server/lifecycle/retention.js';
 
 // One bounded claim; installed SQL owns fencing, leases, backoff and max5.
 // Re-deliver identical event after a lost external ACK; never make a new event.
@@ -11,7 +11,7 @@ export async function runRetentionJournalBatch(repository:Pick<PgRetentionReposi
  const jobs=await repository.claimJournal(limit);let delivered=0,failed=0;
  for(const job of jobs) {
   try {
-   await backend.put(job);
+   await backend.put(suppressionEvent(job));
    const assertion=await currentJournal(backend,job.event_id,options);
    if(!sameEvent(assertion.event,job)) throw new Error('JOURNAL_EVENT_CONFLICT');
    await repository.acknowledgeJournal(job,true);delivered++;

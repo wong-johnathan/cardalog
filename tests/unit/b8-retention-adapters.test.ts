@@ -33,6 +33,7 @@ test('finalization schedules exact event then authenticates fresh key, envelope 
  const authority=new RetentionFinalizationAuthority(key,envelope,journal,options);
  await authority.prepare({...event,key_refs:['test-key'],reconciliation_digest:'digest'});
  expect(schedule).toHaveBeenCalledWith({subject_id:event.subject_id,purge_at:deadline,idempotency_key:event.event_id});
+ expect(journal.put).toHaveBeenLastCalledWith(event);
  await expect(authority.prepare({...event,key_refs:['foreign'],reconciliation_digest:'digest'})).rejects.toThrow('KEY_INVENTORY_MISMATCH');
 });
 test('inventory cannot seal a partial registered set while external manifest contains unknown assets',async()=>{

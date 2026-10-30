@@ -6,6 +6,9 @@ import { unavailableSubjectKeyDeadlineBackend, requireRetentionLaunch, requireAu
 import { unavailableRetentionEnvelopeBackend, type RetentionEnvelopeBackend } from './envelope.js';
 
 export type SuppressionEvent=Pick<RetentionJournalEvent,'event_id'|'subject_id'|'effective_deleted_at'|'purge_at'>;
+export function suppressionEvent(event:SuppressionEvent):SuppressionEvent {
+ return {event_id:event.event_id,subject_id:event.subject_id,effective_deleted_at:event.effective_deleted_at,purge_at:event.purge_at};
+}
 export type JournalAssertion=Readonly<{event:SuppressionEvent;key_ref:string;nonce:string;observed_at:string;proof:string}>;
 // Independent non-rewindable journal. Prepare/put MUST reject an event or subject
 // retry with changed timestamps. A DB delivery ledger is not this authority.
@@ -48,7 +51,7 @@ export class RetentionFinalizationAuthority implements DeletionFinalizationAutho
   // Schedule response alone is NOT trusted. Authenticate a new live challenge.
   const attested=await requireCurrentDeadline(this.key,{subject_id:proposal.subject_id,key_ref:scheduled.key_ref,purge_at:proposal.purge_at},this.options);
   if(proposal.key_refs.some(ref=>ref!==attested.key_ref)) throw new Error('KEY_INVENTORY_MISMATCH');
-  await this.journal.put(proposal);
+  await this.journal.put(suppressionEvent(proposal));
   const assertion=await currentJournal(this.journal,proposal.event_id,this.options);
   if(!sameEvent(assertion.event,proposal) || assertion.key_ref!==attested.key_ref) throw new Error('JOURNAL_EVENT_CONFLICT');
  }
