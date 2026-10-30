@@ -1095,7 +1095,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "3b9dd22f961b1b35b97dc4231f6270204d1fc4bafb1eb07862f18f5b24d2b8bf"
+    "body_sha256": "a27a5087e666e6d0ce243909db9359f9d6e0a88d25175dea23ad9960d96ade25"
   },
   "app.retention_purge_v1(uuid,uuid,bigint,bigint,integer)": {
     "result": "jsonb",

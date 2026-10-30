@@ -936,11 +936,22 @@ BEGIN
  -- Independently require restore privilege, then reuse ordinary lifecycle
  -- entry, reconciliation and finalization instead of parallel compaction SQL.
  PERFORM @a@.retention_enter_v1(subject,'RESTORE_SUPPRESSION');
- DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
- SELECT * INTO s FROM @a@."RestoreSuppression" WHERE subject_id=subject;
- SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject;
+ PERFORM 1 FROM @a@."User" WHERE id=subject FOR UPDATE;
+ SELECT * INTO s FROM @a@."RestoreSuppression" WHERE subject_id=subject FOR UPDATE;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
  IF s.subject_id IS NULL THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='RESTORE_SUPPRESSION_REQUIRED'; END IF;
- IF s.status='APPLIED' AND d.phase IN ('DELETED_COMPLETE','PURGED') AND (d.finalization_event_id,d.effective_deleted_at,d.purge_at)=(s.event_id,s.effective_deleted_at,s.purge_at) THEN RETURN; END IF;
+ IF d.phase IN ('DELETED_COMPLETE','PURGED') AND (d.finalization_event_id,d.effective_deleted_at,d.purge_at)=(s.event_id,s.effective_deleted_at,s.purge_at) THEN
+  IF (d.run_id,d.fence,d.checkpoint_version) IS DISTINCT FROM (run,f,version) THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_DELETION_CHECKPOINT'; END IF;
+  -- A post-compaction backup needs no new projection or finalization, but must
+  -- still reconcile before marking imported suppression applied, even on retry.
+  PERFORM @a@.deletion_inventory_v1(subject);
+  IF EXISTS(SELECT 1 FROM @a@."DeletionEnvelope" WHERE subject_id=subject)
+   OR (d.phase='PURGED' AND EXISTS(SELECT 1 FROM @a@."RetainedEvidence" WHERE subject_id=subject))
+  THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='DELETION_RAW_REMAINS'; END IF;
+  IF s.status<>'APPLIED' THEN PERFORM @a@.deletion_write_v1('RestoreSuppression',to_jsonb(s),to_jsonb(s)||jsonb_build_object('status','APPLIED')); END IF;
+  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN;
+ END IF;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
  PERFORM @a@.deletion_enter_v1(subject,run,f,version,'RECONCILING',ARRAY[]::uuid[]);
  candidate:=@a@.deletion_inventory_v1(subject)||jsonb_build_object('subject_id',subject,'event_id',s.event_id,'effective_deleted_at',s.effective_deleted_at,'purge_at',s.purge_at);
  UPDATE @g@.deletion_context SET proposal=candidate WHERE xid=pg_current_xact_id();
