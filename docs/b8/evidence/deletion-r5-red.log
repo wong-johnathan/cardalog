@@ -1,0 +1,1148 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T09:52:42.976Z waited_ms=32
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.060860999999931664}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1337.46796}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1744.483396}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1757.8844830000003}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":2138.087613}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":2152.2118029999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":2241.686461}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mSUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":2580.836525}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.011230000000068685}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1205.7670870000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1491.6000060000006}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1504.844051}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1534.112107}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1556.9384140000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1615.8034630000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1923.474843}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.0050800000008166535}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":686.1956620000001}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":986.6307690000003}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":996.2434120000007}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1018.6281710000003}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1032.3207540000003}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1072.0558980000005}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1300.1202670000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.004261000000042259}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":746.3908630000005}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1014.0792949999995}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1021.5770119999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1042.6883899999993}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1055.9959359999993}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1239.2440150000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2mconcurrent absent init holds User-first serialization; loser never creates a second subject fence
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1440.9910280000004}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.004090000000360305}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1047.651124}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1361.2581440000013}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1371.5234280000004}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1393.6121430000003}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1412.4584730000006}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1488.5897550000009}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject job-only lease cannot escalate to User/domain in later statements or savepoints
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1692.5668050000004}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.0040699999990465585}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":676.2500629999995}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":920.9697350000006}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":928.7522069999995}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":960.9995139999992}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":975.5628809999998}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1070.104374999999}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject effect and same-key recovery require the actual current held run/fence; checkpoint is once only
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1495.2131370000006}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.004950000000462751}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":694.35311}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":943.7887219999993}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":956.3522549999998}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":956.512388000001}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":968.3885590000009}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":3085.484117}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":3614.7077359999985}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.005170000000362052}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1266.8594730000004}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1546.0655690000021}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1555.0855220000012}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1555.3092260000012}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1568.252596000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":2671.096826000001}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":3026.5767970000015}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.0039500000020780135}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":1252.7804140000007}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1524.1578480000026}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1535.369358}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1564.567804000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1581.5128810000024}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1636.5258040000008}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1825.0477229999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.003550000001268927}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":723.9822730000014}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":927.8790719999997}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":935.427090000001}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":955.2641860000003}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":967.2418099999995}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1125.0777280000002}
+
+[90mstdout[2m | tests/db/transactions/subject-fence.test.ts[2m > [22m[2msubject isolation, private helper/trigger grants and job-owner compartment rights are fail closed
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1352.5909370000008}
+
+ [31m❯[39m tests/db/transactions/subject-fence.test.ts [2m([22m[2m10 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 20286[2mms[22m[39m
+   [33m[2m✓[22m[39m SUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations deny copied identity and foreign subject [33m 2585[2mms[22m[39m
+[31m   [31m×[31m disabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time[39m[33m 1942[2mms[22m[39m
+   [33m[2m✓[22m[39m subject init rejects enabled or unmapped subject and omission of finalization rolls bootstrap back [33m 1301[2mms[22m[39m
+   [33m[2m✓[22m[39m concurrent absent init holds User-first serialization; loser never creates a second subject fence [33m 1442[2mms[22m[39m
+   [33m[2m✓[22m[39m subject job-only lease cannot escalate to User/domain in later statements or savepoints [33m 1693[2mms[22m[39m
+   [33m[2m✓[22m[39m subject effect and same-key recovery require the actual current held run/fence; checkpoint is once only [33m 1496[2mms[22m[39m
+   [33m[2m✓[22m[39m subject finalizer expiry rolls back effect and receipt; recovery independently rechecks expiry [33m 3616[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed subject effect holds persisted fence through COMMIT; expired takeover demonstrably waits [33m 3027[2mms[22m[39m
+   [33m[2m✓[22m[39m subject gates deny cross-subject, timestamp, phase and lease changes; READY cannot enter a late User command [33m 1826[2mms[22m[39m
+   [33m[2m✓[22m[39m subject isolation, private helper/trigger grants and job-owner compartment rights are fail closed [33m 1353[2mms[22m[39m
+ [31m❯[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m10 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 21144[2mms[22m[39m
+   [33m[2m✓[22m[39m exact runtime cutoff predicate is strict at both microsecond deadlines and not frozen by a long transaction [33m 2813[2mms[22m[39m
+   [33m[2m✓[22m[39m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML [33m 2021[2mms[22m[39m
+   [33m[2m✓[22m[39m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny [33m 1766[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement [33m 2309[2mms[22m[39m
+   [33m[2m✓[22m[39m restore suppression scrubs access, reuses compaction and never restamps the imported event [33m 2119[2mms[22m[39m
+[31m   [31m×[31m multiple expired journals retire across committed interruption and retry without losing verified inventory[39m[33m 1928[2mms[22m[39m
+   [33m[2m✓[22m[39m journal retries are bounded, quarantine is terminal and LOGIN cannot access private executor [33m 2790[2mms[22m[39m
+   [33m[2m✓[22m[39m journal expired claim recovery increments fence and excludes overlapping deliveries [33m 1412[2mms[22m[39m
+   [33m[2m✓[22m[39m abandoned staging is bounded, fenced, transactional and leaves subject quarantined without completion [33m 2025[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed restore with pending truth disables access but cannot bypass ordinary pending/reconciliation gates [33m 1953[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.0452900000000227}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":794.5408790000001}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1143.260496}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1158.0392160000001}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1194.481605}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1218.96585}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1252.336776}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2msame-signature same-ACL privileged body replacement fails closed provisioning
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1498.490912}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.00952000000006592}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":735.1561319999996}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":986.4096649999997}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":997.9566209999998}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1023.4866039999997}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1037.5552829999997}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1053.831409}
+
+[90mstdout[2m | tests/db/transactions/function-body-drift.test.ts[2m > [22m[2mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1301.9679489999999}
+
+ [31m❯[39m tests/db/transactions/function-body-drift.test.ts [2m([22m[2m2 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 2880[2mms[22m[39m
+[31m   [31m×[31m same-signature same-ACL privileged body replacement fails closed provisioning[39m[33m 1571[2mms[22m[39m
+[31m   [31m×[31m every final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration[39m[33m 1306[2mms[22m[39m
+ [31m❯[39m tests/db/social/read-route.test.ts [2m([22m[2m2 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 4721[2mms[22m[39m
+[31m   [31m×[31m real-session ACKs are monotone, other-party only, and user/thread scoped[39m[33m 2707[2mms[22m[39m
+[31m   [31m×[31m enquiry SYSTEM event counts for seller and emitted non-RFC identity round-trips through ACK[39m[33m 2012[2mms[22m[39m
+ [31m❯[39m tests/db/social/identity-route.test.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 2426[2mms[22m[39m
+[31m   [31m×[31m T01 complete real-session thread/send/read identity oracle matrix and report-only operator queue[39m[33m 2424[2mms[22m[39m
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.038500999999996566}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":840.646872}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1247.2479}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1257.657477}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1284.743567}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1299.468786}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1305.486118}
+
+[90mstdout[2m | tests/db/transactions/closure-inventory.test.ts[2m > [22m[2minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1506.717422}
+
+ [31m❯[39m tests/db/transactions/closure-inventory.test.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 1521[2mms[22m[39m
+[31m   [31m×[31m installed table/operation/recipe inventory is closed to observed objects and records actual coverage limits[39m[33m 1520[2mms[22m[39m
+ [31m❯[39m tests/db/social/read-race.test.ts [2m([22m[2m8 tests[22m[2m | [22m[31m8 failed[39m[2m)[22m[33m 15436[2mms[22m[39m
+[31m   [31m×[31m watermark uses database microseconds and UUID tie-break, tied=true[39m[33m 2519[2mms[22m[39m
+[31m   [31m×[31m watermark uses database microseconds and UUID tie-break, tied=false[39m[33m 1763[2mms[22m[39m
+[31m   [31m×[31m two checked-out connections serialize text-send, ackFirst=true[39m[33m 2115[2mms[22m[39m
+[31m   [31m×[31m two checked-out connections serialize text-send, ackFirst=false[39m[33m 1969[2mms[22m[39m
+[31m   [31m×[31m two checked-out connections serialize system-send, ackFirst=true[39m[33m 1820[2mms[22m[39m
+[31m   [31m×[31m two checked-out connections serialize system-send, ackFirst=false[39m[33m 1772[2mms[22m[39m
+[31m   [31m×[31m two checked-out connections serialize ordered-acks, ackFirst=true[39m[33m 1884[2mms[22m[39m
+[31m   [31m×[31m two checked-out connections serialize ordered-acks, ackFirst=false[39m[33m 1592[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 16 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-retention-sql.test.ts[2m > [22mmultiple expired journals retire across committed interruption and retry without losing verified inventory
+[31m[1merror[22m: JOURNAL_RETIREMENT_BLOCKED[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-retention-sql.test.ts:[2m158:27[22m[39m
+    [90m156| [39m  [35mconst[39m second[33m=[39mjournals[[34m1[39m][33m![39m[33m;[39m
+    [90m157| [39m  [35mconst[39m c[33m=[39m[35mawait[39m f[33m.[39mpool[33m.[39m[34mconnect[39m()[33m;[39m[35mtry[39m {
+    [90m158| [39m   await c.query('BEGIN');await c.query('SELECT retention_observe_inve…
+    [90m   | [39m                          [31m^[39m
+    [90m159| [39m  }[35mfinally[39m{c[33m.[39m[34mrelease[39m()[33m;[39m}
+    [90m160| [39m  expect((await retention.inventory(f.ids.seller)).verified).toBe(true…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/identity-route.test.ts[2m > [22mT01 complete real-session thread/send/read identity oracle matrix and report-only operator queue
+[31m[1mAssertionError[22m: expected { Object (status, headers, ...) } to deeply equal { Object (status, headers, ...) }[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[33m@@ -1,7 +1,7 @@[39m
+[2m  {[22m
+[32m-   "body": "{\"ok\":false,\"error\":{\"code\":\"UNAVAILABLE\"}}",[39m
+[31m+   "body": "{\"ok\":false,\"error\":{\"code\":\"NOT_FOUND\"}}",[39m
+[2m    "headers": [[22m
+[2m      [[22m
+[2m        "cache-control",[22m
+[2m        "private, no-store",[22m
+[2m      ],[22m
+[33m@@ -16,7 +16,7 @@[39m
+[2m      [[22m
+[2m        "x-content-type-options",[22m
+[2m        "nosniff",[22m
+[2m      ],[22m
+[2m    ],[22m
+[32m-   "status": 503,[39m
+[31m+   "status": 404,[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/social/identity-route.test.ts:[2m41:26[22m[39m
+    [90m 39| [39m        [34mexpect[39m(existing[33m.[39mstatus)[33m.[39m[34mtoBe[39m(status)[33m;[39m
+    [90m 40| [39m        expect(existing.body).toBe(JSON.stringify({ ok: false, error: …
+    [90m 41| [39m        expect(existing).toEqual(await snapshot(await invoke(randomUUI…
+    [90m   | [39m                         [31m^[39m
+    [90m 42| [39m      }
+    [90m 43| [39m      [35mconst[39m list [33m=[39m [35mawait[39m [34mthreads[39m([35mget[39m([32m"/api/messages/threads"[39m[33m,[39m token))[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mwatermark uses database microseconds and UUID tie-break, tied=true
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mwatermark uses database microseconds and UUID tie-break, tied=false
+[31m[1mPrismaClientKnownRequestError[22m: 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table CounterpartConversation`[39m
+[90m [2m❯[22m vn.handleRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:8640[22m[39m
+[90m [2m❯[22m vn.handleAndLogRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7929[22m[39m
+[90m [2m❯[22m vn.request node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7636[22m[39m
+[90m [2m❯[22m a node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m99:6921[22m[39m
+[36m [2m❯[22m MessagesService.listThreads src/server/messages/service.ts:[2m166:20[22m[39m
+    [90m164| [39m      unread_count: Number(r.unread_count), last_message_at: r.last_me…
+    [90m165| [39m    }))[33m;[39m
+    [90m166| [39m    const detached=await this.db.$queryRawUnsafe<{projection:unknown}[…
+    [90m   | [39m                   [31m^[39m
+    [90m167| [39m      'state','DETACHED_DELETED_COUNTERPARTY','conversation_id',c.id,'…
+    [90m168| [39m      'last_message_at',to_char((SELECT max(created_at) FROM "Counterp…
+[90m [2m❯[22m tests/db/social/read-race.test.ts:[2m39:13[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mtwo checked-out connections serialize text-send, ackFirst=true
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mtwo checked-out connections serialize text-send, ackFirst=false
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mtwo checked-out connections serialize system-send, ackFirst=true
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mtwo checked-out connections serialize system-send, ackFirst=false
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mtwo checked-out connections serialize ordered-acks, ackFirst=true
+[41m[1m FAIL [22m[49m tests/db/social/read-race.test.ts[2m > [22mtwo checked-out connections serialize ordered-acks, ackFirst=false
+[31m[1mPrismaClientKnownRequestError[22m: 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table CounterpartConversation`[39m
+[90m [2m❯[22m vn.handleRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:8640[22m[39m
+[90m [2m❯[22m vn.handleAndLogRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7929[22m[39m
+[90m [2m❯[22m vn.request node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7636[22m[39m
+[90m [2m❯[22m a node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m99:6921[22m[39m
+[36m [2m❯[22m MessagesService.listThreads src/server/messages/service.ts:[2m166:20[22m[39m
+    [90m164| [39m      unread_count: Number(r.unread_count), last_message_at: r.last_me…
+    [90m165| [39m    }))[33m;[39m
+    [90m166| [39m    const detached=await this.db.$queryRawUnsafe<{projection:unknown}[…
+    [90m   | [39m                   [31m^[39m
+    [90m167| [39m      'state','DETACHED_DELETED_COUNTERPARTY','conversation_id',c.id,'…
+    [90m168| [39m      'last_message_at',to_char((SELECT max(created_at) FROM "Counterp…
+[90m [2m❯[22m tests/db/social/read-race.test.ts:[2m115:17[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/read-route.test.ts[2m > [22mreal-session ACKs are monotone, other-party only, and user/thread scoped
+[31m[1mAssertionError[22m: expected '{"ok":false,"error":{"code":"NOT_FOUN…' to be '{"ok":false,"error":{"code":"UNAVAILA…' // Object.is equality[39m
+
+Expected: [32m"{"ok":false,"error":{"code":"[7mUNAVAILABLE[27m"}}"[39m
+Received: [31m"{"ok":false,"error":{"code":"[7mNOT_FOUND[27m"}}"[39m
+
+[36m [2m❯[22m tests/db/social/read-route.test.ts:[2m38:35[22m[39m
+    [90m 36| [39m    const missingThread = await ack(m3, "missing-thread", f.tokens.thi…
+    [90m 37| [39m    [34mexpect[39m(stranger[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m404[39m)[33m;[39m
+    [90m 38| [39m    [34mexpect[39m([35mawait[39m stranger[33m.[39m[34mtext[39m())[33m.[39m[34mtoBe[39m([35mawait[39m missingThread[33m.[39m[34mtext[39m())[33m;[39m
+    [90m   | [39m                                  [31m^[39m
+    [90m 39| [39m    expect((await POST(request({ conversation_id: c, last_read_message…
+    [90m 40| [39m    expect((await POST(request({ conversation_id: c, last_read_message…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/social/read-route.test.ts[2m > [22menquiry SYSTEM event counts for seller and emitted non-RFC identity round-trips through ACK
+[31m[1mPrismaClientKnownRequestError[22m: 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for table CounterpartConversation`[39m
+[90m [2m❯[22m vn.handleRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:8640[22m[39m
+[90m [2m❯[22m vn.handleAndLogRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7929[22m[39m
+[90m [2m❯[22m vn.request node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7636[22m[39m
+[90m [2m❯[22m a node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m99:6921[22m[39m
+[36m [2m❯[22m MessagesService.listThreads src/server/messages/service.ts:[2m166:20[22m[39m
+    [90m164| [39m      unread_count: Number(r.unread_count), last_message_at: r.last_me…
+    [90m165| [39m    }))[33m;[39m
+    [90m166| [39m    const detached=await this.db.$queryRawUnsafe<{projection:unknown}[…
+    [90m   | [39m                   [31m^[39m
+    [90m167| [39m      'state','DETACHED_DELETED_COUNTERPARTY','conversation_id',c.id,'…
+    [90m168| [39m      'last_message_at',to_char((SELECT max(created_at) FROM "Counterp…
+[90m [2m❯[22m tests/db/social/read-route.test.ts:[2m86:13[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/transactions/closure-inventory.test.ts[2m > [22minstalled table/operation/recipe inventory is closed to observed objects and records actual coverage limits
+[31m[1mAssertionError[22m: expected [ 'AuthToken', 'Card', …(53) ] to deeply equal [ 'AuthToken', 'Card', …(41) ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[33m@@ -1,11 +1,18 @@[39m
+[2m  [[22m
+[2m    "AuthToken",[22m
+[2m    "Card",[22m
+[2m    "Conversation",[22m
+[2m    "CostCorrection",[22m
+[31m+   "CounterpartAcquisition",[39m
+[31m+   "CounterpartBusiness",[39m
+[31m+   "CounterpartConversation",[39m
+[31m+   "CounterpartMessage",[39m
+[31m+   "CounterpartReadWatermark",[39m
+[31m+   "DeletionEnvelope",[39m
+[2m    "DeletionRecord",[22m
+[31m+   "FinalizationJournalEvent",[39m
+[2m    "FinancialCorrection",[22m
+[2m    "Game",[22m
+[2m    "KeepOverride",[22m
+[2m    "LedgerEntry",[22m
+[2m    "Listing",[22m
+[33m@@ -14,10 +21,11 @@[39m
+[2m    "Message",[22m
+[2m    "ModerationAction",[22m
+[2m    "MutationPrincipal",[22m
+[2m    "MutationReceipt",[22m
+[2m    "Outbox",[22m
+[31m+   "PhysicalCleanupQueue",[39m
+[2m    "PreferredGame",[22m
+[2m    "PricePoint",[22m
+[2m    "Printing",[22m
+[2m    "Quarantine",[22m
+[2m    "ReadWatermark",[22m
+[33m@@ -25,11 +33,15 @@[39m
+[2m    "Reference",[22m
+[2m    "Report",[22m
+[2m    "Reservation",[22m
+[2m    "ReservationAllocation",[22m
+[2m    "ReservationRevision",[22m
+[31m+   "RestoreSuppression",[39m
+[2m    "RetainedEvidence",[22m
+[31m+   "RetentionInventory",[39m
+[31m+   "RetentionInventorySeal",[39m
+[31m+   "RetentionReadAudit",[39m
+[2m    "Review",[22m
+[2m    "SaleAllocation",[22m
+[2m    "Session",[22m
+[2m    "ShareSetting",[22m
+[2m    "SourceIdentity",[22m
+
+[36m [2m❯[22m tests/db/transactions/closure-inventory.test.ts:[2m14:44[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/transactions/function-body-drift.test.ts[2m > [22msame-signature same-ACL privileged body replacement fails closed provisioning
+[31m[1mAssertionError[22m: expected { …(126) } to deeply equal { …(87) }[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[33m@@ -15,10 +15,181 @@[39m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "TABLE(run_id uuid, fence bigint)",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[31m+   "app.deletion_acquire_v1(uuid)": {[39m
+[31m+     "body_sha256": "1821ce04cb44522c24b51a0e26c4db713c31052bb32f345c9dfb6d5bc3ae1614",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_cleanup_v1(uuid,uuid,bigint,bigint,integer)": {[39m
+[31m+     "body_sha256": "4ce3e0cf458e364390bce2cb1f56e85a7f6f1a7c5be96018293e7b5f4c9a22b6",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_disable_v1(uuid,uuid,bigint,bigint)": {[39m
+[31m+     "body_sha256": "c2e3930c683f9517b7aa9bf6719ab94d4fad1501036bbb23c8fa7102b03043c9",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_enter_v1(uuid,uuid,bigint,bigint,text,uuid[])": {[39m
+[31m+     "body_sha256": "143865d04bf4e3cc182f2696437ec68a87dd29f247922cd04c6b60ab7fcc14d1",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "\"DeletionRecord\"",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_evidence_v1(uuid,uuid,bigint,bigint,integer)": {[39m
+[31m+     "body_sha256": "22d63f41ad31f08f21e3e1a9dc84a058882f2867059ab5c6d1eb8a40b5062349",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_facts_v1(uuid,integer)": {[39m
+[31m+     "body_sha256": "44d48215d9e448331a18b31d2a1e870796e1e5af942812ef6fdc0ab4bea386e5",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "sql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_failure_v1(uuid,uuid,bigint,bigint,text)": {[39m
+[31m+     "body_sha256": "81153e214a90256d447aa347769706360f784ddb55e92764d977444e29846254",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_finalize_v1(uuid,uuid)": {[39m
+[31m+     "body_sha256": "e63463922e1c54a6030fef05477520dd245f4ff71400f3727c03f34e8365d607",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_forget_v1(uuid[])": {[39m
+[31m+     "body_sha256": "ec37f53697470d8d1db120f046a7fb7cbd84646ff89eb71c9a41676aa6466dc3",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_inventory_v1(uuid)": {[39m
+[31m+     "body_sha256": "1a4d1c994b394f8a4180ee686c4d0c3d1a914e7db03fdccd25b12664646d1330",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_lifecycle_v1()": {[39m
+[31m+     "body_sha256": "e4fd14aadf1649dcce9b3ef5d0532c597a6cae0f66e8892d59fe976f110c5cb4",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "trigger",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_project_v1(uuid,uuid,bigint,bigint,integer,jsonb)": {[39m
+[31m+     "body_sha256": "dca4f62d1cedb95ddc7ffaea4505846a6c2590a341665cf58ced4798283c1454",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_propose_v1(uuid,uuid,bigint,bigint)": {[39m
+[31m+     "body_sha256": "60a9e7806ecb055b9f4b47355d01079f03c5976fb17e5f91b4f417578853defd",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_quarantine_v1(uuid,uuid,bigint,bigint,jsonb)": {[39m
+[31m+     "body_sha256": "38129f50287583a80cd4f95fd710a6e590579c15d060d2cb65ccca8f5e91cb6e",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_read_v1(uuid)": {[39m
+[31m+     "body_sha256": "2640d26309e8b2b371918699ea9aea901ab27a0e0f5922502e1731140abead22",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_reconcile_v1(uuid,uuid,bigint,bigint)": {[39m
+[31m+     "body_sha256": "ca99b7ee03a8a0be35ab8d21270665732595a9888699378642ece18e0911b971",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_ticket_v1(text,text,jsonb,jsonb)": {[39m
+[31m+     "body_sha256": "05661cfe586c1dcaffa243b5d1803c0be7ad6267c2492efd05326901eda146fa",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "boolean",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.deletion_write_v1(text,jsonb,jsonb)": {[39m
+[31m+     "body_sha256": "f9d686bd6de395b9a6db41b3ce5d181fdfffbf2830aa256e051cf63b3c037cd0",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.detached_ack_v1(uuid,uuid,uuid,uuid,text)": {[39m
+[31m+     "body_sha256": "56ef737db930238bef3f255fbec76c09f16e0b40c7c546c5841e8e2caea25eab",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "uuid",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[2m    "app.enter_adjust_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)": {[22m
+[2m      "body_sha256": "6b58244f34893ee51be706a98bc2ce682f4b2124686de83c008eb254d0394b54",[22m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[33m@@ -160,11 +331,11 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "uuid",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "app.enter_subject_domain_v1(text,uuid,uuid,bigint,text,text,uuid,boolean)": {[22m
+[32m-     "body_sha256": "3fb1c8082913a626a47d7f09110471c081e3a8149595c70d5e3f57b83f7980ae",[39m
+[31m+     "body_sha256": "293366e934e85a014dac22b301920664691d2434c3e46f0af1ae3e34069e8646",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "uuid",[22m
+[33m@@ -250,11 +421,11 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "void",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "app.immutable_evidence()": {[22m
+[32m-     "body_sha256": "15eda292fb0854c972ddf2fcd49da2ea17c3ace6142140298fd8f769fa22cc75",[39m
+[31m+     "body_sha256": "16f453ba30bf0a17fbcce65ef2036d9afdaf9f3bce3dc38ef184d6153fcfd193",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[33m@@ -418,10 +589,19 @@[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "TABLE(run_id uuid, fence bigint)",[22m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.request_deletion_v1(uuid,uuid)": {[39m
+[31m+     "body_sha256": "e09d1235e5c6260037797b49325dce9e8bfbef8dbbca32d3e746097af686cce1",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "app.require_read_committed_v1()": {[22m
+[2m      "body_sha256": "2a7d9c66637e051987843701b334a135053bff0902f96f018963c23567692752",[22m
+[2m      "kind": "f",[22m
+[33m@@ -429,10 +609,172 @@[39m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "void",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[31m+   "app.restore_finish_v1(uuid,uuid,bigint,bigint)": {[39m
+[31m+     "body_sha256": "a27a5087e666e6d0ce243909db9359f9d6e0a88d25175dea23ad9960d96ade25",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.restore_suppress_v1(uuid,uuid,timestampwithtimezone,timestampwithtimezone,integer)": {[39m
+[31m+     "body_sha256": "2575f96335b347616d1a65afdd82c8d10747939602f703fb6cb0548f20826c7b",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_abandon_staging_v1(uuid,uuid,bigint,bigint,integer)": {[39m
+[31m+     "body_sha256": "a532481db17849b6c1d6c870100fe0743982801939cc18c776c6ac7c23f2c3fc",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_ack_journal_v1(uuid,uuid,bigint,timestampwithtimezone,timestampwithtimezone,boolean,text)": {[39m
+[31m+     "body_sha256": "c9074099cbde9edc3ef06751931f5e734dd3f54983c3366e51c706d6ec61797b",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_audit_v1(uuid,uuid,uuid)": {[39m
+[31m+     "body_sha256": "81d0f107be3fdfcc762c4c6815bb62fd851f21cfc679d98bbd0cfd0c863b7a2b",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "uuid",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_claim_cleanup_v1(integer)": {[39m
+[31m+     "body_sha256": "72f48ae980e0e7201666428d0dc3e304de9e3e86a2e08571db82c6580edd43b1",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_claim_journal_v1(integer)": {[39m
+[31m+     "body_sha256": "d742fef13b5f5359d37a82c79d18a2b7dc21626557cbc0bd1ce0f185303fb0f1",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_cutoff_v1(timestampwithtimezone,timestampwithtimezone)": {[39m
+[31m+     "body_sha256": "909adf5b9bc6fa72f5e6c29a7bc66ef232f3e42acd26d9dea6a720bc0ef7a926",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "boolean",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_due_v1(integer)": {[39m
+[31m+     "body_sha256": "d9bfcb29c227aec653f0aec14930e1c08bab28c8c19bdd544537f48b36be77e9",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_enter_v1(uuid,text)": {[39m
+[31m+     "body_sha256": "5888e05206ed55482af4878407134f7f3126b8342f170230fae1a072557e03fe",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text)": {[39m
+[31m+     "body_sha256": "2d85c7d90f728dcbd89c5d998ccf91197c3520780c934bfc3aba916d5035e6ca",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "void",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_inventory_state_v1(uuid)": {[39m
+[31m+     "body_sha256": "14de77298d8c7499f726cc678a57103910c50629230f0ca8b0802f9d13d2fa6e",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_journal_v1(uuid)": {[39m
+[31m+     "body_sha256": "be32b3606c0af2f9823ed4056fe27f2d509b80bcd3388efa9f4619e54ad0dae1",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_observe_inventory_v1(uuid,bigint,boolean)": {[39m
+[31m+     "body_sha256": "d1299ce1ee99d5a5c81c9220750215a14edce3fda57c25a0ca7824efa5186cfa",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_purge_v1(uuid,uuid,bigint,bigint,integer)": {[39m
+[31m+     "body_sha256": "37318d437551a1adb00aa0eda788c3054d9c051b92db9ed48541fe56a1a44e84",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_read_v1(uuid,uuid,uuid)": {[39m
+[31m+     "body_sha256": "6dc9d2dd703804c981f25eb38d9b6faf57d0e589220c4b21a4465f4cc17e5e23",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_reconcile_inventory_v1(uuid,uuid[])": {[39m
+[31m+     "body_sha256": "961b0683ccd7940aa7360c6c1ebbd655b636b260fbd848ad9f95716d9d7b2291",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[31m+   "app.retention_register_inventory_v1(uuid,text,text,uuid,timestampwithtimezone,timestampwithtimezone)": {[39m
+[31m+     "body_sha256": "f3d41d077d2a5fba58e09bac1a8fb9e9aa6bbbcf1c490bae78d148b87095e246",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "jsonb",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[2m    "app.seal_adjust_v1(uuid)": {[22m
+[2m      "body_sha256": "43df6b4c6269caae7648a781b4301f1e5aba0172af8c6177db3ca20fd674fc3e",[22m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[33m@@ -583,20 +925,20 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "void",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "app.stable_lot()": {[22m
+[32m-     "body_sha256": "7bd0d9765abff8217259d68a2f65c49d4f055407dcc88d7295449f5876af90c4",[39m
+[31m+     "body_sha256": "22f41f99814d7890e74bc594f1aa80f3c59e190b23d7719ead43f5a89ec5a6d6",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "app.stable_reservation()": {[22m
+[32m-     "body_sha256": "1fdcbecafca838af7b9c80a1ff88759695a20777afb09ec61de04e6a5d2d98f0",[39m
+[31m+     "body_sha256": "c5522ded6fa25d3af5df51e7dcfeab6fcc66bd3b6565585f2317f826d22a327a",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[33m@@ -627,10 +969,19 @@[39m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "boolean",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[31m+   "app.validate_compacted_final()": {[39m
+[31m+     "body_sha256": "6e059ee9bd5233d6634374f9feb4e0057d3c795ecd37c730b0293b26d35a4e2a",[39m
+[31m+     "kind": "f",[39m
+[31m+     "language": "plpgsql",[39m
+[31m+     "leakproof": false,[39m
+[31m+     "parallel": "u",[39m
+[31m+     "result": "trigger",[39m
+[31m+     "strict": false,[39m
+[31m+   },[39m
+[2m    "app.validate_domain_final()": {[22m
+[2m      "body_sha256": "b30534d560a5418a812117f2920dc7fcdb99ba37c082110a31fac7a78d5f53b3",[22m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[33m@@ -673,20 +1024,20 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "guard.admit_v1()": {[22m
+[32m-     "body_sha256": "c9936bb4d22e2012f27413830e1ca5958b87576d1f0ef175d8bb037ec666598d",[39m
+[31m+     "body_sha256": "253b52a555f9196d2203b3eac4b649cb268e8cfc8e5d49dfa15e5239d94f59ec",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "guard.auth_admit_v1()": {[22m
+[32m-     "body_sha256": "8565d700f6619c23c9024e853b8e4a1303845ff67bbb9d530471621694cdf0be",[39m
+[31m+     "body_sha256": "3811e9405381eeab3edf9dcc1ee6ed7850b2d6526994abbc62ed6ca16fe3249d",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[33m@@ -700,11 +1051,11 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "guard.fresh_receipt_v1()": {[22m
+[32m-     "body_sha256": "097c715b88a945fe5dbe6d1fba33fede9970662beecc60ef1581a7defb87efbb",[39m
+[31m+     "body_sha256": "ea6a567031dcfec483e9a9de90374338929a438de2c762fdf009ac00887e40ff",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[33m@@ -718,11 +1069,11 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "guard.principal_v2()": {[22m
+[32m-     "body_sha256": "02b11ebeb31d4527b425c7893cbf9dda47048298b5caccf881c22267c1da2e95",[39m
+[31m+     "body_sha256": "e85fee2d588aed3bcb373a434c549251d47ee81aeccb30fb5f685e692f7074ea",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[33m@@ -736,20 +1087,20 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "guard.subject_admit_v1()": {[22m
+[32m-     "body_sha256": "562963d9a16972359c74ed95f15a82bb0b669c96ae2c01813cf80da7005a0826",[39m
+[31m+     "body_sha256": "aa20d2a80135a452aaa0fe97180b738613f6b4dfd6639309a6ab42d04b51eb41",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "jobs.admit_v1()": {[22m
+[32m-     "body_sha256": "c6bddffe4b97b416a16a06c2e2efea7d83eee27a1d29e356b072396495d19289",[39m
+[31m+     "body_sha256": "38c207f919a0468636d1134f1fc013f96a4979ca9ebdd864d075ae3e66239230",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[33m@@ -772,11 +1123,11 @@[39m
+[2m      "parallel": "u",[22m
+[2m      "result": "trigger",[22m
+[2m      "strict": false,[22m
+[2m    },[22m
+[2m    "jobs.subject_lease_v1(text,uuid,uuid,bigint,integer)": {[22m
+[32m-     "body_sha256": "d860b89e66d8190e122e25cc6e695360ca34856b22104304f49ab6640913f26d",[39m
+[31m+     "body_sha256": "b783e647cbfa460191490732753d3fe07b3d1adeb0139309b40a8204552bc5ed",[39m
+[2m      "kind": "f",[22m
+[2m      "language": "plpgsql",[22m
+[2m      "leakproof": false,[22m
+[2m      "parallel": "u",[22m
+[2m      "result": "TABLE(run_id uuid, fence bigint)",[22m
+
+[36m [2m❯[22m tests/db/transactions/function-body-drift.test.ts:[2m21:22[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/transactions/function-body-drift.test.ts[2m > [22mevery final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration
+[31m[1mAssertionError[22m: expected 126 to be 87 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 87[39m
+[31m+ 126[39m
+
+[36m [2m❯[22m tests/db/transactions/function-body-drift.test.ts:[2m35:29[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/16]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/transactions/subject-fence.test.ts[2m > [22mdisabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time
+[31m[1mAssertionError[22m: expected [ { …(15) } ] to deeply equal [ { …(9) } ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  [[22m
+[2m    {[22m
+[2m      "attempts": 0,[22m
+[31m+     "checkpoint_version": "0",[39m
+[2m      "cursor": null,[22m
+[2m      "effective_deleted_at": null,[22m
+[31m+     "failure_status": null,[39m
+[2m      "fence": "0",[22m
+[31m+     "finalization_event_id": null,[39m
+[31m+     "last_error": null,[39m
+[2m      "lease_until": null,[22m
+[31m+     "next_attempt": null,[39m
+[2m      "phase": "DISABLED",[22m
+[2m      "purge_at": null,[22m
+[31m+     "reconciliation_digest": null,[39m
+[2m      "run_id": null,[22m
+[2m      "subject_id": "b97c0d40-45a6-4abb-bd3e-0cf735c2bda1",[22m
+[2m    },[22m
+[2m  ][22m
+
+[36m [2m❯[22m tests/db/transactions/subject-fence.test.ts:[2m60:68[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/16]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m7 failed[39m[22m[90m (7)[39m
+[2m      Tests [22m [1m[31m16 failed[39m[22m[2m | [22m[1m[32m18 passed[39m[22m[90m (34)[39m
+[2m   Start at [22m 09:52:47
+[2m   Duration [22m 38.96s[2m (transform 2.35s, setup 0ms, import 5.36s, tests 68.41s, environment 3ms)[22m
+
+Suite gate released total_duration_ms=44489
