@@ -1,0 +1,25 @@
+[
+  {
+    "command": "docker",
+    "args": [
+      "version",
+      "--format",
+      "{{.Server.Version}}"
+    ],
+    "exit": 1,
+    "stdout": "\n",
+    "stderr": "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n"
+  },
+  {
+    "command": "/opt/data/home/.local/bin/docker-compose",
+    "args": [
+      "--file",
+      "compose.yaml",
+      "config",
+      "--quiet"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  }
+]
