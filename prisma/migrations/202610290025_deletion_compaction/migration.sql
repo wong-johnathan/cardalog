@@ -688,10 +688,10 @@ BEGIN
  INSERT INTO @g@.deletion_context(xid,backend,login,subject_id,fence,phase) VALUES(pg_current_xact_id(),pg_backend_pid(),session_user,gen_random_uuid(),0,'CLEANUP_QUEUE');
  FOR v IN SELECT * FROM @a@."PhysicalCleanupQueue" WHERE cutoff<=clock_timestamp() AND next_attempt<=clock_timestamp()
   AND (state='PENDING' OR (state='RUNNING' AND lease_until<=clock_timestamp())) ORDER BY next_attempt,id LIMIT lim FOR UPDATE SKIP LOCKED LOOP
-  row:=to_jsonb(v)||CASE WHEN v.attempts>=5 THEN jsonb_build_object('state','QUARANTINED','last_error','INVARIANT_FAILURE')
+  row:=to_jsonb(v)||CASE WHEN v.attempts>=5 THEN jsonb_build_object('state','QUARANTINED','last_error','INVARIANT_FAILURE','run_id',NULL,'lease_until',NULL)
    ELSE jsonb_build_object('state','RUNNING','run_id',gen_random_uuid(),'fence',v.fence+1,'attempts',v.attempts+1,'lease_until',clock_timestamp()+interval '60 seconds') END;
   PERFORM @a@.deletion_write_v1('PhysicalCleanupQueue',to_jsonb(v),row);
-  results:=results||jsonb_build_array(row||jsonb_build_object('fence',row->>'fence'));
+  IF v.attempts<5 THEN results:=results||jsonb_build_array(row||jsonb_build_object('fence',row->>'fence')); END IF;
  END LOOP;
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
  RETURN results;
