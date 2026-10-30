@@ -854,7 +854,8 @@ BEGIN
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN to_jsonb(v)||jsonb_build_object('fence',v.fence::text);
 END $fn$;
 -- This records the registered verifier's observation, NOT external proof. A
--- failed/unavailable adapter must not call success. Every change invalidates seal.
+-- failed/unavailable adapter must not call success. Changes invalidate the seal;
+-- terminal journal retirement atomically revalidates the same complete inventory.
 CREATE FUNCTION @a@.retention_observe_inventory_v1(id uuid,f bigint,deleted boolean) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE v @a@."RetentionInventory"; row jsonb; seal jsonb; subject uuid;
 BEGIN
@@ -869,7 +870,16 @@ BEGIN
  PERFORM @a@.deletion_write_v1('RetentionInventory',to_jsonb(v),row);
  SELECT to_jsonb(s) INTO seal FROM @a@."RetentionInventorySeal" s WHERE subject_id=subject;
  IF seal IS NOT NULL THEN PERFORM @a@.deletion_write_v1('RetentionInventorySeal',seal,NULL); END IF;
- DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN row||jsonb_build_object('fence',row->>'fence');
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
+ -- The subject lock still serializes registration and observations. A terminal
+ -- journal transition is monotone and started with a verified complete seal;
+ -- reuse the full reconciliation gate rather than carrying a stale digest or
+ -- stranding the next journal after this transaction commits. Any failure rolls
+ -- back both the observation and seal. Other observations still invalidate it.
+ IF v.kind='JOURNAL' AND deleted THEN
+  PERFORM @a@.retention_reconcile_inventory_v1(subject,ARRAY(SELECT i.id FROM @a@."RetentionInventory" i WHERE i.subject_id=subject ORDER BY i.id));
+ END IF;
+ RETURN row||jsonb_build_object('fence',row->>'fence');
 END $fn$;
 CREATE FUNCTION @a@.retention_reconcile_inventory_v1(subject uuid,ids uuid[]) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE actual uuid[]; seal jsonb; row jsonb;
