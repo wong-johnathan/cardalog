@@ -87,6 +87,7 @@ model DeletionRecord {
   DeletionEnvelope     DeletionEnvelope[]
   FinalizationJournalEvent FinalizationJournalEvent?
   RetentionInventory RetentionInventory[]
+  RetentionInventorySeal RetentionInventorySeal?
 
   @@index([phase, lease_until, subject_id], map: "deletion_work")
 }
@@ -662,6 +663,7 @@ model User {
   Transfer_Transfer_to_user_idToUser             Transfer[]            @relation("Transfer_to_user_idToUser")
   UserProfile                                    UserProfile?
   VariantPolicy                                  VariantPolicy[]
+  RestoreSuppression RestoreSuppression?
   CounterpartAcquisition CounterpartAcquisition[]
   CounterpartBusiness CounterpartBusiness[]
   CounterpartConversation CounterpartConversation[]
@@ -835,7 +837,12 @@ model FinalizationJournalEvent {
   status String @default("PENDING")
   attempts Int @default(0)
   next_attempt DateTime? @db.Timestamptz(6)
+  fence BigInt @default(0)
+  run_id String? @db.Uuid
+  lease_until DateTime? @db.Timestamptz(6)
+  last_error String?
   DeletionRecord DeletionRecord @relation(fields: [subject_id], references: [subject_id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([status,next_attempt,event_id], map: "journal_delivery")
 }
 
 model RetentionInventory {
@@ -868,6 +875,34 @@ model PhysicalCleanupQueue {
   last_error String?
   @@unique([kind,opaque_ref])
   @@index([state,next_attempt,id], map: "cleanup_work")
+}
+
+model RetentionReadAudit {
+  id String @id @db.Uuid
+  subject_id String @db.Uuid
+  opaque_evidence_id String @db.Uuid
+  request_id String @db.Uuid
+  reader String
+  read_at DateTime @db.Timestamptz(6)
+  transaction_id Unsupported("xid8")
+  @@unique([reader,request_id])
+}
+
+model RetentionInventorySeal {
+  subject_id String @id @db.Uuid
+  manifest_digest String
+  verified_at DateTime @db.Timestamptz(6)
+  item_count Int
+  DeletionRecord DeletionRecord @relation(fields: [subject_id], references: [subject_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model RestoreSuppression {
+  subject_id String @id @db.Uuid
+  event_id String @unique @db.Uuid
+  effective_deleted_at DateTime @db.Timestamptz(6)
+  purge_at DateTime @db.Timestamptz(6)
+  status String
+  User User @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 enum Condition {

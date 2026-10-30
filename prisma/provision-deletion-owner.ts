@@ -11,7 +11,8 @@ export const deletionWrites: Readonly<Record<string,readonly string[]>> = {
  User:['UPDATE'], DeletionRecord:['INSERT','UPDATE'],
  Session:['DELETE'], AuthToken:['DELETE'], UserProfile:['DELETE'],ShareSetting:['DELETE'],PreferredGame:['DELETE'],KeepOverride:['DELETE'],VariantPolicy:['DELETE'],
  CounterpartAcquisition:['INSERT','DELETE'],CounterpartBusiness:['INSERT','DELETE'],CounterpartConversation:['INSERT','DELETE'],CounterpartMessage:['INSERT','DELETE'],CounterpartReadWatermark:['INSERT','UPDATE','DELETE'],
- DeletionEnvelope:['INSERT','DELETE'],FinalizationJournalEvent:['INSERT'],RetainedEvidence:['INSERT'],PhysicalCleanupQueue:['INSERT','UPDATE'],
+ DeletionEnvelope:['INSERT','DELETE'],FinalizationJournalEvent:['INSERT','UPDATE'],RetainedEvidence:['INSERT','DELETE'],PhysicalCleanupQueue:['INSERT','UPDATE'],
+ RetentionReadAudit:['INSERT'],RetentionInventory:['INSERT','UPDATE'],RetentionInventorySeal:['INSERT','UPDATE','DELETE'],RestoreSuppression:['INSERT','UPDATE'],
  Listing:['DELETE'],ListingPhoto:['DELETE'],Lot:['UPDATE','DELETE'],CostCorrection:['DELETE'],FinancialCorrection:['DELETE'],LedgerEntry:['UPDATE','DELETE'],
  Reservation:['DELETE'],ReservationRevision:['DELETE'],ReservationAllocation:['DELETE'],Transfer:['DELETE'],SaleAllocation:['DELETE'],StockAdjustment:['DELETE'],StockAdjustmentAllocation:['DELETE'],StockVersion:['DELETE'],
  Review:['DELETE'],Reference:['DELETE'],Report:['DELETE'],ModerationAction:['DELETE'],Conversation:['DELETE'],Message:['DELETE'],ReadWatermark:['DELETE'],MutationReceipt:['INSERT','DELETE'],Outbox:['DELETE'],MutationPrincipal:['INSERT','DELETE'],
@@ -27,7 +28,7 @@ export async function provisionDeletionOwner(c:pg.Client,schema:string,owner:str
   await assertFunctionBodies(c,schema);
   const signatures=[...deletionEntries,...deletionInternals];
   const funcs=await c.query<{signature:string;safe:boolean}>(`SELECT p.proname||'('||replace(oidvectortypes(p.proargtypes),' ','')||')' signature,p.provolatile='v' AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog'] AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x WHERE grantee<>p.proowner AND privilege_type='EXECUTE') safe FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1 AND p.proname=ANY($2::text[])`,[schema,signatures.map(s=>s.split('(')[0])]);
-  if(funcs.rows.some(f=>!f.safe) || JSON.stringify(funcs.rows.map(f=>f.signature).sort())!==JSON.stringify([...signatures].sort())) throw new Error('DELETION_FUNCTION_DRIFT');
+  if(funcs.rows.some(f=>!f.safe) || JSON.stringify(funcs.rows.map(f=>f.signature).sort())!==JSON.stringify(signatures.map(s=>s.replaceAll(' ','')).sort())) throw new Error('DELETION_FUNCTION_DRIFT');
   await c.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${r} REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`);
   await c.query(`GRANT USAGE,CREATE ON SCHEMA ${a} TO ${r}`);
   for(const fn of signatures) await c.query(`ALTER FUNCTION ${a}.${fn} OWNER TO ${r}`);
