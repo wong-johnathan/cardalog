@@ -100,8 +100,12 @@
       "attempts",
       "effective_deleted_at",
       "event_id",
+      "fence",
+      "last_error",
+      "lease_until",
       "next_attempt",
       "purge_at",
+      "run_id",
       "status",
       "subject_id"
     ]
@@ -122,6 +126,16 @@
       "state"
     ]
   },
+  "RestoreSuppression": {
+    "kind": "r",
+    "columns": [
+      "effective_deleted_at",
+      "event_id",
+      "purge_at",
+      "status",
+      "subject_id"
+    ]
+  },
   "RetentionInventory": {
     "kind": "r",
     "columns": [
@@ -136,6 +150,27 @@
       "opaque_ref",
       "status",
       "subject_id"
+    ]
+  },
+  "RetentionInventorySeal": {
+    "kind": "r",
+    "columns": [
+      "item_count",
+      "manifest_digest",
+      "subject_id",
+      "verified_at"
+    ]
+  },
+  "RetentionReadAudit": {
+    "kind": "r",
+    "columns": [
+      "id",
+      "opaque_evidence_id",
+      "read_at",
+      "reader",
+      "request_id",
+      "subject_id",
+      "transaction_id"
     ]
   }
 }

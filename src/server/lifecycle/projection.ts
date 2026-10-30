@@ -68,3 +68,48 @@ export class PgDeletionRepository implements DeletionRepository {
   await this.primary.query('SELECT deletion_quarantine_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::jsonb)',[...args(expected),JSON.stringify(proposal)]);
  }
 }
+
+// Shared low-level SQL surface for the retention owner. No method authenticates
+// external attestations, decrypts, unseals traffic or proves physical destruction.
+// Retention's higher layer MUST verify fresh external key/journal/envelope state.
+export type RetentionJournalEvent=Readonly<{
+ event_id:string;subject_id:string;effective_deleted_at:string;purge_at:string;
+ status:'PENDING'|'DELIVERED'|'QUARANTINED';run_id:string|null;fence:string;attempts:number;
+}>;
+export type RetentionInventoryItem=Readonly<{
+ id:string;kind:'BACKUP'|'OBJECT_VERSION'|'JOURNAL';opaque_ref:string;subject_id:string;
+ created_at:string;expires_at:string;observed_deleted_at:string|null;
+ status:'UNKNOWN'|'PRESENT'|'DELETED'|'QUARANTINED';fence:string;
+}>;
+export type RetainedCiphertext=Readonly<{subject_id:string;opaque_evidence_id:string;key_ref:string;ciphertext:string;purge_at:string}>;
+export class PgRetentionRepository {
+ constructor(private readonly primary:pg.Pool) {}
+ private async call<T>(sql:string,values:unknown[]):Promise<T> {return (await this.primary.query<{result:T}>(sql,values)).rows[0]!.result;}
+ async readCiphertext(subject:string,evidence:string,request:string=randomUUID()):Promise<RetainedCiphertext> {
+  [subject,evidence,request].forEach(id=>IdSchema.parse(id));
+  // Separate pool autocommits are intentional. SQL rejects an audit issued in
+  // the same transaction as delivery; failure/rollback cannot erase the audit.
+  await this.primary.query('SELECT retention_audit_v1($1::uuid,$2::uuid,$3::uuid)',[subject,evidence,request]);
+  return this.call('SELECT retention_read_v1($1::uuid,$2::uuid,$3::uuid) result',[subject,evidence,request]);
+ }
+ claimJournal(limit:number):Promise<RetentionJournalEvent[]> {return this.call('SELECT retention_claim_journal_v1($1::integer) result',[limit]);}
+ journal(event:string):Promise<RetentionJournalEvent|null> {return this.call('SELECT retention_journal_v1($1::uuid) result',[event]);}
+ async acknowledgeJournal(event:RetentionJournalEvent,success:boolean,code:'TRANSIENT'|'UNAVAILABLE'|'INVARIANT_FAILURE'|null=null):Promise<void> {
+  await this.primary.query('SELECT retention_ack_journal_v1($1::uuid,$2::uuid,$3::bigint,$4::timestamptz,$5::timestamptz,$6::boolean,$7::text)',[event.event_id,event.run_id,event.fence,event.effective_deleted_at,event.purge_at,success,code]);
+ }
+ registerInventory(input:Readonly<{id:string;kind:RetentionInventoryItem['kind'];opaque_ref:string;subject_id:string;created_at:string;expires_at:string}>):Promise<RetentionInventoryItem> {
+  return this.call('SELECT retention_register_inventory_v1($1::uuid,$2::text,$3::text,$4::uuid,$5::timestamptz,$6::timestamptz) result',[input.id,input.kind,input.opaque_ref,input.subject_id,input.created_at,input.expires_at]);
+ }
+ observeInventory(id:string,fence:string,deleted:boolean):Promise<RetentionInventoryItem> {return this.call('SELECT retention_observe_inventory_v1($1::uuid,$2::bigint,$3::boolean) result',[id,fence,deleted]);}
+ reconcileInventory(subject:string,ids:readonly string[]):Promise<Readonly<{verified:true;manifest_digest:string;item_count:number}>> {return this.call('SELECT retention_reconcile_inventory_v1($1::uuid,$2::uuid[]) result',[subject,ids]);}
+ inventory(subject:string):Promise<Readonly<{items:readonly RetentionInventoryItem[];verified:boolean}>> {return this.call('SELECT retention_inventory_state_v1($1::uuid) result',[subject]);}
+ due(limit:number):Promise<readonly Pick<DeletionCheckpoint,'subject_id'|'run_id'|'fence'|'checkpoint_version'|'phase'|'failure_status'>[]> {return this.call('SELECT retention_due_v1($1::integer) result',[limit]);}
+ suppressRestore(event:Pick<RetentionJournalEvent,'subject_id'|'event_id'|'effective_deleted_at'|'purge_at'>,limit:number):Promise<Readonly<{subject_id:string;scrubbed:boolean;sealed:true}>> {
+  return this.call('SELECT restore_suppress_v1($1::uuid,$2::uuid,$3::timestamptz,$4::timestamptz,$5::integer) result',[event.subject_id,event.event_id,event.effective_deleted_at,event.purge_at,limit]);
+ }
+ async finishRestore(expected:DeletionCheckpoint):Promise<void> {await this.primary.query('SELECT restore_finish_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint)',args(expected));}
+ purge(expected:DeletionCheckpoint,limit:number):Promise<Readonly<{removed:number;done:boolean}>> {return this.call('SELECT retention_purge_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::integer) result',[...args(expected),limit]);}
+ abandonStaging(expected:DeletionCheckpoint,limit:number):Promise<Readonly<{removed:number;quarantined:true}>> {return this.call('SELECT retention_abandon_staging_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::integer) result',[...args(expected),limit]);}
+ claimCleanup(limit:number):Promise<readonly Readonly<{id:string;run_id:string;fence:string;kind:string;opaque_ref:string;attempts:number}>[]> {return this.call('SELECT retention_claim_cleanup_v1($1::integer) result',[limit]);}
+ async finishCleanup(job:Readonly<{id:string;run_id:string;fence:string}>,success:boolean,code:'TRANSIENT'|'UNAVAILABLE'|'INVARIANT_FAILURE'|null=null):Promise<void> {await this.primary.query('SELECT retention_finish_cleanup_v1($1::uuid,$2::uuid,$3::bigint,$4::boolean,$5::text)',[job.id,job.run_id,job.fence,success,code]);}
+}

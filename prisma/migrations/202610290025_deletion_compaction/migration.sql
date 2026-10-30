@@ -154,6 +154,13 @@ BEGIN
    AND ((c.phase='REQUESTED' AND c.fence=0 AND c.run_id IS NULL AND rel='DeletionRecord' AND op='INSERT'
      AND deletion_ticket_v1.after_row->>'subject_id'=c.subject_id::text AND deletion_ticket_v1.after_row->>'phase'='REQUESTED')
     OR (c.phase='CLEANUP_QUEUE' AND rel='PhysicalCleanupQueue' AND op='UPDATE' AND EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='RetentionSweep.v1' AND recipe='SUBJECT_EFFECT' AND revision=1))
+    OR (c.phase IN ('RETENTION_READ','RETENTION_JOURNAL','RETENTION_INVENTORY','RETENTION_PURGE','RESTORE_SUPPRESSION')
+      AND EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command=CASE c.phase WHEN 'RETENTION_READ' THEN 'RetentionRead.v1' WHEN 'RETENTION_JOURNAL' THEN 'RetentionJournal.v1' WHEN 'RETENTION_INVENTORY' THEN 'RetentionInventory.v1' WHEN 'RESTORE_SUPPRESSION' THEN 'RestoreSuppression.v1' ELSE 'RetentionSweep.v1' END AND recipe='SUBJECT_EFFECT' AND revision=1)
+      AND ((c.phase='RETENTION_READ' AND rel='RetentionReadAudit' AND op='INSERT')
+       OR (c.phase='RETENTION_JOURNAL' AND rel='FinalizationJournalEvent' AND op='UPDATE')
+       OR (c.phase='RETENTION_INVENTORY' AND rel IN ('RetentionInventory','RetentionInventorySeal'))
+       OR (c.phase='RETENTION_PURGE' AND ((rel IN ('RetainedEvidence','DeletionEnvelope') AND op='DELETE') OR (rel='PhysicalCleanupQueue' AND op='INSERT') OR (rel='DeletionRecord' AND op='UPDATE')))
+       OR (c.phase='RESTORE_SUPPRESSION' AND rel IN ('RestoreSuppression','DeletionRecord','User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame'))))
     OR (c.phase='DETACHED_ACK' AND EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='MessageRead.v1' AND recipe='MESSAGE' AND revision=1)
       AND ((rel='CounterpartReadWatermark' AND op IN ('INSERT','UPDATE') AND (deletion_ticket_v1.after_row->>'owner_id')::uuid=c.subject_id AND deletion_ticket_v1.after_row->'conversation_id'=c.proposal->'conversation_id')
        OR (rel='MutationPrincipal' AND op='INSERT' AND (deletion_ticket_v1.after_row->>'user_id')::uuid=c.subject_id AND deletion_ticket_v1.after_row->>'kind'='USER')
@@ -171,7 +178,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM @g@.deletion_context WHERE xid=pg_catalog.pg_current_xact_id() AND backend=pg_catalog.pg_backend_pid() AND login=session_user AND relation_name IS NULL)
   OR rel NOT IN ('DeletionRecord','User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame','KeepOverride','VariantPolicy',
    'CounterpartAcquisition','CounterpartBusiness','CounterpartConversation','CounterpartMessage','CounterpartReadWatermark',
-   'DeletionEnvelope','FinalizationJournalEvent','RetainedEvidence','PhysicalCleanupQueue',
+   'DeletionEnvelope','FinalizationJournalEvent','RetainedEvidence','PhysicalCleanupQueue','RetentionReadAudit','RetentionInventory','RetentionInventorySeal','RestoreSuppression',
    'Listing','ListingPhoto','PhotoUpload','Lot','CostCorrection','FinancialCorrection','LedgerEntry','Reservation','ReservationRevision','ReservationAllocation',
    'Transfer','SaleAllocation','StockAdjustment','StockAdjustmentAllocation','StockVersion','Review','Reference','Report','ModerationAction','Conversation','Message','ReadWatermark','MutationReceipt','Outbox','MutationPrincipal')
   OR (before_row IS NULL AND after_row IS NULL) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='deletion write denied'; END IF;
@@ -508,6 +515,7 @@ DECLARE candidate jsonb; effective timestamptz; deadline timestamptz;
 BEGIN
  PERFORM @a@.deletion_enter_v1(subject,run,f,version,'RECONCILING',ARRAY[]::uuid[]);
  candidate:=@a@.deletion_inventory_v1(subject);
+ IF EXISTS(SELECT 1 FROM @a@."RestoreSuppression" WHERE subject_id=subject) THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='RESTORE_SUPPRESSION_REQUIRED'; END IF;
  effective:=clock_timestamp();deadline:=((effective AT TIME ZONE 'UTC')+interval '6 months') AT TIME ZONE 'UTC';
  candidate:=candidate||jsonb_build_object('subject_id',subject,'event_id',gen_random_uuid(),'effective_deleted_at',to_char(effective AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'purge_at',to_char(deadline AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'));
  UPDATE @g@.deletion_context SET proposal=candidate WHERE xid=pg_current_xact_id();
@@ -526,7 +534,7 @@ BEGIN
   PERFORM @a@.deletion_write_v1('RetainedEvidence',NULL,jsonb_build_object('subject_id',subject,'evidence_kind','BUSINESS_MINIMUM_V1','opaque_evidence_id',row->'opaque_evidence_id','encrypted_payload',row->'encrypted_payload','key_ref',row->'key_ref','purge_at',(p->>'purge_at')::timestamptz));
   PERFORM @a@.deletion_write_v1('DeletionEnvelope',row,NULL);
  END LOOP;
- PERFORM @a@.deletion_write_v1('FinalizationJournalEvent',NULL,jsonb_build_object('event_id',event,'subject_id',subject,'effective_deleted_at',(p->>'effective_deleted_at')::timestamptz,'purge_at',(p->>'purge_at')::timestamptz,'status','PENDING','attempts',0,'next_attempt',NULL));
+ PERFORM @a@.deletion_write_v1('FinalizationJournalEvent',NULL,jsonb_build_object('event_id',event,'subject_id',subject,'effective_deleted_at',(p->>'effective_deleted_at')::timestamptz,'purge_at',(p->>'purge_at')::timestamptz,'status','PENDING','attempts',0,'next_attempt',NULL,'fence',0,'run_id',NULL,'lease_until',NULL,'last_error',NULL));
  PERFORM @a@.deletion_write_v1('DeletionRecord',to_jsonb(d),to_jsonb(d)||jsonb_build_object('phase','DELETED_COMPLETE','effective_deleted_at',(p->>'effective_deleted_at')::timestamptz,'purge_at',(p->>'purge_at')::timestamptz,'finalization_event_id',event,'reconciliation_digest',p->'reconciliation_digest','checkpoint_version',d.checkpoint_version+1));
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
 END $fn$;
@@ -558,7 +566,7 @@ BEGIN
  IF (proposal->>'subject_id')::uuid IS DISTINCT FROM subject THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
  -- QUARANTINED is a proposal reconciliation ledger, never a deliverable
  -- committed finalization. The subject completion timestamps remain NULL.
- PERFORM @a@.deletion_write_v1('FinalizationJournalEvent',NULL,jsonb_build_object('event_id',(proposal->>'event_id')::uuid,'subject_id',subject,'effective_deleted_at',(proposal->>'effective_deleted_at')::timestamptz,'purge_at',(proposal->>'purge_at')::timestamptz,'status','QUARANTINED','attempts',0,'next_attempt',NULL));
+ PERFORM @a@.deletion_write_v1('FinalizationJournalEvent',NULL,jsonb_build_object('event_id',(proposal->>'event_id')::uuid,'subject_id',subject,'effective_deleted_at',(proposal->>'effective_deleted_at')::timestamptz,'purge_at',(proposal->>'purge_at')::timestamptz,'status','QUARANTINED','attempts',0,'next_attempt',NULL,'fence',0,'run_id',NULL,'lease_until',NULL,'last_error',NULL));
  PERFORM @a@.deletion_write_v1('DeletionRecord',to_jsonb(d),to_jsonb(d)||jsonb_build_object('failure_status','QUARANTINED','last_error','FINALIZATION_RECONCILIATION_REQUIRED','checkpoint_version',d.checkpoint_version+1));
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
 END $fn$;
@@ -680,10 +688,10 @@ BEGIN
  INSERT INTO @g@.deletion_context(xid,backend,login,subject_id,fence,phase) VALUES(pg_current_xact_id(),pg_backend_pid(),session_user,gen_random_uuid(),0,'CLEANUP_QUEUE');
  FOR v IN SELECT * FROM @a@."PhysicalCleanupQueue" WHERE cutoff<=clock_timestamp() AND next_attempt<=clock_timestamp()
   AND (state='PENDING' OR (state='RUNNING' AND lease_until<=clock_timestamp())) ORDER BY next_attempt,id LIMIT lim FOR UPDATE SKIP LOCKED LOOP
-  row:=to_jsonb(v)||CASE WHEN v.attempts>=5 THEN jsonb_build_object('state','QUARANTINED','last_error','INVARIANT_FAILURE')
+  row:=to_jsonb(v)||CASE WHEN v.attempts>=5 THEN jsonb_build_object('state','QUARANTINED','last_error','INVARIANT_FAILURE','run_id',NULL,'lease_until',NULL)
    ELSE jsonb_build_object('state','RUNNING','run_id',gen_random_uuid(),'fence',v.fence+1,'attempts',v.attempts+1,'lease_until',clock_timestamp()+interval '60 seconds') END;
   PERFORM @a@.deletion_write_v1('PhysicalCleanupQueue',to_jsonb(v),row);
-  results:=results||jsonb_build_array(row||jsonb_build_object('fence',row->>'fence'));
+  IF v.attempts<5 THEN results:=results||jsonb_build_array(row||jsonb_build_object('fence',row->>'fence')); END IF;
  END LOOP;
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
  RETURN results;
@@ -703,6 +711,320 @@ BEGIN
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
 END $fn$;
 REVOKE ALL ON FUNCTION @a@.retention_claim_cleanup_v1(integer),@a@.retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text) FROM PUBLIC;
+$ddl$,'@a@',a),'@g@',g);
+END $install$;
+-- r3: delivery metadata is mutable only through fenced recipes. Event identity
+-- and its microsecond timestamps never change. No raw LOGIN grants are needed.
+ALTER TABLE "FinalizationJournalEvent"
+ ADD COLUMN fence bigint NOT NULL DEFAULT 0 CHECK(fence>=0),
+ ADD COLUMN run_id uuid, ADD COLUMN lease_until timestamptz(6),
+ ADD COLUMN last_error text CHECK(last_error IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'));
+CREATE INDEX journal_delivery ON "FinalizationJournalEvent"(status,next_attempt,event_id);
+CREATE TABLE "RetentionReadAudit" (
+ id uuid PRIMARY KEY, subject_id uuid NOT NULL, opaque_evidence_id uuid NOT NULL,
+ request_id uuid NOT NULL, reader text NOT NULL, read_at timestamptz(6) NOT NULL, transaction_id xid8 NOT NULL,
+ UNIQUE(reader,request_id));
+CREATE TABLE "RetentionInventorySeal" (
+ subject_id uuid PRIMARY KEY REFERENCES "DeletionRecord", manifest_digest text NOT NULL CHECK(manifest_digest ~ '^[0-9a-f]{64}$'),
+ verified_at timestamptz(6) NOT NULL, item_count integer NOT NULL CHECK(item_count BETWEEN 0 AND 100));
+CREATE TABLE "RestoreSuppression" (
+ subject_id uuid PRIMARY KEY REFERENCES "User", event_id uuid NOT NULL UNIQUE,
+ effective_deleted_at timestamptz(6) NOT NULL, purge_at timestamptz(6) NOT NULL,
+ status text NOT NULL CHECK(status IN ('SCRUBBING','APPLIED')),
+ CHECK(purge_at=((effective_deleted_at AT TIME ZONE 'UTC')+interval '6 months') AT TIME ZONE 'UTC'));
+REVOKE ALL ON "RetentionReadAudit","RetentionInventorySeal","RestoreSuppression" FROM PUBLIC;
+DO $install$
+DECLARE t text;
+BEGIN
+ FOREACH t IN ARRAY ARRAY['RetentionReadAudit','RetentionInventorySeal','RestoreSuppression'] LOOP
+  EXECUTE format('CREATE TRIGGER guard_admit BEFORE INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION %I.admit_v1()',t,current_schema()||'_guard');
+ END LOOP;
+ CREATE TRIGGER immutable_evidence BEFORE UPDATE OR DELETE ON "RetentionReadAudit" FOR EACH ROW EXECUTE FUNCTION immutable_evidence();
+END $install$;
+DO $install$
+DECLARE a text:=quote_ident(current_schema()); g text:=quote_ident(current_schema()||'_guard'); j text:=quote_ident(current_schema()||'_jobs');
+BEGIN
+EXECUTE replace(replace(replace($ddl$
+-- Internal entry is never executable by a LOGIN. Registered command + optional
+-- subject capability, no caller-selected relation/operation/context or GUC.
+CREATE FUNCTION @a@.retention_enter_v1(subject uuid,kind text) RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE cmd text;
+BEGIN
+ cmd:=CASE kind WHEN 'RETENTION_READ' THEN 'RetentionRead.v1' WHEN 'RETENTION_JOURNAL' THEN 'RetentionJournal.v1' WHEN 'RETENTION_INVENTORY' THEN 'RetentionInventory.v1' WHEN 'RETENTION_PURGE' THEN 'RetentionSweep.v1' WHEN 'RESTORE_SUPPRESSION' THEN 'RestoreSuppression.v1' END;
+ IF current_setting('transaction_isolation')<>'read committed' OR cmd IS NULL OR subject IS NULL
+  OR NOT EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command=cmd AND recipe='SUBJECT_EFFECT' AND revision=1)
+  OR (kind='RETENTION_READ' AND NOT EXISTS(SELECT 1 FROM @j@.subject_capability WHERE login=session_user AND subject_id=subject))
+  OR EXISTS(SELECT 1 FROM @g@.context WHERE xid=pg_current_xact_id()) OR EXISTS(SELECT 1 FROM @j@.context WHERE xid=pg_current_xact_id()) OR EXISTS(SELECT 1 FROM @g@.deletion_context WHERE xid=pg_current_xact_id())
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
+ INSERT INTO @g@.deletion_context(xid,backend,login,subject_id,fence,phase) VALUES(pg_current_xact_id(),pg_backend_pid(),session_user,subject,0,kind);
+END $fn$;
+-- Audit intent in its own committed transaction before any ciphertext delivery.
+-- A same-transaction read is denied, so ROLLBACK cannot erase its audit trail.
+CREATE FUNCTION @a@.retention_cutoff_v1(subject_deadline timestamptz,evidence_deadline timestamptz) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE observed timestamptz:=clock_timestamp();
+BEGIN
+ RETURN coalesce(observed<subject_deadline AND observed<evidence_deadline,false);
+END $fn$;
+CREATE FUNCTION @a@.retention_audit_v1(subject uuid,evidence uuid,request uuid) RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE d @a@."DeletionRecord"; e @a@."RetainedEvidence"; id uuid:=gen_random_uuid();
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_READ');
+ IF request IS NULL OR evidence IS NULL THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_READ_REQUEST'; END IF;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR SHARE;
+ SELECT * INTO e FROM @a@."RetainedEvidence" WHERE subject_id=subject AND opaque_evidence_id=evidence;
+ IF d.phase IS DISTINCT FROM 'DELETED_COMPLETE' OR e.subject_id IS NULL OR NOT (clock_timestamp()<d.purge_at AND clock_timestamp()<e.purge_at)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='RETAINED_READ_DENIED'; END IF;
+ IF NOT @a@.retention_cutoff_v1(d.purge_at,e.purge_at) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='RETAINED_READ_DENIED'; END IF;
+ PERFORM @a@.deletion_write_v1('RetentionReadAudit',NULL,jsonb_build_object('id',id,'subject_id',subject,'opaque_evidence_id',evidence,'request_id',request,'reader',session_user,'read_at',clock_timestamp(),'transaction_id',pg_current_xact_id()::text));
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN id;
+END $fn$;
+-- Scalar, one opaque id, no SETOF/refcursor. SQL is NOT a key authority and
+-- cannot revoke bytes returned by an earlier successful call.
+CREATE FUNCTION @a@.retention_read_v1(subject uuid,evidence uuid,request uuid) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE d @a@."DeletionRecord"; e @a@."RetainedEvidence"; result jsonb;
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_READ');
+ IF NOT EXISTS(SELECT 1 FROM @a@."RetentionReadAudit" WHERE subject_id=subject AND opaque_evidence_id=evidence AND request_id=request AND reader=session_user AND transaction_id<>pg_current_xact_id()) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='COMMITTED_READ_AUDIT_REQUIRED'; END IF;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR SHARE;
+ SELECT * INTO e FROM @a@."RetainedEvidence" WHERE subject_id=subject AND opaque_evidence_id=evidence;
+ IF d.phase IS DISTINCT FROM 'DELETED_COMPLETE' OR e.subject_id IS NULL OR NOT (clock_timestamp()<d.purge_at AND clock_timestamp()<e.purge_at)
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='RETAINED_READ_DENIED'; END IF;
+ result:=jsonb_build_object('subject_id',subject,'opaque_evidence_id',evidence,'key_ref',e.key_ref,'ciphertext',encode(e.encrypted_payload,'hex'),'purge_at',to_char(e.purge_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'));
+ -- Recheck after lock waits and audit work, including equality at either cutoff.
+ IF NOT @a@.retention_cutoff_v1(d.purge_at,e.purge_at) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='RETAINED_READ_DENIED'; END IF;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN result;
+END $fn$;
+CREATE FUNCTION @a@.retention_claim_journal_v1(lim integer) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE v @a@."FinalizationJournalEvent"; row jsonb; result jsonb:='[]';
+BEGIN
+ PERFORM @a@.retention_enter_v1(gen_random_uuid(),'RETENTION_JOURNAL');
+ IF lim IS NULL OR lim NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_BATCH_LIMIT'; END IF;
+ FOR v IN SELECT e.* FROM @a@."FinalizationJournalEvent" e JOIN @a@."DeletionRecord" d USING(subject_id)
+  WHERE e.status='PENDING' AND coalesce(e.next_attempt,'-infinity')<=clock_timestamp() AND coalesce(e.lease_until,'-infinity')<=clock_timestamp()
+  AND d.finalization_event_id=e.event_id AND (d.effective_deleted_at,d.purge_at)=(e.effective_deleted_at,e.purge_at) AND d.phase IN ('DELETED_COMPLETE','PURGED')
+  ORDER BY e.next_attempt NULLS FIRST,e.event_id LIMIT lim FOR UPDATE OF e SKIP LOCKED LOOP
+  row:=to_jsonb(v)||CASE WHEN v.attempts>=5 THEN jsonb_build_object('status','QUARANTINED','last_error','INVARIANT_FAILURE') ELSE jsonb_build_object('run_id',gen_random_uuid(),'fence',v.fence+1,'attempts',v.attempts+1,'lease_until',clock_timestamp()+interval '60 seconds') END;
+  PERFORM @a@.deletion_write_v1('FinalizationJournalEvent',to_jsonb(v),row);
+  IF v.attempts<5 THEN result:=result||jsonb_build_array(row||jsonb_build_object('fence',row->>'fence','effective_deleted_at',to_char(v.effective_deleted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'purge_at',to_char(v.purge_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))); END IF;
+ END LOOP;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN result;
+END $fn$;
+CREATE FUNCTION @a@.retention_journal_v1(event uuid) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE v @a@."FinalizationJournalEvent";
+BEGIN
+ PERFORM @a@.retention_enter_v1(gen_random_uuid(),'RETENTION_JOURNAL');
+ SELECT * INTO v FROM @a@."FinalizationJournalEvent" WHERE event_id=event;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
+ IF v.event_id IS NULL THEN RETURN NULL; END IF;
+ RETURN to_jsonb(v)||jsonb_build_object('fence',v.fence::text,'effective_deleted_at',to_char(v.effective_deleted_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'purge_at',to_char(v.purge_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'));
+END $fn$;
+CREATE FUNCTION @a@.retention_ack_journal_v1(event uuid,run uuid,f bigint,effective timestamptz,deadline timestamptz,success boolean,code text) RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE v @a@."FinalizationJournalEvent"; row jsonb;
+BEGIN
+ PERFORM @a@.retention_enter_v1(gen_random_uuid(),'RETENTION_JOURNAL');
+ IF success IS NULL OR (NOT success AND (code IS NULL OR code NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))) THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_FAILURE_CODE'; END IF;
+ SELECT * INTO v FROM @a@."FinalizationJournalEvent" WHERE event_id=event FOR UPDATE;
+ IF v.event_id IS NULL OR (v.effective_deleted_at,v.purge_at) IS DISTINCT FROM (effective,deadline) THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='JOURNAL_EVENT_CONFLICT'; END IF;
+ -- Lost acknowledgement can be retried only with the identical delivery fence.
+ IF v.run_id IS DISTINCT FROM run OR v.fence IS DISTINCT FROM f OR (v.status<>'DELIVERED' AND (v.status<>'PENDING' OR v.lease_until IS NULL OR v.lease_until<=clock_timestamp()))
+ THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_JOURNAL_FENCE'; END IF;
+ IF v.status='DELIVERED' AND success THEN DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN; END IF;
+ IF v.status='DELIVERED' THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_JOURNAL_FENCE'; END IF;
+ row:=to_jsonb(v)||jsonb_build_object('status',CASE WHEN success THEN 'DELIVERED' WHEN code='INVARIANT_FAILURE' OR v.attempts>=5 THEN 'QUARANTINED' ELSE 'PENDING' END,'lease_until',NULL,'last_error',CASE WHEN success THEN NULL ELSE code END,'next_attempt',clock_timestamp()+make_interval(secs=>least(3600,30*power(2,v.attempts)*(0.5+random()))));
+ PERFORM @a@.deletion_write_v1('FinalizationJournalEvent',to_jsonb(v),row);
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
+END $fn$;
+CREATE FUNCTION @a@.retention_register_inventory_v1(id uuid,kind text,ref text,subject uuid,created timestamptz,expiry timestamptz) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE v @a@."RetentionInventory"; seal jsonb; row jsonb;
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_INVENTORY');
+ PERFORM 1 FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ IF NOT FOUND OR id IS NULL OR kind IS NULL OR ref IS NULL OR created IS NULL OR expiry IS NULL OR created>clock_timestamp() THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_INVENTORY'; END IF;
+ SELECT * INTO v FROM @a@."RetentionInventory" i WHERE i.id=retention_register_inventory_v1.id OR (i.kind=retention_register_inventory_v1.kind AND i.opaque_ref=ref) FOR UPDATE;
+ IF FOUND THEN
+  IF (v.id,v.kind,v.opaque_ref,v.subject_id,v.created_at,v.expires_at) IS DISTINCT FROM (id,kind,ref,subject,created,expiry) THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='INVENTORY_IDENTITY_CONFLICT'; END IF;
+ ELSE
+  IF (SELECT count(*) FROM @a@."RetentionInventory" WHERE subject_id=subject)>=100 THEN RAISE EXCEPTION USING ERRCODE='54000',MESSAGE='INVENTORY_BATCH_CAPACITY'; END IF;
+  row:=jsonb_build_object('id',id,'kind',kind,'opaque_ref',ref,'subject_id',subject,'created_at',created,'expires_at',expiry,'observed_deleted_at',NULL,'status','UNKNOWN','attempts',0,'next_attempt',NULL,'fence',0);
+  PERFORM @a@.deletion_write_v1('RetentionInventory',NULL,row);
+  SELECT to_jsonb(s) INTO seal FROM @a@."RetentionInventorySeal" s WHERE subject_id=subject;
+  IF seal IS NOT NULL THEN PERFORM @a@.deletion_write_v1('RetentionInventorySeal',seal,NULL); END IF;
+  SELECT * INTO v FROM @a@."RetentionInventory" i WHERE i.id=retention_register_inventory_v1.id;
+ END IF;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN to_jsonb(v)||jsonb_build_object('fence',v.fence::text);
+END $fn$;
+-- This records the registered verifier's observation, NOT external proof. A
+-- failed/unavailable adapter must not call success. Every change invalidates seal.
+CREATE FUNCTION @a@.retention_observe_inventory_v1(id uuid,f bigint,deleted boolean) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE v @a@."RetentionInventory"; row jsonb; seal jsonb; subject uuid;
+BEGIN
+ SELECT subject_id INTO subject FROM @a@."RetentionInventory" i WHERE i.id=retention_observe_inventory_v1.id;
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_INVENTORY');
+ PERFORM 1 FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ SELECT * INTO v FROM @a@."RetentionInventory" i WHERE i.id=retention_observe_inventory_v1.id FOR UPDATE;
+ IF v.id IS NULL OR v.fence IS DISTINCT FROM f OR deleted IS NULL OR v.status='DELETED' THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_INVENTORY_FENCE'; END IF;
+ IF v.kind='JOURNAL' AND deleted AND (clock_timestamp()<v.expires_at OR NOT EXISTS(SELECT 1 FROM @a@."RetentionInventorySeal" WHERE subject_id=subject) OR EXISTS(SELECT 1 FROM @a@."RetentionInventory" i JOIN @a@."DeletionRecord" d USING(subject_id) WHERE i.subject_id=subject AND i.kind IN ('BACKUP','OBJECT_VERSION') AND i.created_at<d.purge_at AND (i.status<>'DELETED' OR i.observed_deleted_at IS NULL)))
+ THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='JOURNAL_RETIREMENT_BLOCKED'; END IF;
+ row:=to_jsonb(v)||jsonb_build_object('status',CASE WHEN deleted THEN 'DELETED' ELSE 'PRESENT' END,'observed_deleted_at',CASE WHEN deleted THEN clock_timestamp() ELSE NULL END,'fence',v.fence+1);
+ PERFORM @a@.deletion_write_v1('RetentionInventory',to_jsonb(v),row);
+ SELECT to_jsonb(s) INTO seal FROM @a@."RetentionInventorySeal" s WHERE subject_id=subject;
+ IF seal IS NOT NULL THEN PERFORM @a@.deletion_write_v1('RetentionInventorySeal',seal,NULL); END IF;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN row||jsonb_build_object('fence',row->>'fence');
+END $fn$;
+CREATE FUNCTION @a@.retention_reconcile_inventory_v1(subject uuid,ids uuid[]) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE actual uuid[]; seal jsonb; row jsonb;
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_INVENTORY');
+ PERFORM 1 FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ SELECT coalesce(array_agg(id ORDER BY id),'{}') INTO actual FROM @a@."RetentionInventory" WHERE subject_id=subject;
+ IF ids IS NULL OR cardinality(ids)>100 OR actual IS DISTINCT FROM ARRAY(SELECT x FROM unnest(ids)x ORDER BY x)
+  OR EXISTS(SELECT 1 FROM @a@."RetentionInventory" WHERE subject_id=subject AND (status NOT IN ('PRESENT','DELETED') OR (status='PRESENT' AND kind<>'JOURNAL' AND expires_at<=clock_timestamp()) OR (status='DELETED' AND observed_deleted_at IS NULL)))
+ THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='INVENTORY_UNVERIFIED'; END IF;
+ SELECT to_jsonb(s) INTO seal FROM @a@."RetentionInventorySeal" s WHERE subject_id=subject;
+ row:=jsonb_build_object('subject_id',subject,'manifest_digest',encode(sha256(convert_to(coalesce((SELECT jsonb_agg(to_jsonb(i) ORDER BY id)::text FROM @a@."RetentionInventory" i WHERE subject_id=subject),'[]'),'UTF8')),'hex'),'verified_at',clock_timestamp(),'item_count',cardinality(actual));
+ PERFORM @a@.deletion_write_v1('RetentionInventorySeal',seal,row);
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN row||jsonb_build_object('verified',true);
+END $fn$;
+REVOKE ALL ON FUNCTION @a@.retention_cutoff_v1(timestamptz,timestamptz),@a@.retention_enter_v1(uuid,text),@a@.retention_audit_v1(uuid,uuid,uuid),@a@.retention_read_v1(uuid,uuid,uuid),@a@.retention_claim_journal_v1(integer),@a@.retention_journal_v1(uuid),@a@.retention_ack_journal_v1(uuid,uuid,bigint,timestamptz,timestamptz,boolean,text),@a@.retention_register_inventory_v1(uuid,text,text,uuid,timestamptz,timestamptz),@a@.retention_observe_inventory_v1(uuid,bigint,boolean),@a@.retention_reconcile_inventory_v1(uuid,uuid[]) FROM PUBLIC;
+$ddl$,'@a@',a),'@g@',g),'@j@',j);
+END $install$;
+DO $install$
+DECLARE a text:=quote_ident(current_schema()); g text:=quote_ident(current_schema()||'_guard'); j text:=quote_ident(current_schema()||'_jobs');
+BEGIN
+EXECUTE replace(replace(replace($ddl$
+-- Called only by the sealed restore verifier after authenticating the current
+-- external journal. The database ledger alone is never restore authority.
+CREATE FUNCTION @a@.restore_suppress_v1(subject uuid,event uuid,effective timestamptz,deadline timestamptz,lim integer) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE s @a@."RestoreSuppression"; d @a@."DeletionRecord"; row jsonb; t text; pending boolean;
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RESTORE_SUPPRESSION');
+ IF lim IS NULL OR lim NOT BETWEEN 1 AND 100 OR event IS NULL OR effective IS NULL OR deadline IS NULL OR effective>clock_timestamp()
+  OR deadline IS DISTINCT FROM (((effective AT TIME ZONE 'UTC')+interval '6 months') AT TIME ZONE 'UTC') THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='RESTORE_EVENT_CONFLICT'; END IF;
+ PERFORM 1 FROM @a@."User" WHERE id=subject FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
+ SELECT * INTO s FROM @a@."RestoreSuppression" WHERE subject_id=subject FOR UPDATE;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ IF (s.subject_id IS NOT NULL AND (s.event_id,s.effective_deleted_at,s.purge_at) IS DISTINCT FROM (event,effective,deadline))
+  OR (d.effective_deleted_at IS NOT NULL AND (d.finalization_event_id,d.effective_deleted_at,d.purge_at) IS DISTINCT FROM (event,effective,deadline))
+ THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='RESTORE_EVENT_CONFLICT'; END IF;
+ IF s.subject_id IS NULL THEN
+  PERFORM @a@.deletion_write_v1('RestoreSuppression',NULL,jsonb_build_object('subject_id',subject,'event_id',event,'effective_deleted_at',effective,'purge_at',deadline,'status','SCRUBBING'));
+ END IF;
+ SELECT to_jsonb(u) INTO row FROM @a@."User" u WHERE id=subject;
+ IF row->>'email_norm' IS NOT NULL OR row->>'password_hash' IS NOT NULL OR row->>'google_sub' IS NOT NULL OR row->>'auth_provider' IS NOT NULL OR row->>'disabled_at' IS NULL OR (row->>'operator')::boolean THEN
+  PERFORM @a@.deletion_write_v1('User',row,row||jsonb_build_object('disabled_at',coalesce((row->>'disabled_at')::timestamptz,clock_timestamp()),'email_norm',NULL,'password_hash',NULL,'google_sub',NULL,'auth_provider',NULL,'operator',false));
+ END IF;
+ -- Revocation is immediate through disabled User even if a bounded batch leaves
+ -- sessions. Repeated imports drain credentials before compaction can start.
+ FOREACH t IN ARRAY ARRAY['Session','AuthToken','UserProfile','ShareSetting','PreferredGame'] LOOP
+  FOR row IN EXECUTE format('SELECT to_jsonb(v) FROM @a@.%I v WHERE user_id=$1 ORDER BY to_jsonb(v)::text LIMIT $2',t) USING subject,lim LOOP PERFORM @a@.deletion_write_v1(t,row,NULL); END LOOP;
+ END LOOP;
+ pending:=EXISTS(SELECT 1 FROM @a@."Session" WHERE user_id=subject) OR EXISTS(SELECT 1 FROM @a@."AuthToken" WHERE user_id=subject);
+ IF d.subject_id IS NULL AND NOT pending THEN
+  row:=jsonb_build_object('subject_id',subject,'effective_deleted_at',NULL,'purge_at',NULL,'phase','REQUESTED','cursor',NULL,'attempts',0,'fence',0,'run_id',NULL,'lease_until',NULL,'checkpoint_version',0,'reconciliation_digest',NULL,'finalization_event_id',NULL,'failure_status',NULL,'last_error',NULL,'next_attempt',NULL);
+  PERFORM @a@.deletion_write_v1('DeletionRecord',NULL,row);
+ END IF;
+ -- Capability is registered only for the explicitly imported subject; normal
+ -- DeletionStep command/lease/phase/pending checks still apply to all batches.
+ INSERT INTO @j@.subject_capability(login,subject_id) VALUES(session_user,subject) ON CONFLICT DO NOTHING;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
+ RETURN jsonb_build_object('subject_id',subject,'scrubbed',NOT pending,'sealed',true);
+END $fn$;
+CREATE FUNCTION @a@.restore_finish_v1(subject uuid,run uuid,f bigint,version bigint) RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE s @a@."RestoreSuppression"; candidate jsonb; d @a@."DeletionRecord";
+BEGIN
+ -- Independently require restore privilege, then reuse ordinary lifecycle
+ -- entry, reconciliation and finalization instead of parallel compaction SQL.
+ PERFORM @a@.retention_enter_v1(subject,'RESTORE_SUPPRESSION');
+ PERFORM 1 FROM @a@."User" WHERE id=subject FOR UPDATE;
+ SELECT * INTO s FROM @a@."RestoreSuppression" WHERE subject_id=subject FOR UPDATE;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ IF s.subject_id IS NULL THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='RESTORE_SUPPRESSION_REQUIRED'; END IF;
+ IF d.phase IN ('DELETED_COMPLETE','PURGED') AND (d.finalization_event_id,d.effective_deleted_at,d.purge_at)=(s.event_id,s.effective_deleted_at,s.purge_at) THEN
+  IF (d.run_id,d.fence,d.checkpoint_version) IS DISTINCT FROM (run,f,version) THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_DELETION_CHECKPOINT'; END IF;
+  -- A post-compaction backup needs no new projection or finalization, but must
+  -- still reconcile before marking imported suppression applied, even on retry.
+  PERFORM @a@.deletion_inventory_v1(subject);
+  IF EXISTS(SELECT 1 FROM @a@."DeletionEnvelope" WHERE subject_id=subject)
+   OR (d.phase='PURGED' AND EXISTS(SELECT 1 FROM @a@."RetainedEvidence" WHERE subject_id=subject))
+  THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='DELETION_RAW_REMAINS'; END IF;
+  IF s.status<>'APPLIED' THEN PERFORM @a@.deletion_write_v1('RestoreSuppression',to_jsonb(s),to_jsonb(s)||jsonb_build_object('status','APPLIED')); END IF;
+  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN;
+ END IF;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
+ PERFORM @a@.deletion_enter_v1(subject,run,f,version,'RECONCILING',ARRAY[]::uuid[]);
+ candidate:=@a@.deletion_inventory_v1(subject)||jsonb_build_object('subject_id',subject,'event_id',s.event_id,'effective_deleted_at',s.effective_deleted_at,'purge_at',s.purge_at);
+ UPDATE @g@.deletion_context SET proposal=candidate WHERE xid=pg_current_xact_id();
+ PERFORM @a@.deletion_finalize_v1(subject,s.event_id);
+ PERFORM @a@.retention_enter_v1(subject,'RESTORE_SUPPRESSION');
+ PERFORM @a@.deletion_write_v1('RestoreSuppression',to_jsonb(s),to_jsonb(s)||jsonb_build_object('status','APPLIED'));
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
+END $fn$;
+CREATE FUNCTION @a@.retention_purge_v1(subject uuid,run uuid,f bigint,version bigint,lim integer) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE d @a@."DeletionRecord"; row jsonb; n integer:=0; done boolean;
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_PURGE');
+ IF lim IS NULL OR lim NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_BATCH_LIMIT'; END IF;
+ PERFORM 1 FROM @a@."User" WHERE id=subject FOR UPDATE;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ IF d.subject_id IS NULL OR d.run_id IS DISTINCT FROM run OR d.fence IS DISTINCT FROM f OR d.checkpoint_version IS DISTINCT FROM version THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_DELETION_CHECKPOINT'; END IF;
+ IF d.phase NOT IN ('DELETED_COMPLETE','PURGED') OR d.purge_at>clock_timestamp() OR d.purge_at IS NULL THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='PURGE_NOT_DUE'; END IF;
+ FOR row IN SELECT to_jsonb(e) FROM @a@."RetainedEvidence" e WHERE subject_id=subject AND purge_at<=clock_timestamp() ORDER BY evidence_kind,opaque_evidence_id LIMIT lim LOOP
+  PERFORM @a@.deletion_write_v1('RetainedEvidence',row,NULL);
+  IF NOT EXISTS(SELECT 1 FROM @a@."PhysicalCleanupQueue" WHERE kind='CIPHERTEXT' AND opaque_ref=row->>'opaque_evidence_id') THEN
+   PERFORM @a@.deletion_write_v1('PhysicalCleanupQueue',NULL,jsonb_build_object('id',gen_random_uuid(),'kind','CIPHERTEXT','opaque_ref',row->>'opaque_evidence_id','cutoff',d.purge_at,'state','PENDING','next_attempt',clock_timestamp(),'run_id',NULL,'lease_until',NULL,'fence',0,'attempts',0,'last_error',NULL));
+  END IF;
+  n:=n+1;
+ END LOOP;
+ done:=NOT EXISTS(SELECT 1 FROM @a@."RetainedEvidence" WHERE subject_id=subject) AND NOT EXISTS(SELECT 1 FROM @a@."DeletionEnvelope" WHERE subject_id=subject);
+ IF d.phase<>'PURGED' OR n>0 THEN PERFORM @a@.deletion_write_v1('DeletionRecord',to_jsonb(d),to_jsonb(d)||jsonb_build_object('phase',CASE WHEN done THEN 'PURGED' ELSE d.phase END,'checkpoint_version',d.checkpoint_version+1)); END IF;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN jsonb_build_object('removed',n,'done',done);
+END $fn$;
+CREATE FUNCTION @a@.retention_abandon_staging_v1(subject uuid,run uuid,f bigint,version bigint,lim integer) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE d @a@."DeletionRecord"; row jsonb; n integer:=0;
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_PURGE');
+ IF lim IS NULL OR lim NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_BATCH_LIMIT'; END IF;
+ PERFORM 1 FROM @a@."User" WHERE id=subject FOR UPDATE;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ IF d.subject_id IS NULL OR d.run_id IS DISTINCT FROM run OR d.fence IS DISTINCT FROM f OR d.checkpoint_version IS DISTINCT FROM version THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_DELETION_CHECKPOINT'; END IF;
+ IF d.failure_status IS NULL OR coalesce(d.lease_until,'-infinity')>clock_timestamp() OR d.effective_deleted_at IS NOT NULL THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='STAGING_NOT_ABANDONED'; END IF;
+ FOR row IN SELECT to_jsonb(e) FROM @a@."DeletionEnvelope" e WHERE subject_id=subject AND created_at<=clock_timestamp()-interval '1 hour' ORDER BY phase,opaque_evidence_id LIMIT lim LOOP
+  PERFORM @a@.deletion_write_v1('DeletionEnvelope',row,NULL);n:=n+1;
+  PERFORM @a@.deletion_write_v1('PhysicalCleanupQueue',NULL,jsonb_build_object('id',gen_random_uuid(),'kind','CIPHERTEXT','opaque_ref',row->>'opaque_evidence_id','cutoff',clock_timestamp(),'state','PENDING','next_attempt',clock_timestamp(),'run_id',NULL,'lease_until',NULL,'fence',0,'attempts',0,'last_error',NULL));
+ END LOOP;
+ IF n>0 THEN PERFORM @a@.deletion_write_v1('DeletionRecord',to_jsonb(d),to_jsonb(d)||jsonb_build_object('checkpoint_version',d.checkpoint_version+1)); END IF;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN jsonb_build_object('removed',n,'quarantined',true);
+END $fn$;
+REVOKE ALL ON FUNCTION @a@.restore_suppress_v1(uuid,uuid,timestamptz,timestamptz,integer),@a@.restore_finish_v1(uuid,uuid,bigint,bigint),@a@.retention_purge_v1(uuid,uuid,bigint,bigint,integer),@a@.retention_abandon_staging_v1(uuid,uuid,bigint,bigint,integer) FROM PUBLIC;
+$ddl$,'@a@',a),'@g@',g),'@j@',j);
+END $install$;
+DO $install$
+DECLARE a text:=quote_ident(current_schema()); g text:=quote_ident(current_schema()||'_guard');
+BEGIN
+EXECUTE replace(replace($ddl$
+CREATE FUNCTION @a@.retention_inventory_state_v1(subject uuid) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE items jsonb; verified boolean;
+BEGIN
+ PERFORM @a@.retention_enter_v1(subject,'RETENTION_INVENTORY');
+ PERFORM 1 FROM @a@."DeletionRecord" WHERE subject_id=subject FOR SHARE;
+ SELECT coalesce(jsonb_agg(to_jsonb(i)||jsonb_build_object('fence',i.fence::text) ORDER BY id),'[]') INTO items FROM @a@."RetentionInventory" i WHERE subject_id=subject;
+ verified:=EXISTS(SELECT 1 FROM @a@."RetentionInventorySeal" WHERE subject_id=subject)
+  AND NOT EXISTS(SELECT 1 FROM @a@."RetentionInventory" WHERE subject_id=subject AND (status NOT IN ('PRESENT','DELETED') OR (status='PRESENT' AND kind<>'JOURNAL' AND expires_at<=clock_timestamp())));
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN jsonb_build_object('items',items,'verified',verified);
+END $fn$;
+CREATE FUNCTION @a@.retention_due_v1(lim integer) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE result jsonb;
+BEGIN
+ PERFORM @a@.retention_enter_v1(gen_random_uuid(),'RETENTION_PURGE');
+ IF lim IS NULL OR lim NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_BATCH_LIMIT'; END IF;
+ SELECT coalesce(jsonb_agg(v),'[]') INTO result FROM (SELECT d.subject_id,d.run_id,d.fence::text,d.checkpoint_version::text,d.phase,d.failure_status
+  FROM @a@."DeletionRecord" d WHERE (d.phase='DELETED_COMPLETE' AND d.purge_at<=clock_timestamp()) OR
+   (d.failure_status IS NOT NULL AND coalesce(d.lease_until,'-infinity')<=clock_timestamp() AND EXISTS(SELECT 1 FROM @a@."DeletionEnvelope" e WHERE e.subject_id=d.subject_id AND e.created_at<=clock_timestamp()-interval '1 hour'))
+  ORDER BY d.purge_at NULLS LAST,d.subject_id LIMIT lim) v;
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN result;
+END $fn$;
+REVOKE ALL ON FUNCTION @a@.retention_inventory_state_v1(uuid),@a@.retention_due_v1(integer) FROM PUBLIC;
 $ddl$,'@a@',a),'@g@',g);
 END $install$;
 COMMIT;

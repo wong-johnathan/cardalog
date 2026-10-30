@@ -4,6 +4,7 @@ import pg from 'pg';
 import {expect,test} from 'vitest';
 import {seed} from '../schema/fixtures';
 import {completionFixture} from '../schema/completion-fixture';
+import {deletionEntries,deletionInternals} from '../../../prisma/deletion-contract';
 test('seeded 001-024 upgrade to 025 preserves terminal business bytes and installs closed entries',async()=>{
  const c=new pg.Client({connectionString:process.env.TEST_DATABASE_URL});await c.connect();const schema=`test_${randomUUID().replaceAll('-','')}`;
  try {
@@ -23,6 +24,12 @@ test('seeded 001-024 upgrade to 025 preserves terminal business bytes and instal
   };
   const before=await snapshot();await c.query(await readFile(`prisma/migrations/${migrations[24]}/migration.sql`,'utf8'));expect(await snapshot()).toEqual(before);
   expect((await c.query(`SELECT to_regprocedure('deletion_project_v1(uuid,uuid,bigint,bigint,integer,jsonb)') IS NOT NULL installed`)).rows[0].installed).toBe(true);
+  for(const signature of [...deletionEntries,...deletionInternals]) {
+   expect((await c.query('SELECT to_regprocedure($1) IS NOT NULL installed',[signature])).rows[0].installed,signature).toBe(true);
+  }
+  for(const table of ['RetentionReadAudit','RetentionInventorySeal','RestoreSuppression']) {
+   expect((await c.query('SELECT to_regclass($1) IS NOT NULL installed',[`"${table}"`])).rows[0].installed,table).toBe(true);
+  }
   expect((await c.query(`SELECT pg_get_viewdef('"ReadableRetainedEvidence"'::regclass) definition`)).rows[0].definition).toContain('clock_timestamp()');
  } finally {await c.query('ROLLBACK');for(const s of [schema,schema+'_guard',schema+'_jobs'])await c.query(`DROP SCHEMA IF EXISTS "${s}" CASCADE`);await c.end();}
 });
