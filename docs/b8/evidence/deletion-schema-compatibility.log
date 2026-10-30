@@ -1,0 +1,62 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T00:05:12.500Z waited_ms=6
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.039770999999973355}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":854.5913770000002}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1237.359875}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1358.1866249999998}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1393.538063}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1407.2127610000002}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1658.9260680000002}
+
+[90mstdout[2m | tests/db/schema/seeded-upgrade.test.ts[2m > [22m[2mlate owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1876.162272}
+
+ [31m❯[39m tests/db/schema/seeded-upgrade.test.ts [2m([22m[2m2 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 2720[2mms[22m[39m
+[31m   [31m×[31m seeded pre012 history upgrades through every later migration without changing pending pointers, costs or receipts[39m[33m 840[2mms[22m[39m
+   [33m[2m✓[22m[39m late owner-role collision rolls ownership and temporary CREATE back; original exact owner can retry [33m 1878[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-faults.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4870[2mms[22m[39m
+   [33m[2m✓[22m[39m lost final COMMIT acknowledgement recovers the exact microsecond event without rescheduling [33m 1882[2mms[22m[39m
+   [33m[2m✓[22m[39m concurrent checkpoint contenders commit exactly once; precommit rollback and stale fence leave raw rows intact [33m 1556[2mms[22m[39m
+   [33m[2m✓[22m[39m both participants later deleting removes all owner projections, raw private links and content [33m 1429[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/schema/seeded-upgrade.test.ts[2m > [22mseeded pre012 history upgrades through every later migration without changing pending pointers, costs or receipts
+[31m[1mAssertionError[22m: expected 51 to be 42 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 42[39m
+[31m+ 51[39m
+
+[36m [2m❯[22m tests/db/schema/seeded-upgrade.test.ts:[2m27:233[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 00:05:14
+[2m   Duration [22m 5.66s[2m (transform 660ms, setup 0ms, import 1.26s, tests 7.59s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=8283

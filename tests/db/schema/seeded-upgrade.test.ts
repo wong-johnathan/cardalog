@@ -24,7 +24,8 @@ test('seeded pre012 history upgrades through every later migration without chang
     expect(await snapshot()).toEqual(before);
     expect((await c.query('SELECT original_revision_id,current_revision_id FROM "Reservation" WHERE id=$1',[ids.reservation])).rows).toEqual([{original_revision_id:ids.revision,current_revision_id:ids.revision}]);
     await c.query('BEGIN');await c.query('SET CONSTRAINTS ALL IMMEDIATE');await c.query('COMMIT');
-    expect((await c.query(`SELECT count(*)::int n FROM pg_trigger t JOIN pg_class r ON r.oid=t.tgrelid JOIN pg_namespace n ON n.oid=r.relnamespace WHERE n.nspname=$1 AND tgname='guard_admit' AND tgenabled='O'`,[schema])).rows[0].n).toBe(42);
+    // 025 adds nine guarded owner-private/retention bookkeeping relations.
+    expect((await c.query(`SELECT count(*)::int n FROM pg_trigger t JOIN pg_class r ON r.oid=t.tgrelid JOIN pg_namespace n ON n.oid=r.relnamespace WHERE n.nspname=$1 AND tgname='guard_admit' AND tgenabled='O'`,[schema])).rows[0].n).toBe(51);
   }finally{
     await c.query('ROLLBACK');for(const name of [schema,`${schema}_guard`,`${schema}_jobs`])await c.query(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);await c.end();
   }

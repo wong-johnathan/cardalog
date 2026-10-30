@@ -113,6 +113,44 @@ export const BuyerReservationSchema = z.strictObject({
   completed_cause: z.string().nullable(), acquisition: BuyerAcquisitionSchema.nullable(),
 });
 
+// OWNER-PRIVATE terminal split after lifecycle compaction. Never manufacture
+// an accepted revision, listing, due date or version to fit an active DTO.
+const CompactedTerms = {
+  state: z.literal("COMPACTED"), terminal_effect_id: IdSchema, terminal_transaction_id: IdSchema.nullable(),
+  outcome: z.enum(["COMPLETED", "CANCELLED"]), variant_id: IdSchema,
+  condition: ConditionSchema, quantity: QuantitySchema,
+  agreed_unit_price_cents: AgreedPriceSchema, completed_at: UtcInstantSchema,
+};
+export const CompactedAcquisitionSchema = z.strictObject({
+  acquisition_id: IdSchema, variant_id: IdSchema, condition: ConditionSchema,
+  quantity: QuantitySchema, unit_cost_cents: AgreedPriceSchema,
+  completed_at: UtcInstantSchema,
+});
+export const CompactedSellerTerminalSchema = z.strictObject({
+  ...CompactedTerms, role: z.literal("SELLER"), ledger_entry_id: IdSchema.nullable(),
+}).refine((row) => (row.outcome === "COMPLETED") === (row.ledger_entry_id !== null),
+  "Only completed business has a seller-owned ledger reference");
+export const CompactedBuyerTerminalSchema = z.strictObject({
+  ...CompactedTerms, role: z.literal("BUYER"), acquisition: CompactedAcquisitionSchema.nullable(),
+}).superRefine((row, ctx) => {
+  if ((row.outcome === "COMPLETED") !== (row.acquisition !== null)) {
+    ctx.addIssue({ code: "custom", path: ["acquisition"], message: "Only completed business has an acquisition" });
+  }
+  const a = row.acquisition;
+  if (a && (a.variant_id !== row.variant_id || a.condition !== row.condition ||
+    a.quantity !== row.quantity || a.unit_cost_cents !== row.agreed_unit_price_cents ||
+    a.completed_at !== row.completed_at)) {
+    ctx.addIssue({ code: "custom", path: ["acquisition"], message: "Acquisition must match agreed terminal facts" });
+  }
+});
+export const CompactedTerminalSchema = z.discriminatedUnion("role", [CompactedSellerTerminalSchema, CompactedBuyerTerminalSchema]);
+// Existing ACTIVE shapes are deliberately unchanged for existing callers.
+export const SellerStatusSchema = z.union([SellerReservationSchema, CompactedSellerTerminalSchema]);
+export const BuyerStatusSchema = z.union([BuyerReservationSchema, CompactedBuyerTerminalSchema]);
+export type CompactedTerminal = Readonly<z.infer<typeof CompactedTerminalSchema>>;
+export type SellerStatus = Readonly<z.infer<typeof SellerStatusSchema>>;
+export type BuyerStatus = Readonly<z.infer<typeof BuyerStatusSchema>>;
+
 // --- Reserved-cost reconciliation (seller only, all-affected) ----------------
 
 export const CostCorrectionPreviewRequestSchema = z.strictObject({
