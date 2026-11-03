@@ -154,6 +154,11 @@ BEGIN
    AND ((c.phase='REQUESTED' AND c.fence=0 AND c.run_id IS NULL AND rel='DeletionRecord' AND op='INSERT'
      AND deletion_ticket_v1.after_row->>'subject_id'=c.subject_id::text AND deletion_ticket_v1.after_row->>'phase'='REQUESTED')
     OR (c.phase='CLEANUP_QUEUE' AND rel='PhysicalCleanupQueue' AND op='UPDATE' AND EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='RetentionSweep.v1' AND recipe='SUBJECT_EFFECT' AND revision=1))
+    OR (c.phase='DELETION_REPLAY' AND rel='DeletionRecord' AND op='UPDATE'
+      AND deletion_ticket_v1.before_row->>'subject_id'=c.subject_id::text
+      AND deletion_ticket_v1.before_row->>'run_id'=c.run_id::text AND (deletion_ticket_v1.before_row->>'fence')::bigint=c.fence
+      AND deletion_ticket_v1.before_row->>'failure_status' IN ('QUARANTINED','RETRY_EXHAUSTED')
+      AND EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='DeletionReplay.v1' AND recipe='SUBJECT_EFFECT' AND revision=1))
     OR (c.phase IN ('RETENTION_READ','RETENTION_JOURNAL','RETENTION_INVENTORY','RETENTION_PURGE','RESTORE_SUPPRESSION')
       AND EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command=CASE c.phase WHEN 'RETENTION_READ' THEN 'RetentionRead.v1' WHEN 'RETENTION_JOURNAL' THEN 'RetentionJournal.v1' WHEN 'RETENTION_INVENTORY' THEN 'RetentionInventory.v1' WHEN 'RESTORE_SUPPRESSION' THEN 'RestoreSuppression.v1' ELSE 'RetentionSweep.v1' END AND recipe='SUBJECT_EFFECT' AND revision=1)
       AND ((c.phase='RETENTION_READ' AND rel='RetentionReadAudit' AND op='INSERT')
@@ -299,12 +304,50 @@ EXECUTE pg_catalog.replace(pg_catalog.replace(pg_catalog.replace($ddl$
 -- Minimal private evidence, not a copy of the seller's chain. The digest binds
 -- an externally sealed envelope to the exact bounded source facts at projection.
 CREATE FUNCTION @a@.deletion_facts_v1(subject uuid,lim integer) RETURNS jsonb
- LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
- SELECT coalesce(jsonb_agg(fact ORDER BY id),'[]'::jsonb) FROM (
- SELECT r.id,jsonb_build_object('terminal_effect_id',r.id,'role',CASE WHEN r.seller_id=subject THEN 'SELLER' ELSE 'BUYER' END,
-  'outcome',r.status,'quantity',r.quantity,'agreed_unit_price_cents',r.agreed_unit_price_cents::text,
-  'completed_at',r.completed_at) fact
- FROM @a@."Reservation" r WHERE subject IN (r.seller_id,r.buyer_id) AND r.status IN ('COMPLETED','CANCELLED') ORDER BY r.id LIMIT lim)s;
+ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE roots uuid[]; total bigint;
+BEGIN
+ IF lim IS NULL OR lim NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_BATCH_LIMIT'; END IF;
+ SELECT array_agg(id) INTO roots FROM (SELECT id FROM @a@."Reservation" WHERE subject IN (seller_id,buyer_id) AND status IN ('COMPLETED','CANCELLED') UNION SELECT terminal_effect_id FROM @a@."CounterpartBusiness" WHERE owner_id=subject ORDER BY id LIMIT lim)s;
+ -- Bound extraction BEFORE returning private bytes to the external envelope,
+ -- not only the subsequent destructive transaction. No free-text/audit blobs.
+ SELECT (SELECT count(*) FROM @a@."ReservationRevision" WHERE reservation_id=ANY(roots))+
+  (SELECT count(*) FROM @a@."ReservationAllocation" WHERE reservation_id=ANY(roots))+
+  (SELECT count(*) FROM @a@."Review" WHERE reservation_id=ANY(roots))+
+  (SELECT count(*) FROM @a@."MutationReceipt" WHERE resource_id=ANY(roots))+
+  (SELECT count(*) FROM @a@."FinancialCorrection" WHERE ledger_entry_id IN (SELECT id FROM @a@."LedgerEntry" WHERE reservation_id=ANY(roots)))+
+  (SELECT count(*) FROM @a@."CostCorrection" WHERE lot_id IN (SELECT lot_id FROM @a@."ReservationAllocation" WHERE reservation_id=ANY(roots) UNION SELECT id FROM @a@."Lot" WHERE source_tx_id IN (SELECT id FROM @a@."Transfer" WHERE reservation_id=ANY(roots))))+
+  (SELECT count(*) FROM @a@."SaleAllocation" WHERE transfer_id IN (SELECT id FROM @a@."Transfer" WHERE reservation_id=ANY(roots)))+
+  (SELECT count(*) FROM @a@."FinancialCorrection" WHERE ledger_entry_id IN (SELECT ledger_entry_id FROM @a@."CounterpartBusiness" WHERE owner_id=subject AND terminal_effect_id=ANY(roots)))+
+  (SELECT count(*) FROM @a@."CostCorrection" WHERE lot_id IN (SELECT a.lot_id FROM @a@."CounterpartBusiness" b JOIN @a@."CounterpartAcquisition" a ON a.id=b.acquisition_id WHERE b.owner_id=subject AND b.terminal_effect_id=ANY(roots)))+
+  (SELECT count(*) FROM @a@."Outbox" WHERE effect_id=ANY(roots) OR effect_id IN (SELECT id FROM @a@."Transfer" WHERE reservation_id=ANY(roots))) INTO total;
+ IF total>1000 THEN RAISE EXCEPTION USING ERRCODE='54000',MESSAGE='DELETION_DEPENDENT_LIMIT'; END IF;
+ IF (SELECT count(*) FROM @a@."DeletionEnvelope" WHERE subject_id=subject)+coalesce(cardinality(roots),0)>1000 THEN RAISE EXCEPTION USING ERRCODE='54000',MESSAGE='DELETION_FINALIZATION_CAPACITY'; END IF;
+ RETURN (SELECT coalesce(jsonb_agg(fact ORDER BY id),'[]'::jsonb) FROM (
+ SELECT r.id,jsonb_build_object('evidence_version',1,'terminal_effect_id',r.id,'role',CASE WHEN r.seller_id=subject THEN 'SELLER' ELSE 'BUYER' END,
+  'outcome',r.status,'variant_id',r.variant_id,'condition',r.condition,'quantity',r.quantity,'agreed_unit_price_cents',r.agreed_unit_price_cents::text,
+  'completed_at',r.completed_at) || CASE WHEN r.seller_id=subject THEN jsonb_build_object(
+   'accepted_revisions',(SELECT coalesce(jsonb_agg(jsonb_build_object('revision_no',v.revision_no,'cause',v.cause,'quantity',v.quantity,'agreed_unit_price_cents',v.agreed_unit_price_cents::text,'effective_cost_total_cents',v.effective_cost_total_cents::text,'recorded_quantity',v.recorded_quantity,'defaulted_quantity',v.defaulted_quantity,'accepted_at',v.accepted_at,
+    'allocations',(SELECT coalesce(jsonb_agg(jsonb_build_object('ordinal',q.ordinal,'quantity',q.quantity,'source_unit_cost_cents',q.source_unit_cost_cents::text,'cost_provenance',q.cost_provenance,'effective_unit_cost_cents',q.effective_unit_cost_cents::text,'defaulted',q.defaulted,'lot_cost_version',q.lot_cost_version) ORDER BY q.ordinal),'[]'::jsonb) FROM @a@."ReservationAllocation" q WHERE q.revision_id=v.id)) ORDER BY v.revision_no),'[]'::jsonb) FROM @a@."ReservationRevision" v WHERE v.reservation_id=r.id),
+   'sale_allocations',(SELECT coalesce(jsonb_agg(jsonb_build_object('ordinal',q.ordinal,'quantity',s.quantity,'source_unit_cost_cents',s.source_unit_cost_cents::text,'cost_provenance',s.cost_provenance,'effective_unit_cost_cents',s.effective_unit_cost_cents::text,'defaulted',s.defaulted) ORDER BY q.ordinal),'[]'::jsonb) FROM @a@."SaleAllocation" s JOIN @a@."ReservationAllocation" q ON q.id=s.reservation_allocation_id WHERE s.transfer_id=tr.id),
+   'ledger',(SELECT jsonb_build_object('kind',e.kind,'quantity',e.quantity,'proceeds_cents',e.proceeds_cents::text,'cost_cents',e.cost_cents::text,'gross_cents',e.gross_cents::text) FROM @a@."LedgerEntry" e WHERE e.transfer_id=tr.id AND e.user_id=subject),
+   'financial_corrections',(SELECT coalesce(jsonb_agg(jsonb_build_object('created_at',c.created_at,'before',jsonb_build_object('proceeds_cents',c.before->>'proceeds_cents','cost_cents',c.before->>'cost_cents','gross_cents',c.before->>'gross_cents'),'after',jsonb_build_object('proceeds_cents',c.after->>'proceeds_cents','cost_cents',c.after->>'cost_cents','gross_cents',c.after->>'gross_cents')) ORDER BY c.created_at,c.id),'[]'::jsonb) FROM @a@."FinancialCorrection" c JOIN @a@."LedgerEntry" e ON e.id=c.ledger_entry_id WHERE e.transfer_id=tr.id AND e.user_id=subject)
+  ) ELSE jsonb_build_object('acquisition',CASE WHEN tr.id IS NULL THEN NULL ELSE jsonb_build_object('accepted_quantity',tr.quantity,'accepted_unit_cost_cents',tr.buyer_cost_cents::text,'accepted_cost_provenance',CASE WHEN tr.buyer_cost_cents=0 THEN 'RECORDED_ZERO' ELSE 'RECORDED' END,'current_quantity',l.quantity,'current_unit_cost_cents',l.unit_cost_cents::text,'current_cost_provenance',l.cost_provenance,'cost_version',l.cost_version,'acquired_at',l.acquired_at) END) END ||
+  jsonb_build_object('cost_corrections',(SELECT coalesce(jsonb_agg(jsonb_build_object('allocation_ordinals',(SELECT coalesce(jsonb_agg(DISTINCT q.ordinal ORDER BY q.ordinal),'[]'::jsonb) FROM @a@."ReservationAllocation" q WHERE q.reservation_id=r.id AND q.lot_id=c.lot_id),'before_cents',c.before_cents::text,'after_cents',c.after_cents::text,'before_provenance',c.before_provenance,'after_provenance',c.after_provenance,'prior_cost_version',c.prior_cost_version,'created_at',c.created_at) ORDER BY c.created_at,c.id),'[]'::jsonb) FROM @a@."CostCorrection" c WHERE c.actor_id=subject AND (CASE WHEN r.seller_id=subject THEN c.lot_id IN (SELECT lot_id FROM @a@."ReservationAllocation" WHERE reservation_id=r.id) ELSE c.lot_id=l.id END))) fact
+ FROM @a@."Reservation" r LEFT JOIN @a@."Transfer" tr ON tr.reservation_id=r.id LEFT JOIN @a@."Lot" l ON l.source_tx_id=tr.id WHERE r.id=ANY(roots)
+ UNION ALL
+ -- Sequential deletion has no original private chain to reconstruct. Seal
+ -- only the surviving owner's available facts, explicitly marked COMPACTED.
+ SELECT b.terminal_effect_id,jsonb_build_object('evidence_version',1,'evidence_source','COMPACTED','terminal_effect_id',b.terminal_effect_id,'role',b.role,
+  'outcome',b.outcome,'variant_id',b.variant_id,'condition',b.condition,'quantity',b.agreed_quantity,'agreed_unit_price_cents',b.agreed_unit_price_cents::text,'completed_at',b.completed_at) ||
+  CASE WHEN b.role='SELLER' THEN jsonb_build_object('accepted_revisions','[]'::jsonb,'sale_allocations','[]'::jsonb,
+   'ledger',CASE WHEN e.id IS NULL THEN NULL ELSE jsonb_build_object('kind',e.kind,'quantity',e.quantity,'proceeds_cents',e.proceeds_cents::text,'cost_cents',e.cost_cents::text,'gross_cents',e.gross_cents::text) END,
+   'financial_corrections',(SELECT coalesce(jsonb_agg(jsonb_build_object('created_at',c.created_at,'before',jsonb_build_object('proceeds_cents',c.before->>'proceeds_cents','cost_cents',c.before->>'cost_cents','gross_cents',c.before->>'gross_cents'),'after',jsonb_build_object('proceeds_cents',c.after->>'proceeds_cents','cost_cents',c.after->>'cost_cents','gross_cents',c.after->>'gross_cents')) ORDER BY c.created_at,c.id),'[]'::jsonb) FROM @a@."FinancialCorrection" c WHERE c.ledger_entry_id=e.id AND c.actor_id=subject))
+  ELSE jsonb_build_object('acquisition',CASE WHEN a.id IS NULL THEN NULL ELSE jsonb_build_object('accepted_quantity',a.original_quantity,'accepted_unit_cost_cents',a.agreed_unit_cost_cents::text,'accepted_cost_provenance',a.cost_provenance,'current_quantity',l.quantity,'current_unit_cost_cents',l.unit_cost_cents::text,'current_cost_provenance',l.cost_provenance,'cost_version',l.cost_version,'acquired_at',a.acquired_at) END) END ||
+  jsonb_build_object('cost_corrections',(SELECT coalesce(jsonb_agg(jsonb_build_object('allocation_ordinals','[]'::jsonb,'before_cents',c.before_cents::text,'after_cents',c.after_cents::text,'before_provenance',c.before_provenance,'after_provenance',c.after_provenance,'prior_cost_version',c.prior_cost_version,'created_at',c.created_at) ORDER BY c.created_at,c.id),'[]'::jsonb) FROM @a@."CostCorrection" c WHERE c.actor_id=subject AND c.lot_id=l.id))
+ FROM @a@."CounterpartBusiness" b LEFT JOIN @a@."CounterpartAcquisition" a ON a.id=b.acquisition_id AND a.owner_id=subject LEFT JOIN @a@."Lot" l ON l.id=a.lot_id AND l.user_id=subject LEFT JOIN @a@."LedgerEntry" e ON e.id=b.ledger_entry_id AND e.user_id=subject
+ WHERE b.owner_id=subject AND b.terminal_effect_id=ANY(roots))s);
+END
 $fn$;
 CREATE FUNCTION @a@.deletion_evidence_v1(subject uuid,run uuid,f bigint,version bigint,lim integer) RETURNS jsonb
  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
@@ -317,25 +360,26 @@ BEGIN
 END $fn$;
 CREATE FUNCTION @a@.deletion_project_v1(subject uuid,run uuid,f bigint,version bigint,lim integer,envelopes jsonb) RETURNS void
  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
-DECLARE d @a@."DeletionRecord"; r @a@."Reservation"; tr @a@."Transfer"; l @a@."Lot"; e @a@."LedgerEntry";
+DECLARE d @a@."DeletionRecord"; r @a@."Reservation"; tr @a@."Transfer"; l @a@."Lot"; e @a@."LedgerEntry"; compact @a@."CounterpartBusiness";
  survivors uuid[]; roots uuid[]; row jsonb; fact jsonb; env jsonb; digest text; count integer; t text; uid uuid; stock record; last_id uuid;
 BEGIN
  IF lim IS NULL OR lim NOT BETWEEN 1 AND 100 OR jsonb_typeof(envelopes) IS DISTINCT FROM 'array' OR jsonb_array_length(envelopes)>100 THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='INVALID_BATCH_LIMIT'; END IF;
  SELECT array_agg(id ORDER BY id),array_agg(CASE WHEN seller_id=subject THEN buyer_id ELSE seller_id END ORDER BY id) INTO roots,survivors
  FROM (SELECT * FROM @a@."Reservation" WHERE subject IN (seller_id,buyer_id) ORDER BY id LIMIT lim)s;
+ SELECT array_agg(id ORDER BY id) INTO roots FROM (SELECT id FROM @a@."Reservation" WHERE subject IN (seller_id,buyer_id) UNION SELECT terminal_effect_id FROM @a@."CounterpartBusiness" WHERE owner_id=subject ORDER BY id LIMIT lim)s;
  SELECT phase INTO t FROM @a@."DeletionRecord" WHERE subject_id=subject;
  IF t NOT IN ('ACCESS_DISABLED','PROJECTING') THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_DELETION_CHECKPOINT'; END IF;
  d:=@a@.deletion_enter_v1(subject,run,f,version,t,coalesce(survivors,ARRAY[]::uuid[]));
  -- Discovery is not authority: after sorted User locks, re-discover exactly the
  -- same roots. All active writers take User locks before business locks.
- IF roots IS DISTINCT FROM (SELECT array_agg(id ORDER BY id) FROM (SELECT id FROM @a@."Reservation" WHERE subject IN (seller_id,buyer_id) ORDER BY id LIMIT lim)s) THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='DELETION_DISCOVERY_CHANGED'; END IF;
- FOR stock IN SELECT DISTINCT u.id user_id,q.variant_id FROM @a@."Reservation" q JOIN @a@."User" u ON u.id IN (q.seller_id,q.buyer_id) WHERE q.id=ANY(roots) ORDER BY u.id,q.variant_id LOOP
+ IF roots IS DISTINCT FROM (SELECT array_agg(id ORDER BY id) FROM (SELECT id FROM @a@."Reservation" WHERE subject IN (seller_id,buyer_id) UNION SELECT terminal_effect_id FROM @a@."CounterpartBusiness" WHERE owner_id=subject ORDER BY id LIMIT lim)s) THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='DELETION_DISCOVERY_CHANGED'; END IF;
+ FOR stock IN SELECT DISTINCT u.id user_id,q.variant_id FROM @a@."Reservation" q JOIN @a@."User" u ON u.id IN (q.seller_id,q.buyer_id) WHERE q.id=ANY(roots) UNION SELECT owner_id,variant_id FROM @a@."CounterpartBusiness" WHERE owner_id=subject AND terminal_effect_id=ANY(roots) ORDER BY user_id,variant_id LOOP
   PERFORM pg_advisory_xact_lock(hashtextextended(stock.user_id::text||':'||stock.variant_id::text,0));
   PERFORM 1 FROM @a@."StockVersion" WHERE user_id=stock.user_id AND variant_id=stock.variant_id FOR UPDATE;
  END LOOP;
  PERFORM 1 FROM @a@."Listing" WHERE id IN (SELECT listing_id FROM @a@."Reservation" WHERE id=ANY(roots)) ORDER BY id FOR UPDATE;
  PERFORM 1 FROM @a@."Reservation" WHERE id=ANY(roots) ORDER BY id FOR UPDATE;
- PERFORM 1 FROM @a@."Lot" WHERE id IN (SELECT lot_id FROM @a@."ReservationAllocation" WHERE reservation_id=ANY(roots)) OR source_tx_id IN (SELECT id FROM @a@."Transfer" WHERE reservation_id=ANY(roots)) ORDER BY id FOR UPDATE;
+ PERFORM 1 FROM @a@."Lot" WHERE id IN (SELECT lot_id FROM @a@."ReservationAllocation" WHERE reservation_id=ANY(roots)) OR source_tx_id IN (SELECT id FROM @a@."Transfer" WHERE reservation_id=ANY(roots)) OR id IN (SELECT a.lot_id FROM @a@."CounterpartBusiness" b JOIN @a@."CounterpartAcquisition" a ON a.id=b.acquisition_id WHERE b.owner_id=subject AND b.terminal_effect_id=ANY(roots)) ORDER BY id FOR UPDATE;
  -- Explicit dependent input bound. No unbounded terminal-chain operation.
  SELECT (SELECT count(*) FROM @a@."ReservationRevision" WHERE reservation_id=ANY(roots))+
   (SELECT count(*) FROM @a@."ReservationAllocation" WHERE reservation_id=ANY(roots))+
@@ -345,6 +389,12 @@ BEGIN
   (SELECT count(*) FROM @a@."Outbox" WHERE effect_id=ANY(roots) OR effect_id IN (SELECT id FROM @a@."Transfer" WHERE reservation_id=ANY(roots))) INTO count;
  IF count>1000 THEN RAISE EXCEPTION USING ERRCODE='54000',MESSAGE='DELETION_DEPENDENT_LIMIT'; END IF;
  IF jsonb_array_length(envelopes)<>coalesce(cardinality(roots),0) THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='ENVELOPE_REQUIRED'; END IF;
+ -- Bound the eventual atomic deadline move under User/fence locks. Overflow
+ -- stays incomplete; never truncate evidence or begin its retention clock.
+ IF (SELECT count(*) FROM @a@."DeletionEnvelope" WHERE subject_id=subject)+jsonb_array_length(envelopes)>1000
+  OR (SELECT coalesce(sum(octet_length(encrypted_payload)),0) FROM @a@."DeletionEnvelope" WHERE subject_id=subject)+
+     (SELECT coalesce(sum(length(v->>'ciphertext')/2),0) FROM jsonb_array_elements(envelopes)v)>16777216
+ THEN RAISE EXCEPTION USING ERRCODE='54000',MESSAGE='DELETION_FINALIZATION_CAPACITY'; END IF;
  FOR fact IN SELECT v FROM jsonb_array_elements(@a@.deletion_facts_v1(subject,lim))v LOOP
   digest:=encode(sha256(convert_to(fact::text,'UTF8')),'hex');
   SELECT v INTO env FROM jsonb_array_elements(envelopes)v WHERE v->>'digest'=digest;
@@ -387,6 +437,19 @@ BEGIN
   FOR row IN SELECT to_jsonb(v) FROM @a@."MutationReceipt" v WHERE resource_id IN (r.id,tr.id) OR id IN (r.created_receipt_id,tr.created_receipt_id) LOOP PERFORM @a@.deletion_write_v1('MutationReceipt',row,NULL); END LOOP;
   last_id:=r.id;
  END LOOP;
+ -- Remove compacted terminal roots only after all selected envelopes have been
+ -- digest-verified and staged in this same transaction. Their independently
+ -- owned ledger/lot corrections remain for bounded cleanup after sealing.
+ FOR compact IN SELECT * FROM @a@."CounterpartBusiness" WHERE owner_id=subject AND terminal_effect_id=ANY(roots) ORDER BY terminal_effect_id LOOP
+  PERFORM @a@.deletion_forget_v1(ARRAY[compact.id,compact.terminal_effect_id,compact.terminal_transaction_id]);
+  PERFORM @a@.deletion_write_v1('CounterpartBusiness',to_jsonb(compact),NULL);
+  IF compact.acquisition_id IS NOT NULL THEN
+   FOR row IN SELECT to_jsonb(a) FROM @a@."CounterpartAcquisition" a WHERE id=compact.acquisition_id AND owner_id=subject LOOP
+    PERFORM @a@.deletion_write_v1('CounterpartAcquisition',row,NULL);
+   END LOOP;
+  END IF;
+  last_id:=compact.terminal_effect_id;
+ END LOOP;
  PERFORM @a@.deletion_write_v1('DeletionRecord',to_jsonb(d),to_jsonb(d)||jsonb_build_object('phase','PROJECTING','cursor',coalesce(last_id::text,d.cursor),'checkpoint_version',d.checkpoint_version+1));
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
 END $fn$;
@@ -405,6 +468,7 @@ BEGIN
  -- Conversations require survivor locks before the subject record lock.
  d:=@a@.deletion_enter_v1(subject,run,f,version,'PROJECTING',ARRAY(SELECT CASE WHEN buyer_id=subject THEN seller_id ELSE buyer_id END FROM @a@."Conversation" WHERE subject IN (buyer_id,seller_id) ORDER BY id LIMIT lim));
  IF EXISTS(SELECT 1 FROM @a@."Reservation" WHERE subject IN (seller_id,buyer_id)) THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='DELETION_TERMINAL_REMAINING'; END IF;
+ IF EXISTS(SELECT 1 FROM @a@."CounterpartBusiness" b WHERE b.owner_id=subject) THEN RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='DELETION_TERMINAL_REMAINING'; END IF;
  FOR c IN SELECT * FROM @a@."Conversation" WHERE subject IN (buyer_id,seller_id) ORDER BY id LIMIT lim LOOP
   SELECT (SELECT count(*) FROM @a@."Message" WHERE conversation_id=c.id)+
    (SELECT count(*) FROM @a@."MutationReceipt" WHERE resource_id=c.id OR resource_id IN (SELECT id FROM @a@."Message" WHERE conversation_id=c.id))+
@@ -482,6 +546,8 @@ CREATE FUNCTION @a@.deletion_inventory_v1(subject uuid) RETURNS jsonb
  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE item record; remains boolean;
 BEGIN
+ IF (SELECT count(*)>1000 OR coalesce(sum(octet_length(encrypted_payload)),0)>16777216 FROM @a@."DeletionEnvelope" WHERE subject_id=subject)
+ THEN RAISE EXCEPTION USING ERRCODE='54000',MESSAGE='DELETION_FINALIZATION_CAPACITY'; END IF;
  IF NOT EXISTS(SELECT 1 FROM @a@."User" WHERE id=subject AND disabled_at IS NOT NULL AND email_norm IS NULL AND password_hash IS NULL AND google_sub IS NULL AND auth_provider IS NULL AND NOT operator)
  THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='DELETION_ACCESS_REMAINS'; END IF;
  FOR item IN SELECT * FROM (VALUES
@@ -674,6 +740,29 @@ BEGIN
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
 END $fn$;
 REVOKE ALL ON FUNCTION @a@.deletion_acquire_v1(uuid),@a@.deletion_failure_v1(uuid,uuid,bigint,bigint,text) FROM PUBLIC;
+-- Separate operator authorization, exact failed checkpoint, max5 cumulative
+-- attempts. Replay never clears external/finalization ambiguity or deadlines.
+CREATE FUNCTION @a@.deletion_replay_v1(subject uuid,run uuid,f bigint,version bigint) RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE d @a@."DeletionRecord";
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed'
+  OR NOT EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='DeletionReplay.v1' AND recipe='SUBJECT_EFFECT' AND revision=1)
+  OR NOT EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='DeletionStep.v1' AND recipe='SUBJECT_EFFECT' AND revision=1)
+  OR EXISTS(SELECT 1 FROM @g@.context WHERE xid=pg_current_xact_id()) OR EXISTS(SELECT 1 FROM @g@.deletion_context WHERE xid=pg_current_xact_id())
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
+ PERFORM 1 FROM @a@."User" WHERE id=subject FOR UPDATE;
+ SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR UPDATE;
+ IF NOT FOUND OR d.run_id IS DISTINCT FROM run OR d.fence IS DISTINCT FROM f OR d.checkpoint_version IS DISTINCT FROM version
+  OR d.failure_status IS DISTINCT FROM 'QUARANTINED' OR d.last_error IS DISTINCT FROM 'INVARIANT_FAILURE' OR d.attempts>=5
+  OR d.phase NOT IN ('ACCESS_DISABLED','PROJECTING') OR d.effective_deleted_at IS NOT NULL OR d.purge_at IS NOT NULL OR d.finalization_event_id IS NOT NULL
+ THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_DELETION_CHECKPOINT'; END IF;
+ -- Matching subject capability is still required; replay cannot invent one.
+ IF NOT EXISTS(SELECT 1 FROM @a@.deletion_read_v1(subject)) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
+ INSERT INTO @g@.deletion_context(xid,backend,login,subject_id,run_id,fence,phase) VALUES(pg_current_xact_id(),pg_backend_pid(),session_user,subject,run,f,'DELETION_REPLAY');
+ PERFORM @a@.deletion_write_v1('DeletionRecord',to_jsonb(d),to_jsonb(d)||jsonb_build_object('failure_status',NULL,'last_error',NULL,'next_attempt',NULL,'lease_until',clock_timestamp(),'fence',d.fence+1,'checkpoint_version',d.checkpoint_version+1));
+ DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();
+END $fn$;
+REVOKE ALL ON FUNCTION @a@.deletion_replay_v1(uuid,uuid,bigint,bigint) FROM PUBLIC;
 $ddl$,'@a@',a),'@g@',g);
 END $install$;
 DO $install$

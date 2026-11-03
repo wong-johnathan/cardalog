@@ -1,0 +1,43 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-03T04:30:40.940Z waited_ms=6
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/lifecycle/deletion-retained-minimum.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 21596[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 2036[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1676[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1578[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1702[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1954[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1588[2mms[22m[39m
+   [33m[2m✓[22m[39m seller evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 2290[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1768[2mms[22m[39m
+   [33m[2m✓[22m[39m changed minimum digest and envelope failure roll back all source removal and checkpoint [33m 1403[2mms[22m[39m
+   [33m[2m✓[22m[39m original UNKNOWN acceptance and subsequent ZERO/RECORDED reconciliation revisions survive as separate minimum facts [33m 2042[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer current null basis remains distinct from original accepted acquisition cost [33m 1833[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer current 0 basis remains distinct from original accepted acquisition cost [33m 1719[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-sequential-minimum.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 7955[2mms[22m[39m
+   [33m[2m✓[22m[39m seller then survivor: seal available compacted minimum before destructive cleanup, with corrections and fenced retry [33m 3182[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer then survivor: seal available compacted minimum before destructive cleanup, with corrections and fenced retry [33m 2413[2mms[22m[39m
+   [33m[2m✓[22m[39m mixed original and101 compacted roots share one bounded batch and cannot bypass sealing through cleanup [33m 2357[2mms[22m[39m
+[90mstdout[2m | tests/db/lifecycle/deletion-bounds.test.ts[2m > [22m[2mbounded finalization capacity: 999 existing envelopes before1 root
+[22m[39mNON_SECURITY bounded finalization entries=1000 ciphertext_bytes=1000 duration_ms=11417
+
+ [32m✓[39m tests/db/lifecycle/deletion-bounds.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 59806[2mms[22m[39m
+   [33m[2m✓[22m[39m 101 terminal aggregates resume across rollback, committed lost ACK and fresh repository, then finalize exactly once [33m 30201[2mms[22m[39m
+   [33m[2m✓[22m[39m dependent extraction admits exactly1000;1001 quarantines before sealing, requires separately authorized CAS replay with smaller batch [33m 5510[2mms[22m[39m
+   [33m[2m✓[22m[39m 1000 dependent boundary succeeds without truncation [33m 5310[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded finalization capacity: 999 existing envelopes before1 root [33m 12836[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded finalization capacity: 1000 existing envelopes before1 root [33m 1174[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded finalization capacity: 1001 existing envelopes before1 root [33m 1122[2mms[22m[39m
+   [33m[2m✓[22m[39m poison replay cannot reset cumulative max5 attempts or replay unavailable authority [33m 2413[2mms[22m[39m
+   [33m[2m✓[22m[39m ciphertext byte capacity is checked before source removal, not silently truncated [33m 1234[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m23 passed[39m[22m[90m (23)[39m
+[2m   Start at [22m 04:30:42
+[2m   Duration [22m 61.12s[2m (transform 1.00s, setup 0ms, import 2.36s, tests 89.36s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=62741

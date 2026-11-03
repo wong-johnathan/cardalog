@@ -10,6 +10,7 @@ export const deletionEntries = [
  'deletion_read_v1(uuid)', 'deletion_quarantine_v1(uuid,uuid,bigint,bigint,jsonb)',
  'detached_ack_v1(uuid,uuid,uuid,uuid,text)',
  'deletion_acquire_v1(uuid)', 'deletion_failure_v1(uuid,uuid,bigint,bigint,text)',
+ 'deletion_replay_v1(uuid,uuid,bigint,bigint)',
  'retention_claim_cleanup_v1(integer)', 'retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text)',
  'retention_audit_v1(uuid,uuid,uuid)', 'retention_read_v1(uuid,uuid,uuid)', 'retention_claim_journal_v1(integer)', 'retention_journal_v1(uuid)',
  'retention_ack_journal_v1(uuid,uuid,bigint,timestamp with time zone,timestamp with time zone,boolean,text)',

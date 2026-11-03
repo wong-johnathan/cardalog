@@ -413,14 +413,14 @@
     "parallel": "u",
     "body_sha256": "6b58244f34893ee51be706a98bc2ce682f4b2124686de83c008eb254d0394b54"
   },
-  "app.retention_inventory_state_v1(uuid)": {
+  "app.deletion_inventory_v1(uuid)": {
     "result": "jsonb",
     "language": "plpgsql",
     "kind": "f",
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "14de77298d8c7499f726cc678a57103910c50629230f0ca8b0802f9d13d2fa6e"
+    "body_sha256": "e8c0110dcc80ebd9c5fc68d8dbedb03ee8d57b28838792570a897906b3f9bc26"
   },
   "app.enter_cost_v1(text,uuid,uuid,uuid,uuid,uuid,text,text,uuid)": {
     "result": "uuid",
@@ -493,6 +493,15 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "fa0b7ea30ac762fa88862435f9b52549a31c516df34c9d28ec44493edf896f2f"
+  },
+  "app.deletion_reconcile_v1(uuid,uuid,bigint,bigint)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "ca99b7ee03a8a0be35ab8d21270665732595a9888699378642ece18e0911b971"
   },
   "app.enter_inventory_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)": {
     "result": "uuid",
@@ -807,16 +816,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "05661cfe586c1dcaffa243b5d1803c0be7ad6267c2492efd05326901eda146fa"
-  },
-  "app.deletion_write_v1(text,jsonb,jsonb)": {
-    "result": "void",
-    "language": "plpgsql",
-    "kind": "f",
-    "strict": false,
-    "leakproof": false,
-    "parallel": "u",
-    "body_sha256": "f9d686bd6de395b9a6db41b3ce5d181fdfffbf2830aa256e051cf63b3c037cd0"
+    "body_sha256": "285d5e9fbb43f0ef739fb599531d77c42d20fc7f0c93fb398ed68b0edfacca45"
   },
   "app.request_deletion_v1(uuid,uuid)": {
     "result": "void",
@@ -826,6 +826,15 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "e09d1235e5c6260037797b49325dce9e8bfbef8dbbca32d3e746097af686cce1"
+  },
+  "app.deletion_write_v1(text,jsonb,jsonb)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "f9d686bd6de395b9a6db41b3ce5d181fdfffbf2830aa256e051cf63b3c037cd0"
   },
   "jobs.subject_lease_v1(text,uuid,uuid,bigint,integer)": {
     "result": "TABLE(run_id uuid, fence bigint)",
@@ -856,12 +865,12 @@
   },
   "app.deletion_facts_v1(uuid,integer)": {
     "result": "jsonb",
-    "language": "sql",
+    "language": "plpgsql",
     "kind": "f",
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "44d48215d9e448331a18b31d2a1e870796e1e5af942812ef6fdc0ab4bea386e5"
+    "body_sha256": "ef250b6f5c5971a08f44ac44af77bfd5cf5f9210357f287d34acd47783ebeb01"
   },
   "app.deletion_evidence_v1(uuid,uuid,bigint,bigint,integer)": {
     "result": "jsonb",
@@ -879,7 +888,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "dca4f62d1cedb95ddc7ffaea4505846a6c2590a341665cf58ced4798283c1454"
+    "body_sha256": "25e5cfcc1b823b27817408cc6e8a6dce1ce887b4a3ede8bc43b23ec167db82da"
   },
   "app.deletion_cleanup_v1(uuid,uuid,bigint,bigint,integer)": {
     "result": "void",
@@ -888,25 +897,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "4ce3e0cf458e364390bce2cb1f56e85a7f6f1a7c5be96018293e7b5f4c9a22b6"
-  },
-  "app.deletion_inventory_v1(uuid)": {
-    "result": "jsonb",
-    "language": "plpgsql",
-    "kind": "f",
-    "strict": false,
-    "leakproof": false,
-    "parallel": "u",
-    "body_sha256": "1a4d1c994b394f8a4180ee686c4d0c3d1a914e7db03fdccd25b12664646d1330"
-  },
-  "app.deletion_reconcile_v1(uuid,uuid,bigint,bigint)": {
-    "result": "jsonb",
-    "language": "plpgsql",
-    "kind": "f",
-    "strict": false,
-    "leakproof": false,
-    "parallel": "u",
-    "body_sha256": "ca99b7ee03a8a0be35ab8d21270665732595a9888699378642ece18e0911b971"
+    "body_sha256": "2f9c3321b14983313bfee5642d1a203da0251ed903424a4af4ef686bcde28918"
   },
   "app.deletion_propose_v1(uuid,uuid,bigint,bigint)": {
     "result": "jsonb",
@@ -980,6 +971,15 @@
     "parallel": "u",
     "body_sha256": "81153e214a90256d447aa347769706360f784ddb55e92764d977444e29846254"
   },
+  "app.deletion_replay_v1(uuid,uuid,bigint,bigint)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "b714e9dcf733d56698fffb21333b4a6c7e7ce390d3bae8353a9e35bd067d514c"
+  },
   "app.retention_claim_cleanup_v1(integer)": {
     "result": "jsonb",
     "language": "plpgsql",
@@ -1006,6 +1006,15 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "909adf5b9bc6fa72f5e6c29a7bc66ef232f3e42acd26d9dea6a720bc0ef7a926"
+  },
+  "app.retention_register_inventory_v1(uuid,text,text,uuid,timestampwithtimezone,timestampwithtimezone)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "f3d41d077d2a5fba58e09bac1a8fb9e9aa6bbbcf1c490bae78d148b87095e246"
   },
   "app.retention_enter_v1(uuid,text)": {
     "result": "void",
@@ -1061,15 +1070,6 @@
     "parallel": "u",
     "body_sha256": "c9074099cbde9edc3ef06751931f5e734dd3f54983c3366e51c706d6ec61797b"
   },
-  "app.retention_register_inventory_v1(uuid,text,text,uuid,timestampwithtimezone,timestampwithtimezone)": {
-    "result": "jsonb",
-    "language": "plpgsql",
-    "kind": "f",
-    "strict": false,
-    "leakproof": false,
-    "parallel": "u",
-    "body_sha256": "f3d41d077d2a5fba58e09bac1a8fb9e9aa6bbbcf1c490bae78d148b87095e246"
-  },
   "app.retention_observe_inventory_v1(uuid,bigint,boolean)": {
     "result": "jsonb",
     "language": "plpgsql",
@@ -1123,6 +1123,15 @@
     "leakproof": false,
     "parallel": "u",
     "body_sha256": "a532481db17849b6c1d6c870100fe0743982801939cc18c776c6ac7c23f2c3fc"
+  },
+  "app.retention_inventory_state_v1(uuid)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "14de77298d8c7499f726cc678a57103910c50629230f0ca8b0802f9d13d2fa6e"
   },
   "app.retention_due_v1(integer)": {
     "result": "jsonb",
