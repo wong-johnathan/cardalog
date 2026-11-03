@@ -1,7 +1,13 @@
 # B8 retention — current software handoff and preserved prerequisite history
 
-Current disposition is in the R3 multi-journal section at the end. The first inspection
-is preserved verbatim as historical evidence, not the current missing-SQL state.
+Current disposition: R4/G02 is BLOCKED on a reproduced restricted WITH HOLD cursor
+delivering previously unfetched ciphertext after cutoff. See retention-r4-cutoff.md
+and retention-r4-cutoff-functional.log (4pass/1fail), checkpoint73f85a0. Accepted
+sole025 d474e266 was explicitly merged at6a84f41; existing R2/R3 and sequential
+regressions pass24/24, unit335/static/build/negative-file gates pass, but this does
+NOT close G02 or release integration. No shared SQL edits; routed to sole025 owner.
+The prior R3 handoff and first inspection below are preserved as historical evidence,
+not current acceptance or missing-SQL claims.
 
 Task t_718224c3, branch cardalog/b8-retention, isolated workspace
 /opt/data/cardalog-team/implementation/worktrees/b8-retention.
