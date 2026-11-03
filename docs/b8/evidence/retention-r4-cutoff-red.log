@@ -1,0 +1,59 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-03T04:51:55.882Z waited_ms=24
+Quiet suite window verified waited_ms=87 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/db/lifecycle/retention-cutoff-delivery.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[33m 6957[2mms[22m[39m
+[31m   [31m×[31m restricted scalar delivery crosses evidence cutoff in a pre-cutoff transaction; committed audit and raw denial survive[39m[33m 1463[2mms[22m[39m
+[31m   [31m×[31m restricted scalar read waiting on a subject lock rechecks cutoff after the lock is released[39m[33m 1253[2mms[22m[39m
+[31m   [31m×[31m restricted non-held cursor declared before cutoff denies first evaluation after cutoff[39m[33m 1390[2mms[22m[39m
+[31m   [31m×[31m restricted held cursor must not deliver previously unfetched ciphertext after cutoff[39m[33m 1263[2mms[22m[39m
+   [33m[2m✓[22m[39m cached ciphertext cannot authorize external decrypt at equality or after its exact deadline [33m 1585[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted scalar delivery crosses evidence cutoff in a pre-cutoff transaction; committed audit and raw denial survive
+[31m[1merror[22m: new row for relation "DeletionRecord" violates check constraint "DeletionRecord_check1"[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m40:5[22m[39m
+
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m63:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted scalar read waiting on a subject lock rechecks cutoff after the lock is released
+[31m[1merror[22m: new row for relation "DeletionRecord" violates check constraint "DeletionRecord_check1"[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m40:5[22m[39m
+
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m82:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted non-held cursor declared before cutoff denies first evaluation after cutoff
+[31m[1merror[22m: new row for relation "DeletionRecord" violates check constraint "DeletionRecord_check1"[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m40:5[22m[39m
+
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m102:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted held cursor must not deliver previously unfetched ciphertext after cutoff
+[31m[1merror[22m: new row for relation "DeletionRecord" violates check constraint "DeletionRecord_check1"[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m40:5[22m[39m
+
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m112:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 04:51:57
+[2m   Duration [22m 7.75s[2m (transform 406ms, setup 0ms, import 640ms, tests 6.96s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=9260
