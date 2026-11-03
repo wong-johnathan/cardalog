@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import { expect,test,vi } from 'vitest';
 import { PgDeletionRepository,retainedCiphertextReadSql as readSql } from '../../../src/server/lifecycle/projection';
 import { DeletionService } from '../../../src/server/lifecycle/service';
@@ -126,4 +127,77 @@ test('standalone shape cannot be spoofed by comments, nesting, aggregation, EXPL
   await expect(c.query('EXECUTE boundary_prepared(NULL,NULL,NULL)')).rejects.toThrow('RETAINED_READ_DENIED');
   await c.query('DEALLOCATE boundary_prepared');
  }finally{c.release();await f.close();}
+});
+
+test('G02 canonical extended Execute must not first deliver ciphertext after cutoff when Flush and Sync are withheld',async()=>{
+ const f=await fixture();const c=new pg.Client(f.settings);
+ let connection:pg.Connection|undefined;
+ let synchronized=false;
+ let socketBytes=0;
+ const rows:Record<string,unknown>[]=[];
+ const countBytes=(chunk:Buffer)=>{socketBytes+=chunk.length;};
+ try {
+  await c.connect();
+  const identity=(await c.query('SELECT session_user,current_user,pg_backend_pid() pid')).rows[0];
+  expect(identity).toMatchObject({session_user:f.role,current_user:f.role});
+  const query=new pg.Query<Record<string,unknown>>(readSql,f.args);
+  // The real installed pg driver's serializer/parser/authentication remain in
+  // use. Override only submission so Execute is actually sent, but neither
+  // Flush nor Sync is sent until after the independent server clock expires.
+  query.submit=con=>{
+   connection=con;
+   con.stream.on('data',countBytes);
+   con.parse({text:readSql,name:'',types:[]},false);
+   con.bind({portal:'',statement:'',values:f.args},false);
+   con.describe({type:'P',name:''},false);
+   con.execute({portal:''},false); // Omitted row limit serializes to zero (all).
+  };
+  query.on('row',row=>rows.push(row));
+  const finished=new Promise<{error:string|null}>(resolve=>{
+   query.on('end',()=>resolve({error:null}));
+   query.on('error',error=>resolve({error:String(error)}));
+  });
+  c.query(query);
+  let completedBeforeCutoff=false;
+  let observedState:Record<string,unknown>|undefined;
+  // Extended protocol remains "active" until Sync even after Execute ends.
+  // ClientRead plus the retained-table lock proves execution reached the
+  // evidence read and returned to waiting for another frontend message; Parse
+  // alone does not acquire this function-internal relation lock. Observation
+  // is on a separate migrator connection, not a client delivery assertion.
+  for(let n=0;n<100;n++){
+   observedState=(await f.db.c.query(`SELECT state,wait_event,query,
+    clock_timestamp()<d.purge_at before_cutoff,
+    EXISTS(SELECT 1 FROM pg_locks l WHERE l.pid=a.pid AND l.granted
+     AND l.relation='"RetainedEvidence"'::regclass) evidence_read_executed
+    FROM pg_stat_activity a CROSS JOIN "DeletionRecord" d
+    WHERE a.pid=$1 AND d.subject_id=$2`,[identity.pid,f.args[0]])).rows[0];
+   if(observedState?.wait_event==='ClientRead' && observedState?.evidence_read_executed===true){
+    completedBeforeCutoff=observedState.before_cutoff===true;
+    break;
+   }
+   await f.db.c.query('SELECT pg_sleep(0.005)');
+  }
+  expect(observedState).toMatchObject({state:'active',wait_event:'ClientRead',query:readSql,evidence_read_executed:true});
+  expect(completedBeforeCutoff).toBe(true);
+  const rowsBeforeSync=rows.length,socketBytesBeforeSync=socketBytes;
+  expect(rowsBeforeSync).toBe(0);
+  expect(socketBytesBeforeSync).toBe(0);
+  await f.db.c.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM (purge_at-clock_timestamp())))+0.02) FROM "DeletionRecord" WHERE subject_id=$1`,[f.args[0]]);
+  expect((await f.db.c.query('SELECT clock_timestamp()>=purge_at expired FROM "DeletionRecord" WHERE subject_id=$1',[f.args[0]])).rows[0].expired).toBe(true);
+  connection!.sync();synchronized=true;
+  const outcome=await finished;
+  const result={completedBeforeCutoff,rowsBeforeSync,socketBytesBeforeSync,
+   rowsAfterSync:rows.length,socketBytesAfterSync:socketBytes,error:outcome.error,
+   ciphertext:(rows[0]?.result as {ciphertext?:string}|undefined)?.ciphertext};
+  console.log('G02_CANONICAL_DELAYED_SYNC_FIRST_DELIVERY',result);
+  // Security regression, deliberately not inverted into an "expected leak"
+  // characterization. No pre-cutoff bytes were emitted to this socket/client.
+  expect(result.rowsAfterSync).toBe(0);
+  expect(result.error).toContain('RETAINED_READ_DENIED');
+ }finally{
+  if(connection && !synchronized)connection.sync();
+  connection?.stream.off('data',countBytes);
+  await c.end();await f.close();
+ }
 });
