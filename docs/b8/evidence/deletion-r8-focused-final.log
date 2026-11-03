@@ -1,0 +1,35 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-03T11:00:52.368Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+[90mstdout[2m | tests/db/lifecycle/deletion-cutoff-boundary.test.ts[2m > [22m[2mG02 a scalar result can be delayed past cutoff within one statement without any held cursor
+[22m[39mG02_NO_CURSOR_FIRST_DELIVERY { denied: [33mtrue[39m, message: [32m'error: RETAINED_READ_DENIED'[39m }
+
+ [32m✓[39m tests/db/lifecycle/deletion-cutoff-boundary.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 12621[2mms[22m[39m
+   [33m[2m✓[22m[39m G02 held result is denied during materialization, before any ciphertext enters its spool [33m 1701[2mms[22m[39m
+   [33m[2m✓[22m[39m G02 a scalar result can be delayed past cutoff within one statement without any held cursor [33m 1752[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical standalone read remains audited and current-clock gated inside a long transaction [33m 2718[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical read waiting on a subject lock rechecks cutoff after the wait [33m 2753[2mms[22m[39m
+   [33m[2m✓[22m[39m non-held cursor cannot evaluate the retained read even before cutoff [33m 1885[2mms[22m[39m
+   [33m[2m✓[22m[39m standalone shape cannot be spoofed by comments, nesting, aggregation, EXPLAIN or SQL PREPARE [33m 1808[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 16120[2mms[22m[39m
+   [33m[2m✓[22m[39m exact runtime cutoff predicate is strict at both microsecond deadlines and not frozen by a long transaction [33m 1554[2mms[22m[39m
+   [33m[2m✓[22m[39m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML [33m 1789[2mms[22m[39m
+   [33m[2m✓[22m[39m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny [33m 1687[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement [33m 1621[2mms[22m[39m
+   [33m[2m✓[22m[39m restore suppression scrubs access, reuses compaction and never restamps the imported event [33m 1922[2mms[22m[39m
+   [33m[2m✓[22m[39m multiple expired journals retire across committed interruption and retry without losing verified inventory [33m 2232[2mms[22m[39m
+   [33m[2m✓[22m[39m journal retries are bounded, quarantine is terminal and LOGIN cannot access private executor [33m 1701[2mms[22m[39m
+   [33m[2m✓[22m[39m journal expired claim recovery increments fence and excludes overlapping deliveries [33m 1361[2mms[22m[39m
+   [33m[2m✓[22m[39m abandoned staging is bounded, fenced, transactional and leaves subject quarantined without completion [33m 1203[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed restore with pending truth disables access but cannot bypass ordinary pending/reconciliation gates [33m 1045[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m16 passed[39m[22m[90m (16)[39m
+[2m   Start at [22m 11:00:53
+[2m   Duration [22m 17.15s[2m (transform 884ms, setup 0ms, import 1.51s, tests 28.74s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=18939

@@ -1,0 +1,32 @@
+{
+  "candidate": "3667b75c383f83368c0c7e0f3efc72a4aabee45e",
+  "base": "d474e266d6a90bb9bf1bfe798b63bf2d4dc48b27",
+  "changed_files": [
+    "prisma/function-body-contract-025.json",
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql",
+    "src/server/lifecycle/projection.ts",
+    "tests/db/lifecycle/deletion-cutoff-boundary.test.ts",
+    "tests/db/lifecycle/deletion-retention-sql.test.ts"
+  ],
+  "historical_byte_identical": 24,
+  "migration_count": 25,
+  "hashes": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": {
+      "old": "c5dd77a4b2f1de3fed69f0742f210807b526a7f1073e67042303bb98c6aa63af",
+      "new": "6a003a18a61de00f301bed2a2610a5da001ba3dea0750d676819a0fc66278bfe"
+    },
+    "prisma/function-body-contract-025.json": {
+      "old": "e41b33b6a309a8eeb8fb64a42ecc4578fcb5b1ab8c9308cf04d5942e185a78fb",
+      "new": "bd81fb51414c0451055038346fb20247ff9073d87a63a4ec74a88d8b42b1056f"
+    },
+    "prisma/protected-objects-025.json": {
+      "old": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+      "new": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1"
+    }
+  },
+  "body_changed": [
+    "app.retention_read_v1(uuid,uuid,uuid)"
+  ],
+  "body_added": [],
+  "body_removed": []
+}

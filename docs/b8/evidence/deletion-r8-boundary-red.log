@@ -1,0 +1,72 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-03T10:51:01.426Z waited_ms=29
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+[90mstdout[2m | tests/db/lifecycle/deletion-cutoff-boundary.test.ts[2m > [22m[2mG02 held result must deny previously unfetched post-cutoff ciphertext delivery
+[22m[39mG02_HELD_FIRST_DELIVERY { denied: [33mfalse[39m, ciphertext: [32m'01'[39m }
+
+[90mstdout[2m | tests/db/lifecycle/deletion-cutoff-boundary.test.ts[2m > [22m[2mG02 a scalar result can be delayed past cutoff within one statement without any held cursor
+[22m[39mG02_NO_CURSOR_FIRST_DELIVERY { denied: [33mfalse[39m, ciphertext: [32m'01'[39m, expired: [33mtrue[39m, held_cursors: [33m0[39m }
+
+ [31m❯[39m tests/db/lifecycle/deletion-cutoff-boundary.test.ts [2m([22m[2m2 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 4946[2mms[22m[39m
+[31m   [31m×[31m G02 held result must deny previously unfetched post-cutoff ciphertext delivery[39m[33m 2586[2mms[22m[39m
+[31m   [31m×[31m G02 a scalar result can be delayed past cutoff within one statement without any held cursor[39m[33m 2357[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-cutoff-boundary.test.ts[2m > [22mG02 held result must deny previously unfetched post-cutoff ciphertext delivery
+[31m[1mAssertionError[22m: expected { denied: false, ciphertext: '01' } to match object { denied: true, …(1) }
+(1 matching property omitted from actual)[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "denied": true,[39m
+[32m-   "message": StringContaining "RETAINED_READ_DENIED",[39m
+[31m+   "denied": false,[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-cutoff-boundary.test.ts:[2m53:18[22m[39m
+    [90m 51| [39m  const result=await c.query('FETCH ALL FROM boundary_held').then(r=>(…
+    [90m 52| [39m  console[33m.[39m[34mlog[39m([32m'G02_HELD_FIRST_DELIVERY'[39m[33m,[39mresult)[33m;[39m
+    [90m 53| [39m  expect(result).toMatchObject({denied:true,message:expect.stringConta…
+    [90m   | [39m                 [31m^[39m
+    [90m 54| [39m }finally{await c.query('ROLLBACK');await c.query('CLOSE ALL');c.relea…
+    [90m 55| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-cutoff-boundary.test.ts[2m > [22mG02 a scalar result can be delayed past cutoff within one statement without any held cursor
+[31m[1mAssertionError[22m: expected { denied: false, …(3) } to match object { denied: true, …(1) }
+(3 matching properties omitted from actual)[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "denied": true,[39m
+[32m-   "message": StringContaining "RETAINED_READ_DENIED",[39m
+[31m+   "denied": false,[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-cutoff-boundary.test.ts:[2m67:18[22m[39m
+    [90m 65| [39m  ) delayed`,f.args).then(r=>({denied:false,ciphertext:r.rows[0]?.payl…
+    [90m 66| [39m  console[33m.[39m[34mlog[39m([32m'G02_NO_CURSOR_FIRST_DELIVERY'[39m[33m,[39mresult)[33m;[39m
+    [90m 67| [39m  expect(result).toMatchObject({denied:true,message:expect.stringConta…
+    [90m   | [39m                 [31m^[39m
+    [90m 68| [39m }[35mfinally[39m{[35mawait[39m f[33m.[39m[34mclose[39m()[33m;[39m}
+    [90m 69| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[90m (2)[39m
+[2m   Start at [22m 10:51:04
+[2m   Duration [22m 6.39s[2m (transform 467ms, setup 0ms, import 932ms, tests 4.95s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=9816
