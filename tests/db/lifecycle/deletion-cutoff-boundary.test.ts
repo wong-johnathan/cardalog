@@ -180,11 +180,13 @@ test('G02 canonical extended Execute must not first deliver ciphertext after cut
   }
   expect(observedState).toMatchObject({state:'active',wait_event:'ClientRead',query:readSql,evidence_read_executed:true});
   expect(completedBeforeCutoff).toBe(true);
+  expect(rows.length).toBe(0);
+  expect(socketBytes).toBe(0);
+  await f.db.c.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM (purge_at-clock_timestamp())))+0.02) FROM "DeletionRecord" WHERE subject_id=$1`,[f.args[0]]);
+  expect((await f.db.c.query('SELECT clock_timestamp()>=purge_at expired FROM "DeletionRecord" WHERE subject_id=$1',[f.args[0]])).rows[0].expired).toBe(true);
   const rowsBeforeSync=rows.length,socketBytesBeforeSync=socketBytes;
   expect(rowsBeforeSync).toBe(0);
   expect(socketBytesBeforeSync).toBe(0);
-  await f.db.c.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM (purge_at-clock_timestamp())))+0.02) FROM "DeletionRecord" WHERE subject_id=$1`,[f.args[0]]);
-  expect((await f.db.c.query('SELECT clock_timestamp()>=purge_at expired FROM "DeletionRecord" WHERE subject_id=$1',[f.args[0]])).rows[0].expired).toBe(true);
   connection!.sync();synchronized=true;
   const outcome=await finished;
   const result={completedBeforeCutoff,rowsBeforeSync,socketBytesBeforeSync,
