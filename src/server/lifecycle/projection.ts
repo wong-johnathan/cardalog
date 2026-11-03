@@ -18,7 +18,10 @@ type Provenance='UNKNOWN'|'RECORDED_ZERO'|'RECORDED';
 type FinancialMinimum=Readonly<{proceeds_cents:string;cost_cents:string;gross_cents:string}>;
 type AcceptedAllocationMinimum=Readonly<{ordinal:number;quantity:number;source_unit_cost_cents:string|null;cost_provenance:Provenance;effective_unit_cost_cents:string;defaulted:boolean;lot_cost_version:number}>;
 type CostCorrectionMinimum=Readonly<{allocation_ordinals:readonly number[];before_cents:string|null;after_cents:string|null;before_provenance:Provenance;after_provenance:Provenance;prior_cost_version:number;created_at:string}>;
-type PrivateMinimumBase=Readonly<{evidence_version:1;terminal_effect_id:string;outcome:'COMPLETED'|'CANCELLED';variant_id:string;condition:string;quantity:number;agreed_unit_price_cents:string;completed_at:string|null;cost_corrections:readonly CostCorrectionMinimum[]}>;
+// COMPACTED denotes available survivor truth, not reconstructed original history.
+// Its empty accepted revision/allocation arrays must not be read as proof that
+// no original acceptance existed; that removed chain is intentionally absent.
+type PrivateMinimumBase=Readonly<{evidence_version:1;evidence_source?:'COMPACTED';terminal_effect_id:string;outcome:'COMPLETED'|'CANCELLED';variant_id:string;condition:string;quantity:number;agreed_unit_price_cents:string;completed_at:string|null;cost_corrections:readonly CostCorrectionMinimum[]}>;
 export type DeletionPrivateMinimum=PrivateMinimumBase & (
  Readonly<{role:'SELLER';accepted_revisions:readonly Readonly<{revision_no:number;cause:string;quantity:number;agreed_unit_price_cents:string;effective_cost_total_cents:string;recorded_quantity:number;defaulted_quantity:number;accepted_at:string;allocations:readonly AcceptedAllocationMinimum[]}>[];sale_allocations:readonly Omit<AcceptedAllocationMinimum,'lot_cost_version'>[];ledger:(FinancialMinimum & Readonly<{kind:string;quantity:number}>)|null;financial_corrections:readonly Readonly<{created_at:string;before:FinancialMinimum;after:FinancialMinimum}>[]}> |
  Readonly<{role:'BUYER';acquisition:Readonly<{accepted_quantity:number;accepted_unit_cost_cents:string;accepted_cost_provenance:Exclude<Provenance,'UNKNOWN'>;current_quantity:number;current_unit_cost_cents:string|null;current_cost_provenance:Provenance;cost_version:number;acquired_at:string}>|null}>
