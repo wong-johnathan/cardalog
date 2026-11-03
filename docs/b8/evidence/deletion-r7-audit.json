@@ -1,0 +1,40 @@
+{
+  "candidate": "1742e2484ffd92b7802ba0936292be71980c8e68",
+  "base": "b244b0acec7f2f4d705f0ef48e4500b1260889b6",
+  "changed_files": [
+    "docs/b8/evidence/deletion-r7-artifacts-final.log",
+    "docs/b8/evidence/deletion-r7-artifacts.log",
+    "docs/b8/evidence/deletion-r7-focused-final.log",
+    "docs/b8/evidence/deletion-r7-focused.log",
+    "docs/b8/evidence/deletion-r7-sequential-final.log",
+    "docs/b8/evidence/deletion-r7-sequential-green.log",
+    "docs/b8/evidence/deletion-r7-sequential-red.log",
+    "prisma/function-body-contract-025.json",
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql",
+    "src/server/lifecycle/projection.ts",
+    "tests/db/lifecycle/deletion-sequential-minimum.test.ts"
+  ],
+  "historical_byte_identical": 24,
+  "migration_count": 25,
+  "hashes": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": {
+      "old": "636a35cb366126e109e7d093305197e094bf53a62962ca34d07a4ced3edcc13e",
+      "new": "c5dd77a4b2f1de3fed69f0742f210807b526a7f1073e67042303bb98c6aa63af"
+    },
+    "prisma/function-body-contract-025.json": {
+      "old": "36267e5212340b28425e347f9f94ff6b5bf38640a4b465a36e147f2006b54683",
+      "new": "e41b33b6a309a8eeb8fb64a42ecc4578fcb5b1ab8c9308cf04d5942e185a78fb"
+    },
+    "prisma/protected-objects-025.json": {
+      "old": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+      "new": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1"
+    }
+  },
+  "body_changed": [
+    "app.deletion_facts_v1(uuid,integer)",
+    "app.deletion_project_v1(uuid,uuid,bigint,bigint,integer,jsonb)",
+    "app.deletion_cleanup_v1(uuid,uuid,bigint,bigint,integer)"
+  ],
+  "body_added": [],
+  "body_removed": []
+}
