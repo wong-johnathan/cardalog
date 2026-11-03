@@ -103,6 +103,10 @@ export type RetentionInventoryItem=Readonly<{
  status:'UNKNOWN'|'PRESENT'|'DELETED'|'QUARANTINED';fence:string;
 }>;
 export type RetainedCiphertext=Readonly<{subject_id:string;opaque_evidence_id:string;key_ref:string;ciphertext:string;purge_at:string}>;
+// Migration025 admits this exact server-observed top-level statement only.
+// Do not wrap/reformat/comment/compose it or use SQL PREPARE/DECLARE/CTAS. Use
+// bound parameters through the extended protocol; unknown shapes fail closed.
+export const retainedCiphertextReadSql='SELECT retention_read_v1($1::uuid,$2::uuid,$3::uuid) result';
 export class PgRetentionRepository {
  constructor(private readonly primary:pg.Pool) {}
  private async call<T>(sql:string,values:unknown[]):Promise<T> {return (await this.primary.query<{result:T}>(sql,values)).rows[0]!.result;}
@@ -111,7 +115,7 @@ export class PgRetentionRepository {
   // Separate pool autocommits are intentional. SQL rejects an audit issued in
   // the same transaction as delivery; failure/rollback cannot erase the audit.
   await this.primary.query('SELECT retention_audit_v1($1::uuid,$2::uuid,$3::uuid)',[subject,evidence,request]);
-  return this.call('SELECT retention_read_v1($1::uuid,$2::uuid,$3::uuid) result',[subject,evidence,request]);
+  return this.call(retainedCiphertextReadSql,[subject,evidence,request]);
  }
  claimJournal(limit:number):Promise<RetentionJournalEvent[]> {return this.call('SELECT retention_claim_journal_v1($1::integer) result',[limit]);}
  journal(event:string):Promise<RetentionJournalEvent|null> {return this.call('SELECT retention_journal_v1($1::uuid) result',[event]);}

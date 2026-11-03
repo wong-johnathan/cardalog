@@ -867,11 +867,17 @@ BEGIN
  PERFORM @a@.deletion_write_v1('RetentionReadAudit',NULL,jsonb_build_object('id',id,'subject_id',subject,'opaque_evidence_id',evidence,'request_id',request,'reader',session_user,'read_at',clock_timestamp(),'transaction_id',pg_current_xact_id()::text));
  DELETE FROM @g@.deletion_context WHERE xid=pg_current_xact_id();RETURN id;
 END $fn$;
--- Scalar, one opaque id, no SETOF/refcursor. SQL is NOT a key authority and
--- cannot revoke bytes returned by an earlier successful call.
+-- Closed standalone extended-query statement, not a composable SQL expression.
+-- current_query() is server-owned top-level query text, not a caller GUC. Exact
+-- byte equality admits only this one parameterized SELECT: no DECLARE, CTE,
+-- aggregate, CTAS, EXECUTE, DO, wrapper or multi-statement materialization.
+-- Do not relax this into substring/regex/query-comment matching. SQL is NOT a
+-- key authority and cannot revoke bytes already emitted into the transport.
 CREATE FUNCTION @a@.retention_read_v1(subject uuid,evidence uuid,request uuid) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE d @a@."DeletionRecord"; e @a@."RetainedEvidence"; result jsonb;
 BEGIN
+ IF pg_catalog.current_query() IS DISTINCT FROM 'SELECT retention_read_v1($1::uuid,$2::uuid,$3::uuid) result'
+ THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='RETAINED_READ_DENIED'; END IF;
  PERFORM @a@.retention_enter_v1(subject,'RETENTION_READ');
  IF NOT EXISTS(SELECT 1 FROM @a@."RetentionReadAudit" WHERE subject_id=subject AND opaque_evidence_id=evidence AND request_id=request AND reader=session_user AND transaction_id<>pg_current_xact_id()) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='COMMITTED_READ_AUDIT_REQUIRED'; END IF;
  SELECT * INTO d FROM @a@."DeletionRecord" WHERE subject_id=subject FOR SHARE;

@@ -1007,14 +1007,14 @@
     "parallel": "u",
     "body_sha256": "909adf5b9bc6fa72f5e6c29a7bc66ef232f3e42acd26d9dea6a720bc0ef7a926"
   },
-  "app.retention_register_inventory_v1(uuid,text,text,uuid,timestampwithtimezone,timestampwithtimezone)": {
-    "result": "jsonb",
+  "app.retention_ack_journal_v1(uuid,uuid,bigint,timestampwithtimezone,timestampwithtimezone,boolean,text)": {
+    "result": "void",
     "language": "plpgsql",
     "kind": "f",
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "f3d41d077d2a5fba58e09bac1a8fb9e9aa6bbbcf1c490bae78d148b87095e246"
+    "body_sha256": "c9074099cbde9edc3ef06751931f5e734dd3f54983c3366e51c706d6ec61797b"
   },
   "app.retention_enter_v1(uuid,text)": {
     "result": "void",
@@ -1041,7 +1041,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "6dc9d2dd703804c981f25eb38d9b6faf57d0e589220c4b21a4465f4cc17e5e23"
+    "body_sha256": "b079b2a9c33c6812bfa41e2c2f6e5c49b2063ca320f4dd423f887f07e0dea677"
   },
   "app.retention_claim_journal_v1(integer)": {
     "result": "jsonb",
@@ -1061,14 +1061,14 @@
     "parallel": "u",
     "body_sha256": "be32b3606c0af2f9823ed4056fe27f2d509b80bcd3388efa9f4619e54ad0dae1"
   },
-  "app.retention_ack_journal_v1(uuid,uuid,bigint,timestampwithtimezone,timestampwithtimezone,boolean,text)": {
-    "result": "void",
+  "app.retention_register_inventory_v1(uuid,text,text,uuid,timestampwithtimezone,timestampwithtimezone)": {
+    "result": "jsonb",
     "language": "plpgsql",
     "kind": "f",
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "c9074099cbde9edc3ef06751931f5e734dd3f54983c3366e51c706d6ec61797b"
+    "body_sha256": "f3d41d077d2a5fba58e09bac1a8fb9e9aa6bbbcf1c490bae78d148b87095e246"
   },
   "app.retention_observe_inventory_v1(uuid,bigint,boolean)": {
     "result": "jsonb",
