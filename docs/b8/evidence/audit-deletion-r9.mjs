@@ -1,0 +1,22 @@
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {readFileSync,readdirSync} from 'node:fs';
+const base='7b6bd34b5a52cfb49a214a81c79f4f7835b54244';
+const source='d70f128730a386abf384acec6e8cdd4b315cec69';
+const sequential='d474e266d6a90bb9bf1bfe798b63bf2d4dc48b27';
+const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const migrations=readdirSync('prisma/migrations').filter(n=>/^\d{12}_/.test(n)).sort();
+if(migrations.length!==25)throw new Error('MIGRATION_COUNT_DRIFT');
+const historical=migrations.slice(0,24).map(n=>`prisma/migrations/${n}/migration.sql`);
+for(const path of historical)if(!readFileSync(path).equals(execFileSync('git',['show',base+':'+path])))throw new Error('HISTORICAL_DRIFT '+path);
+const paths=['prisma/migrations/202610290025_deletion_compaction/migration.sql','prisma/function-body-contract-025.json','prisma/protected-objects-025.json'];
+const hashes=Object.fromEntries(paths.map(path=>{
+ const old=hash(execFileSync('git',['show',base+':'+path]));const current=hash(readFileSync(path));
+ if(old!==current)throw new Error('UNEXPECTED_SHARED_CHANGE '+path);
+ return [path,{old,current,unchanged:true}];
+}));
+git('merge-base','--is-ancestor',sequential,'HEAD');
+git('diff','--exit-code',base,'HEAD','--','src','app','prisma','package.json','pnpm-lock.yaml');
+git('diff','--exit-code',source,'HEAD','--','src','app','prisma','tests','scripts','package.json','pnpm-lock.yaml');
+console.log(JSON.stringify({head:git('rev-parse','HEAD'),base,verified_source:source,sequential_ancestor:sequential,historical_byte_identical:historical.length,migrations:migrations.length,production_unchanged:true,verified_source_equal:true,hashes,status:'BLOCKED_G02_PROTOCOL_FIRST_DELIVERY_NOT_FIXED'},null,2));
