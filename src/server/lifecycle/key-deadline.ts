@@ -61,6 +61,11 @@ export async function requireCurrentDeadline(
   allowDestroyed = false,
 ): Promise<DeadlineAttestation> {
   await requireAuthorityDependency(backend, options);
+  // A fixture clock is never authority for an externally labelled dependency.
+  if (options.now && !(options.allowNonSecurity === true && backend.evidence === 'NON_SECURITY_TEST_DOUBLE')) throw new Error('INVALID_AUTHORITY_CLOCK');
+  const started = deadlineMicros(authorityNow(options));
+  const deadline = deadlineMicros(expected.purge_at);
+  if (!allowDestroyed && started >= deadline) throw new Error('RETAINED_READ_DENIED');
   const { randomUUID } = await import('node:crypto');
   const nonce = randomUUID();
   const current = await backend.current(expected.subject_id, nonce);
@@ -71,7 +76,7 @@ export async function requireCurrentDeadline(
     !['SCHEDULED_IRREVERSIBLE', 'DESTROYED'].includes(current.status) || (await backend.verify(current, nonce)) !== true) throw new Error('INVALID_DEADLINE_ATTESTATION');
   const now = deadlineMicros(authorityNow(options));
   const observed = deadlineMicros(current.observed_at);
-  const deadline = deadlineMicros(expected.purge_at);
+  if (now < started) throw new Error('RETAINED_READ_DENIED');
   if (observed > now || now - observed > 30_000_000n) throw new Error('STALE_DEADLINE_ATTESTATION');
   if (allowDestroyed) {
     if (now >= deadline && current.status !== 'DESTROYED') throw new Error('DESTRUCTION_ATTESTATION_REQUIRED');

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect,test,vi } from 'vitest';
-import { PgDeletionRepository,PgRetentionRepository } from '../../../src/server/lifecycle/projection';
+import { PgDeletionRepository,PgRetentionRepository,retainedCiphertextReadSql as readSql } from '../../../src/server/lifecycle/projection';
 import { DeletionService } from '../../../src/server/lifecycle/service';
 import { RetentionService } from '../../../src/server/lifecycle/retention';
 import type { RetentionEnvelopeBackend } from '../../../src/server/lifecycle/envelope';
@@ -61,11 +61,11 @@ test('restricted scalar delivery crosses evidence cutoff in a pre-cutoff transac
  const f=await fixture();const c=await f.pool.connect();try {
   const deadline=await f.arm();
   await c.query('BEGIN');
-  const before=(await c.query('SELECT retention_read_v1($1,$2,$3) evidence',f.args)).rows[0].evidence;
+  const before=(await c.query(readSql,f.args)).rows[0].result;
   expect(before.ciphertext).toBe('01');expect(before.purge_at).toBe(deadline);
   await f.expire(deadline);
   expect((await c.query('SELECT now()<$1::timestamptz frozen,clock_timestamp()>=$1::timestamptz expired',[deadline])).rows[0]).toEqual({frozen:true,expired:true});
-  await expect(c.query('SELECT retention_read_v1($1,$2,$3)',f.args)).rejects.toThrow('RETAINED_READ_DENIED');
+  await expect(c.query(readSql,f.args)).rejects.toThrow('RETAINED_READ_DENIED');
   await c.query('ROLLBACK');
   // Already delivered bytes persist; SQL denial is not erasure or key expiry.
   expect(before.ciphertext).toBe('01');
@@ -83,7 +83,7 @@ test('restricted scalar read waiting on a subject lock rechecks cutoff after the
   const pid=(await c.query('SELECT pg_backend_pid() pid')).rows[0].pid;
   await f.db.c.query('BEGIN');
   await f.db.c.query('SELECT subject_id FROM "DeletionRecord" WHERE subject_id=$1 FOR UPDATE',[f.d.subject_id]);
-  const pending=c.query('SELECT retention_read_v1($1,$2,$3)',f.args).then(()=>({denied:false,message:''}),error=>({denied:true,message:String(error)}));
+  const pending=c.query(readSql,f.args).then(()=>({denied:false,message:''}),error=>({denied:true,message:String(error)}));
   let waiting=false;
   for(let n=0;n<50 && !waiting;n++) {
    waiting=(await f.db.c.query("SELECT wait_event_type='Lock' waiting FROM pg_stat_activity WHERE pid=$1",[pid])).rows[0]?.waiting===true;
@@ -106,16 +106,17 @@ test('restricted non-held cursor declared before cutoff denies first evaluation 
  }finally{await c.query('ROLLBACK');c.release();await f.close();}
 });
 
-test('restricted held cursor must not deliver previously unfetched ciphertext after cutoff',async()=>{
+test('restricted held cursor materialization denies before spool; no later ciphertext FETCH exists',async()=>{
  const f=await fixture();const c=await f.pool.connect();try {
   const deadline=await f.arm();await c.query('BEGIN');
   await c.query('DECLARE retention_held NO SCROLL CURSOR WITH HOLD FOR SELECT retention_read_v1($1,$2,$3) evidence',f.args);
-  // COMMIT materializes a held cursor before cutoff without sending its row to
-  // this client. A later FETCH is fresh DB delivery, not already delivered bytes.
-  await c.query('COMMIT');
-  expect((await c.query('SELECT clock_timestamp()<$1::timestamptz before',[deadline])).rows[0].before).toBe(true);
+  // Stronger accepted sole025 shape gate: deny materialization at COMMIT, not
+  // only a late FETCH. Original failing test remains at diagnostic73f85a0 and
+  // its raw RED log; revised G02 does not remove the stronger SQL shape guard.
+  await expect(c.query('COMMIT')).rejects.toThrow('RETAINED_READ_DENIED');
+  await c.query('ROLLBACK');
   await f.expire(deadline);await f.auditSurvives();
-  await expect(c.query('FETCH ALL FROM retention_held')).rejects.toThrow('RETAINED_READ_DENIED');
+  await expect(c.query('FETCH ALL FROM retention_held')).rejects.toMatchObject({code:'34000'});
  }finally{await c.query('ROLLBACK');await c.query('CLOSE ALL');c.release();await f.close();}
 });
 
@@ -133,5 +134,27 @@ test('cached ciphertext cannot authorize external decrypt at equality or after i
   await expect(service.read(f.d.subject_id,f.id)).rejects.toThrow('RETAINED_READ_DENIED');expect(open).not.toHaveBeenCalled();
   // This injected exact clock proves orchestration only, NOT a real authority's
   // irreversible destruction or a wall-clock PostgreSQL equality measurement.
+ }finally{await f.close();}
+});
+test.each(['authority','envelope'] as const)('G02-K03 restricted audited read crosses real database cutoff during %s wait; wrapper and retry deny',async(wait)=>{
+ const f=await fixture();try {
+  const deadline=await f.arm();const bytes=new Uint8Array([9]);
+  const open=vi.fn(async()=>{if(wait==='envelope')await f.expire(deadline);return bytes;});
+  const envelope:RetentionEnvelopeBackend={evidence:'NON_SECURITY_TEST_DOUBLE',readiness:async()=>true,seal:async()=>{throw new Error('unused');},open,verifyInventory:async()=>true};
+  const key:SubjectKeyDeadlineBackend={evidence:'NON_SECURITY_TEST_DOUBLE',readiness:async()=>true,schedule:async()=>{throw new Error('unused');},
+   current:async(subject_id,nonce)=>{
+    const observed_at=new Date().toISOString();
+    if(wait==='authority')await f.expire(deadline);
+    return {subject_id,nonce,key_ref:'NON_SECURITY_TEST_DOUBLE',purge_at:deadline,authority:'NON-SECURITY',status:'SCHEDULED_IRREVERSIBLE',observed_at,signed_attestation:'NON-SECURITY'};
+   },verify:async()=>true};
+  const service=new RetentionService(new PgRetentionRepository(f.pool),key,envelope,{allowNonSecurity:true});
+  await expect(service.read(f.d.subject_id,f.id)).rejects.toThrow('RETAINED_READ_DENIED');
+  if(wait==='authority')expect(open).not.toHaveBeenCalled();
+  else {expect(open).toHaveBeenCalledTimes(1);expect(bytes).toEqual(new Uint8Array([0]));}
+  await expect(service.read(f.d.subject_id,f.id)).rejects.toThrow('RETAINED_READ_DENIED');
+  expect((await f.db.c.query('SELECT count(*)::int n FROM "RetentionReadAudit" WHERE subject_id=$1',[f.d.subject_id])).rows[0].n).toBe(2);
+  await f.auditSurvives();
+  // Real PostgreSQL wait/expiry and committed LOGIN audit; fake decrypt bytes
+  // only. No assertion of internal external-service decision or key erasure.
  }finally{await f.close();}
 });
