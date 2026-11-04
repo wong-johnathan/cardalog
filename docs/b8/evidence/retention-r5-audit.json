@@ -1,0 +1,35 @@
+{
+  "head": "42ebcc35a3cced9576ae5928d2d1b90e8477e2b7",
+  "verified_source": "42ebcc35a3cced9576ae5928d2d1b90e8477e2b7",
+  "upstream": "3d25769bfc1d65d0c28d17aa7faf1cf18e5151dc",
+  "merge": "947aa43cef57f5800388f3209d2ff986243c9886",
+  "historical_byte_identical": 24,
+  "migration_count": 25,
+  "shared_upstream_equal": true,
+  "verified_source_equal": true,
+  "hashes": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": "710eb814a55e153df202416caf40ffbd7a7d1b5938138e85c102d4ebda1adad0",
+    "prisma/function-body-contract-025.json": "83d6a49ee7623f5e37a9d711d21514be5a1d1addf54a5d504b7500510e43de44",
+    "prisma/protected-objects-025.json": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+    "tests/lifecycle/key-deadline-checkpoint.mjs": "f14c1662f02c714dcd4873e1de086d325e994abb9a63b6bc9912a3e59d2f4c12",
+    "docs/b8/evidence/archive/deletion-cutoff-boundary.test.ts.txt": "ac04b8e58159318bbdb198a18443e7f84ab7d61b0a0b0b5a4982cff3bc7985c5"
+  },
+  "postgres": {
+    "path": "docs/b8/evidence/retention-r5-candidate-pg.log",
+    "files": 46,
+    "passed": 273,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "08b976d9257d1f9c3d034e8442e4841c86d3465f9b079d1410c4018d2495f5e4"
+  },
+  "unit": {
+    "path": "docs/b8/evidence/retention-r5-candidate-gates.log",
+    "files": 45,
+    "passed": 343,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "137bc243a04609983357aac5afb865ea3e5af43591a2b533836c44e2eca22156"
+  },
+  "child_gates_exit0": 8,
+  "status": "SOFTWARE_CANDIDATE_ONLY; INDEPENDENT_REVIEW_REQUIRED; KEY_AUTHORITY_X01_AND_RELEASE_BLOCKED"
+}

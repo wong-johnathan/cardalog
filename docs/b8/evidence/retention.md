@@ -1,13 +1,15 @@
 # B8 retention — current software handoff and preserved prerequisite history
 
-Current disposition: R4/G02 is BLOCKED on a reproduced restricted WITH HOLD cursor
-delivering previously unfetched ciphertext after cutoff. See retention-r4-cutoff.md
-and retention-r4-cutoff-functional.log (4pass/1fail), checkpoint73f85a0. Accepted
-sole025 d474e266 was explicitly merged at6a84f41; existing R2/R3 and sequential
-regressions pass24/24, unit335/static/build/negative-file gates pass, but this does
-NOT close G02 or release integration. No shared SQL edits; routed to sole025 owner.
-The prior R3 handoff and first inspection below are preserved as historical evidence,
-not current acceptance or missing-SQL claims.
+Current disposition: R5 revised-G02 SOFTWARE CANDIDATE ONLY. See
+retention-r5-key-access.md for exact42ebcc35 implementation, accepted sole025
+3d25769 merge947aa43, TDD failures/fixes,273 PostgreSQL/343unit/static/build/
+negative-file verification, hashes and honest K01–K09/X01 matrix. Independent
+exact-SHA retention review and explicit coordinator integration-HOLD release
+remain REQUIRED. Real key/decrypt service, trusted-clock/identity enforcement,
+irreversible destruction/backup/restore resistance and B8/release remain BLOCKED;
+default authorities UNAVAILABLE, doubles NON-SECURITY, restore always sealed.
+The R4 held-cursor RED and prior R2/R3 evidence below remain historical, not
+unchanged-test green or retrospective acceptance of rejected candidates.
 
 Task t_718224c3, branch cardalog/b8-retention, isolated workspace
 /opt/data/cardalog-team/implementation/worktrees/b8-retention.
