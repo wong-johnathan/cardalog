@@ -56,6 +56,14 @@ export class RetentionFinalizationAuthority implements DeletionFinalizationAutho
   if(!sameEvent(assertion.event,proposal) || assertion.key_ref!==attested.key_ref) throw new Error('JOURNAL_EVENT_CONFLICT');
  }
 }
+// Never dispatch to a backend-controlled instance method. Wiping is best effort:
+// detached buffers cannot be overwritten, and JS/runtime/backend copies cannot
+// be cryptographically erased here. Cleanup must NEVER replace a safe denial.
+const fillPlaintext=Uint8Array.prototype.fill;
+function wipePlaintext(bytes:Uint8Array|undefined):void {
+ if(bytes===undefined)return;
+ try {fillPlaintext.call(bytes,0);}catch { /* Detached/unavailable storage: deny without leaking cleanup errors. */ }
+}
 export class RetentionService {
  private latestClock:bigint|undefined;
  private checkClock(deadline?:string,now=deadlineMicros(authorityNow(this.options))):void {
@@ -86,12 +94,16 @@ export class RetentionService {
    // Software wrapper ONLY. A real envelope/key service must independently
    // enforce the committed deadline at its own decrypt decision after waits.
    // This interface supplies no service identity, trusted clock or ACL proof.
-   plaintext=await this.envelope.open(evidence,1);
+   const opened=await this.envelope.open(evidence,1);
+   // Native typed-array construction copies bytes without invoking the source's
+   // fill, iterator or species. Only this owned copy crosses subsequent awaits
+   // or returns to the caller. Detached input fails inside the redaction boundary.
+   try {plaintext=new Uint8Array(opened);}finally {wipePlaintext(opened);}
    this.checkClock(evidence.purge_at);
    await this.currentDeadline(evidence);
    this.checkClock(evidence.purge_at);
    return plaintext;
-  }catch {plaintext?.fill(0);throw new Error(dependenciesReady?'RETAINED_READ_DENIED':'RETENTION_AUTHORITY_UNAVAILABLE');}
+  }catch {wipePlaintext(plaintext);throw new Error(dependenciesReady?'RETAINED_READ_DENIED':'RETENTION_AUTHORITY_UNAVAILABLE');}
  }
  private async currentDeadline(evidence:Readonly<{subject_id:string;key_ref:string;purge_at:string}>):Promise<void> {
   try {
