@@ -1,0 +1,119 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T15:11:16.987Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-bounds.test.ts [2m([22m[2m6 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[33m 36857[2mms[22m[39m
+[31m   [31m×[31m 101 terminal aggregates resume across rollback, committed lost ACK and fresh repository, then finalize exactly once[39m[33m 16011[2mms[22m[39m
+[31m   [31m×[31m dependent extraction admits exactly1000;1001 quarantines before sealing, requires separately authorized CAS replay with smaller batch[39m[33m 1344[2mms[22m[39m
+   [33m[2m✓[22m[39m 1000 dependent boundary succeeds without truncation [33m 5171[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded finalization capacity: 999 existing envelopes before1 root [33m 11631[2mms[22m[39m
+[31m   [31m×[31m bounded finalization capacity: 1000 existing envelopes before1 root[39m[33m 1563[2mms[22m[39m
+[31m   [31m×[31m bounded finalization capacity: 1001 existing envelopes before1 root[39m[33m 1134[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-bounds.test.ts[2m > [22m101 terminal aggregates resume across rollback, committed lost ACK and fresh repository, then finalize exactly once
+[31m[1mAssertionError[22m: expected 'PROJECTING' to be 'RECONCILING' // Object.is equality[39m
+
+Expected: [32m"[7mRECONCIL[27mING"[39m
+Received: [31m"[7mPROJECT[27mING"[39m
+
+[36m [2m❯[22m finishProjection tests/db/lifecycle/deletion-bounds.test.ts:[2m24:18[22m[39m
+    [90m 22| [39masync function finishProjection(repo:PgDeletionRepository,d:Awaited<Re…
+    [90m 23| [39m for(let i=0;i<40&&d.phase!=='RECONCILING';i++) d=await repo.project(d…
+    [90m 24| [39m [34mexpect[39m(d[33m.[39mphase)[33m.[39m[34mtoBe[39m([32m'RECONCILING'[39m)[33m;[39m[35mreturn[39m d[33m;[39m
+    [90m   | [39m                 [31m^[39m
+    [90m 25| [39m}
+    [90m 26| [39mtest('101 terminal aggregates resume across rollback, committed lost A…
+[90m [2m❯[22m tests/db/lifecycle/deletion-bounds.test.ts:[2m43:15[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-bounds.test.ts[2m > [22mdependent extraction admits exactly1000;1001 quarantines before sealing, requires separately authorized CAS replay with smaller batch
+[31m[1mAssertionError[22m: expected [Function] to throw error including 'FORBIDDEN' but got 'function deletion_replay_v1(unknown, …'[39m
+
+Expected: [32m"FORBIDDEN"[39m
+Received: [31m"function deletion_replay_v1(unknown, unknown, unknown, unknown) does not exist"[39m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-bounds.test.ts:[2m66:3[22m[39m
+    [90m 64| [39m  expect(poisoned.checkpoint.cursor).toBeNull();expect(poisoned.checkp…
+    [90m 65| [39m  const p=poisoned.checkpoint;const args=[p.subject_id,p.run_id,p.fenc…
+    [90m 66| [39m  await expect(f.pool.query('SELECT deletion_replay_v1($1,$2,$3,$4)',a…
+    [90m   | [39m  [31m^[39m
+    [90m 67| [39m  await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUE…
+    [90m 68| [39m  await expect(f.pool.query('SELECT deletion_replay_v1($1,$2,$3,$4)',[…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-bounds.test.ts[2m > [22mbounded finalization capacity: 1000 existing envelopes before1 root
+[31m[1mAssertionError[22m: promise resolved "{ fence: '1', …(9) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ {[39m
+[31m+   "checkpoint_version": "2",[39m
+[31m+   "cursor": "9700bb24-2c27-46b0-ad12-72466ad7ddff",[39m
+[31m+   "effective_deleted_at": null,[39m
+[31m+   "failure_status": null,[39m
+[31m+   "fence": "1",[39m
+[31m+   "finalization_event_id": null,[39m
+[31m+   "phase": "PROJECTING",[39m
+[31m+   "purge_at": null,[39m
+[31m+   "run_id": "5912fff2-bfae-436a-93fa-71ef58d91bac",[39m
+[31m+   "subject_id": "7a22cc5b-988b-40e2-a940-ecb9c5d4747c",[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-bounds.test.ts:[2m98:34[22m[39m
+    [90m 96| [39m  [35mconst[39m {repo[33m,[39md}[33m=[39m[35mawait[39m [34mstart[39m(f)[33m;[39m
+    [90m 97| [39m  [35mif[39m(staged[33m>=[39m[34m1000[39m) {
+    [90m 98| [39m   await expect(repo.project(d,1)).rejects.toThrow('DELETION_FINALIZAT…
+    [90m   | [39m                                 [31m^[39m
+    [90m 99| [39m   expect(await repo.read(d.subject_id)).toEqual(d);expect((await f.db…
+    [90m100| [39m  } [35melse[39m {
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-bounds.test.ts[2m > [22mbounded finalization capacity: 1001 existing envelopes before1 root
+[31m[1mAssertionError[22m: promise resolved "{ fence: '1', …(9) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ {[39m
+[31m+   "checkpoint_version": "2",[39m
+[31m+   "cursor": "c9e0be26-7172-4c5b-a19b-458275366dbb",[39m
+[31m+   "effective_deleted_at": null,[39m
+[31m+   "failure_status": null,[39m
+[31m+   "fence": "1",[39m
+[31m+   "finalization_event_id": null,[39m
+[31m+   "phase": "PROJECTING",[39m
+[31m+   "purge_at": null,[39m
+[31m+   "run_id": "440205a1-0f02-4b92-964c-a30b35a67d25",[39m
+[31m+   "subject_id": "25f9f774-a052-4838-909b-487c7052aef6",[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-bounds.test.ts:[2m98:34[22m[39m
+    [90m 96| [39m  [35mconst[39m {repo[33m,[39md}[33m=[39m[35mawait[39m [34mstart[39m(f)[33m;[39m
+    [90m 97| [39m  [35mif[39m(staged[33m>=[39m[34m1000[39m) {
+    [90m 98| [39m   await expect(repo.project(d,1)).rejects.toThrow('DELETION_FINALIZAT…
+    [90m   | [39m                                 [31m^[39m
+    [90m 99| [39m   expect(await repo.read(d.subject_id)).toEqual(d);expect((await f.db…
+    [90m100| [39m  } [35melse[39m {
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (6)[39m
+[2m   Start at [22m 15:11:18
+[2m   Duration [22m 37.85s[2m (transform 557ms, setup 0ms, import 835ms, tests 36.86s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=39226

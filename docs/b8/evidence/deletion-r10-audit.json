@@ -1,0 +1,29 @@
+{
+  "head": "d50649ad15814a1451a75e5758ad1f6e248448fd",
+  "base": "bd18a0e21e3010bf8fec13e35c003e51687e1f8e",
+  "verified_source": "d50649ad15814a1451a75e5758ad1f6e248448fd",
+  "sequential_ancestor": "d474e266d6a90bb9bf1bfe798b63bf2d4dc48b27",
+  "historical_byte_identical": 24,
+  "migrations": 25,
+  "archive": "docs/b8/evidence/archive/deletion-cutoff-boundary.test.ts.txt",
+  "archive_sha256": "ac04b8e58159318bbdb198a18443e7f84ab7d61b0a0b0b5a4982cff3bc7985c5",
+  "changedBodies": [
+    "app.retention_cutoff_v1(timestampwithtimezone,timestampwithtimezone)"
+  ],
+  "verified_source_equal": true,
+  "hashes": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": {
+      "old": "6a003a18a61de00f301bed2a2610a5da001ba3dea0750d676819a0fc66278bfe",
+      "current": "710eb814a55e153df202416caf40ffbd7a7d1b5938138e85c102d4ebda1adad0"
+    },
+    "prisma/function-body-contract-025.json": {
+      "old": "bd81fb51414c0451055038346fb20247ff9073d87a63a4ec74a88d8b42b1056f",
+      "current": "83d6a49ee7623f5e37a9d711d21514be5a1d1addf54a5d504b7500510e43de44"
+    },
+    "prisma/protected-objects-025.json": {
+      "old": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+      "current": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1"
+    }
+  },
+  "status": "SOLE025_SOFTWARE_ONLY_KEY_AUTHORITY_AND_X01_BLOCKED"
+}

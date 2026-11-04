@@ -10,15 +10,17 @@ import { provisionJobOwner } from '../../../prisma/provision-job-owner';
 import { provisionDeletionOwner } from '../../../prisma/provision-deletion-owner';
 import { deletionEntries } from '../../../prisma/deletion-contract';
 
-export async function deletionRuntimeFixture(options: {pending?:boolean;social?:boolean;resale?:boolean;photos?:boolean}={}) {
- const db=await database();const ids=await seed(db.c);const sid=randomUUID(),bid=randomUUID();
+export async function deletionRuntimeFixture(options: {pending?:boolean;social?:boolean;resale?:boolean;photos?:boolean;cost?:Parameters<typeof seed>[2];prepare?:(db:Awaited<ReturnType<typeof database>>,ids:Awaited<ReturnType<typeof seed>>)=>Promise<void>;afterCompletion?:(db:Awaited<ReturnType<typeof database>>,ids:Awaited<ReturnType<typeof seed>>)=>Promise<void>}={}) {
+ const db=await database();const ids=await seed(db.c,undefined,options.cost);const sid=randomUUID(),bid=randomUUID();
  await db.c.query('INSERT INTO "Session" VALUES($1,$2,$3,clock_timestamp()+interval \'1 hour\',NULL),($4,$5,$6,clock_timestamp()+interval \'1 hour\',NULL)',[sid,ids.seller,randomUUID(),bid,ids.buyer,randomUUID()]);
+ if(options.prepare) await options.prepare(db,ids);
  if(!options.pending) {await db.c.query('BEGIN');await completionFixture(db.c,ids);await db.c.query('COMMIT');}
+ if(options.afterCompletion) await options.afterCompletion(db,ids);
  const third=randomUUID(),thirdSession=randomUUID(),buyerListing=randomUUID();
  if(options.resale) {
   await db.c.query('INSERT INTO "User"(id) VALUES($1)',[third]);
   await db.c.query('INSERT INTO "Session" VALUES($1,$2,$3,clock_timestamp()+interval \'1 hour\',NULL)',[thirdSession,third,randomUUID()]);
-  await db.c.query(`INSERT INTO "Listing"(id,seller_id,variant_id,condition,quantity,unit_price_cents,status) VALUES($1,$2,$3,'NM',2,200,'ACTIVE')`,[buyerListing,ids.buyer,ids.variant]);
+  await db.c.query(`INSERT INTO "Listing"(id,seller_id,variant_id,condition,quantity,unit_price_cents,status) VALUES($1,$2,$3,'NM',$4,200,'ACTIVE')`,[buyerListing,ids.buyer,ids.variant,options.pending?0:2]);
  }
  const conversation=randomUUID(),ownMessage=randomUUID(),subjectMessage=randomUUID();
  const photo=randomUUID();

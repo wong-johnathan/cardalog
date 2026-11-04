@@ -12,6 +12,21 @@ export interface DeletionEnvelopeWriter {
 const unavailableEnvelope:DeletionEnvelopeWriter=Object.freeze({async seal():Promise<never>{throw new Error('DELETION_ENVELOPE_UNAVAILABLE');}});
 const args=(d:DeletionCheckpoint)=>[d.subject_id,d.run_id,d.fence,d.checkpoint_version];
 
+// Subject-private SQL/envelope contract only, never a public/export DTO. No
+// actor/contact/free text, raw lot/allocation/receipt IDs or arbitrary row JSON.
+type Provenance='UNKNOWN'|'RECORDED_ZERO'|'RECORDED';
+type FinancialMinimum=Readonly<{proceeds_cents:string;cost_cents:string;gross_cents:string}>;
+type AcceptedAllocationMinimum=Readonly<{ordinal:number;quantity:number;source_unit_cost_cents:string|null;cost_provenance:Provenance;effective_unit_cost_cents:string;defaulted:boolean;lot_cost_version:number}>;
+type CostCorrectionMinimum=Readonly<{allocation_ordinals:readonly number[];before_cents:string|null;after_cents:string|null;before_provenance:Provenance;after_provenance:Provenance;prior_cost_version:number;created_at:string}>;
+// COMPACTED denotes available survivor truth, not reconstructed original history.
+// Its empty accepted revision/allocation arrays must not be read as proof that
+// no original acceptance existed; that removed chain is intentionally absent.
+type PrivateMinimumBase=Readonly<{evidence_version:1;evidence_source?:'COMPACTED';terminal_effect_id:string;outcome:'COMPLETED'|'CANCELLED';variant_id:string;condition:string;quantity:number;agreed_unit_price_cents:string;completed_at:string|null;cost_corrections:readonly CostCorrectionMinimum[]}>;
+export type DeletionPrivateMinimum=PrivateMinimumBase & (
+ Readonly<{role:'SELLER';accepted_revisions:readonly Readonly<{revision_no:number;cause:string;quantity:number;agreed_unit_price_cents:string;effective_cost_total_cents:string;recorded_quantity:number;defaulted_quantity:number;accepted_at:string;allocations:readonly AcceptedAllocationMinimum[]}>[];sale_allocations:readonly Omit<AcceptedAllocationMinimum,'lot_cost_version'>[];ledger:(FinancialMinimum & Readonly<{kind:string;quantity:number}>)|null;financial_corrections:readonly Readonly<{created_at:string;before:FinancialMinimum;after:FinancialMinimum}>[]}> |
+ Readonly<{role:'BUYER';acquisition:Readonly<{accepted_quantity:number;accepted_unit_cost_cents:string;accepted_cost_provenance:Exclude<Provenance,'UNKNOWN'>;current_quantity:number;current_unit_cost_cents:string|null;current_cost_provenance:Provenance;cost_version:number;acquired_at:string}>|null}>
+);
+
 export class PgDeletionRepository implements DeletionRepository {
  constructor(private readonly primary:pg.Pool,private readonly envelope:DeletionEnvelopeWriter=unavailableEnvelope) {}
  private async transaction<T>(body:(client:pg.PoolClient)=>Promise<T>):Promise<T> {
@@ -30,7 +45,7 @@ export class PgDeletionRepository implements DeletionRepository {
  }
  async project(expected:DeletionCheckpoint,limit:number) {
   if(!Number.isInteger(limit)||limit<1||limit>100) throw new Error('INVALID_BATCH_LIMIT');
-  const facts=(await this.primary.query<{evidence:{plaintext:unknown;digest:string}[]}>('SELECT deletion_evidence_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::integer) evidence',[...args(expected),limit])).rows[0]!.evidence;
+  const facts=(await this.primary.query<{evidence:{plaintext:DeletionPrivateMinimum;digest:string}[]}>('SELECT deletion_evidence_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::integer) evidence',[...args(expected),limit])).rows[0]!.evidence;
   const envelopes:{digest:string;opaque_evidence_id:string;key_ref:string;ciphertext:string}[]=[];
   for(const fact of facts) {
    const id=randomUUID();const plaintext=Buffer.from(JSON.stringify(fact.plaintext));
@@ -48,6 +63,12 @@ export class PgDeletionRepository implements DeletionRepository {
  }
  async reconcile(expected:DeletionCheckpoint):Promise<Reconciliation> {
   return (await this.primary.query<{inventory:Reconciliation}>('SELECT deletion_reconcile_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint) inventory',args(expected))).rows[0]!.inventory;
+ }
+ // Separately provisioned DeletionReplay.v1; never automatically retries poison
+ // or external ambiguity. SQL preserves the cursor and bounds total attempts.
+ async replay(expected:DeletionCheckpoint):Promise<DeletionCheckpoint> {
+  await this.primary.query('SELECT deletion_replay_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint)',args(expected));
+  return this.read(expected.subject_id);
  }
  async finalize(expected:DeletionCheckpoint,prepare:(proposal:FinalizationProposal)=>Promise<void>) {
   return this.transaction(async c=>{
@@ -82,6 +103,16 @@ export type RetentionInventoryItem=Readonly<{
  status:'UNKNOWN'|'PRESENT'|'DELETED'|'QUARANTINED';fence:string;
 }>;
 export type RetainedCiphertext=Readonly<{subject_id:string;opaque_evidence_id:string;key_ref:string;ciphertext:string;purge_at:string}>;
+// g02-key-access-r1: admission is a NEW current-clock decision on every read.
+// A previously admitted/buffered ciphertext can arrive after purge_at; it carries
+// no key/plaintext or reusable permission. key_ref is an opaque identifier only.
+// A separate trusted authority must reauthorize every decrypt/key decision using
+// committed state and current time after waits. There is no such backend here;
+// this SQL adapter must never be represented as a key/decrypt implementation.
+// Migration025 admits this exact server-observed top-level statement only.
+// Do not wrap/reformat/comment/compose it or use SQL PREPARE/DECLARE/CTAS. Use
+// bound parameters through the extended protocol; unknown shapes fail closed.
+export const retainedCiphertextReadSql='SELECT retention_read_v1($1::uuid,$2::uuid,$3::uuid) result';
 export class PgRetentionRepository {
  constructor(private readonly primary:pg.Pool) {}
  private async call<T>(sql:string,values:unknown[]):Promise<T> {return (await this.primary.query<{result:T}>(sql,values)).rows[0]!.result;}
@@ -90,7 +121,7 @@ export class PgRetentionRepository {
   // Separate pool autocommits are intentional. SQL rejects an audit issued in
   // the same transaction as delivery; failure/rollback cannot erase the audit.
   await this.primary.query('SELECT retention_audit_v1($1::uuid,$2::uuid,$3::uuid)',[subject,evidence,request]);
-  return this.call('SELECT retention_read_v1($1::uuid,$2::uuid,$3::uuid) result',[subject,evidence,request]);
+  return this.call(retainedCiphertextReadSql,[subject,evidence,request]);
  }
  claimJournal(limit:number):Promise<RetentionJournalEvent[]> {return this.call('SELECT retention_claim_journal_v1($1::integer) result',[limit]);}
  journal(event:string):Promise<RetentionJournalEvent|null> {return this.call('SELECT retention_journal_v1($1::uuid) result',[event]);}

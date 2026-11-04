@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect,test,vi } from 'vitest';
-import { PgDeletionRepository,PgRetentionRepository } from '../../../src/server/lifecycle/projection';
+import { PgDeletionRepository,PgRetentionRepository,retainedCiphertextReadSql } from '../../../src/server/lifecycle/projection';
 import { DeletionService } from '../../../src/server/lifecycle/service';
 import { deletionRuntimeFixture } from './deletion-runtime-fixture';
 vi.mock('server-only',()=>({}));
@@ -35,17 +35,17 @@ test('retained read is subject-authorized, audited, scalar and current-clock gat
  const f=await fixture();try {
   const id=(await f.db.c.query('SELECT opaque_evidence_id FROM "RetainedEvidence"')).rows[0].opaque_evidence_id;
   const args=[f.ids.seller,id,randomUUID()];
-  await expect(f.pool.query('SELECT retention_read_v1($1,$2,$3)',args)).rejects.toThrow('COMMITTED_READ_AUDIT_REQUIRED');
+  await expect(f.pool.query(retainedCiphertextReadSql,args)).rejects.toThrow('COMMITTED_READ_AUDIT_REQUIRED');
   const c=await f.pool.connect();try {
    await c.query('BEGIN');const uncommitted=[f.ids.seller,id,randomUUID()];await c.query('SELECT retention_audit_v1($1,$2,$3)',uncommitted);
-   await expect(c.query('SELECT retention_read_v1($1,$2,$3)',uncommitted)).rejects.toThrow('COMMITTED_READ_AUDIT_REQUIRED');await c.query('ROLLBACK');
+   await expect(c.query(retainedCiphertextReadSql,uncommitted)).rejects.toThrow('COMMITTED_READ_AUDIT_REQUIRED');await c.query('ROLLBACK');
   }finally{c.release();}
   await f.pool.query('SELECT retention_audit_v1($1,$2,$3)',args);
-  expect((await f.pool.query('SELECT retention_read_v1($1,$2,$3) evidence',args)).rows[0].evidence.key_ref).toBe('NON_SECURITY_TEST_DOUBLE');
+  expect((await f.pool.query(retainedCiphertextReadSql,args)).rows[0].result.key_ref).toBe('NON_SECURITY_TEST_DOUBLE');
   expect((await f.db.c.query('SELECT count(*)::int n FROM "RetentionReadAudit"')).rows[0].n).toBe(1);
   expect((await new PgRetentionRepository(f.pool).readCiphertext(f.ids.seller,id)).ciphertext).toBe('01');
   for(const sql of ['SELECT * FROM "RetainedEvidence"','SELECT * FROM "DeletionEnvelope"','SELECT * FROM "ReadableRetainedEvidence"','DELETE FROM "RetentionReadAudit"','UPDATE "FinalizationJournalEvent" SET status=\'DELIVERED\'']) await expect(f.pool.query(sql)).rejects.toMatchObject({code:'42501'});
-  await expect(f.pool.query('SELECT retention_read_v1($1,$2,$3)',[f.ids.buyer,id,randomUUID()])).rejects.toThrow('FORBIDDEN');
+  await expect(f.pool.query(retainedCiphertextReadSql,[f.ids.buyer,id,randomUUID()])).rejects.toThrow('FORBIDDEN');
  } finally {await f.close();}
 });
 test('journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny',async()=>{
