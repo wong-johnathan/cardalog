@@ -1,0 +1,70 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T19:23:12.574Z waited_ms=9
+Quiet suite window verified waited_ms=9 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.08230200000002696}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":656.7084200000002}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":1011.6165960000001}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":1026.2638319999999}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":1069.3794369999998}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":1084.057854}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1481.7638599999998}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1700.957474}
+
+ [32m✓[39m tests/db/lifecycle/sharing-runtime.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1707[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access [33m 1705[2mms[22m[39m
+ [31m❯[39m tests/db/lifecycle/deletion-state.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 4362[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as seller [33m 1175[2mms[22m[39m
+   [33m[2m✓[22m[39m deletion request stays REQUESTED with no clock when pending as buyer [33m 850[2mms[22m[39m
+   [33m[2m✓[22m[39m request cannot be authenticated by another user session [33m 796[2mms[22m[39m
+[31m   [31m×[31m closed disable rejects pending role under a real held subject lease[39m[33m 706[2mms[22m[39m
+[31m   [31m×[31m closed disable removes identifying auth fields and publishes no completion clock[39m[33m 831[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-state.test.ts[2m > [22mclosed disable rejects pending role under a real held subject lease
+[31m[1merror[22m: subject ticket not consumed[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-state.test.ts:[2m32:16[22m[39m
+    [90m 30| [39m  await db.c.query('INSERT INTO "Session" VALUES($1,$2,$3,clock_timest…
+    [90m 31| [39m  await db.c.query('SELECT request_deletion_v1($1,$2)',[ids.buyer,sid]…
+    [90m 32| [39m  const lease=(await db.c.query('SELECT * FROM claim_subject_v1($1,60)…
+    [90m   | [39m               [31m^[39m
+    [90m 33| [39m  await expect(db.c.query('SELECT deletion_disable_v1($1,$2,$3,0)',[id…
+    [90m 34| [39m  expect((await db.c.query('SELECT phase FROM "DeletionRecord"')).rows…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-state.test.ts[2m > [22mclosed disable removes identifying auth fields and publishes no completion clock
+[31m[1merror[22m: subject ticket not consumed[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-state.test.ts:[2m46:16[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (6)[39m
+[2m   Start at [22m 19:23:13
+[2m   Duration [22m 4.73s[2m (transform 898ms, setup 0ms, import 1.37s, tests 6.07s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=6110

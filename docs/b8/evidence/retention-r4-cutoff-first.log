@@ -1,0 +1,79 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-03T04:50:44.451Z waited_ms=8
+Quiet suite window verified waited_ms=9 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/db/lifecycle/retention-cutoff-delivery.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[33m 7039[2mms[22m[39m
+[31m   [31m×[31m restricted scalar delivery crosses evidence cutoff in a pre-cutoff transaction; committed audit and raw denial survive[39m[33m 1923[2mms[22m[39m
+[31m   [31m×[31m restricted scalar read waiting on a subject lock rechecks cutoff after the lock is released[39m[33m 1309[2mms[22m[39m
+[31m   [31m×[31m restricted non-held cursor declared before cutoff denies first evaluation after cutoff[39m[33m 1332[2mms[22m[39m
+[31m   [31m×[31m restricted held cursor must not deliver previously unfetched ciphertext after cutoff[39m[33m 1238[2mms[22m[39m
+   [33m[2m✓[22m[39m cached ciphertext cannot authorize external decrypt at equality or after its exact deadline [33m 1235[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted scalar delivery crosses evidence cutoff in a pre-cutoff transaction; committed audit and raw denial survive
+[31m[1merror[22m: trigger "immutable_evidence" for table "RetainedEvidence" does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m37:4[22m[39m
+    [90m 35| [39m  [35mconst[39m arm[33m=[39m[35masync[39m()[33m=>[39m{
+    [90m 36| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m 37| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m   | [39m   [31m^[39m
+    [90m 38| [39m   [35mtry[39m {
+    [90m 39| [39m    await f.db.c.query(`UPDATE "RetainedEvidence" SET purge_at=clock_t…
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m58:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted scalar read waiting on a subject lock rechecks cutoff after the lock is released
+[31m[1merror[22m: trigger "immutable_evidence" for table "RetainedEvidence" does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m37:4[22m[39m
+    [90m 35| [39m  [35mconst[39m arm[33m=[39m[35masync[39m()[33m=>[39m{
+    [90m 36| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m 37| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m   | [39m   [31m^[39m
+    [90m 38| [39m   [35mtry[39m {
+    [90m 39| [39m    await f.db.c.query(`UPDATE "RetainedEvidence" SET purge_at=clock_t…
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m77:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted non-held cursor declared before cutoff denies first evaluation after cutoff
+[31m[1merror[22m: trigger "immutable_evidence" for table "RetainedEvidence" does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m37:4[22m[39m
+    [90m 35| [39m  [35mconst[39m arm[33m=[39m[35masync[39m()[33m=>[39m{
+    [90m 36| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m 37| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m   | [39m   [31m^[39m
+    [90m 38| [39m   [35mtry[39m {
+    [90m 39| [39m    await f.db.c.query(`UPDATE "RetainedEvidence" SET purge_at=clock_t…
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m97:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted held cursor must not deliver previously unfetched ciphertext after cutoff
+[31m[1merror[22m: trigger "immutable_evidence" for table "RetainedEvidence" does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m Object.arm tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m37:4[22m[39m
+    [90m 35| [39m  [35mconst[39m arm[33m=[39m[35masync[39m()[33m=>[39m{
+    [90m 36| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m 37| [39m   await f.db.c.query('ALTER TABLE "RetainedEvidence" DISABLE TRIGGER …
+    [90m   | [39m   [31m^[39m
+    [90m 38| [39m   [35mtry[39m {
+    [90m 39| [39m    await f.db.c.query(`UPDATE "RetainedEvidence" SET purge_at=clock_t…
+[90m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m107:18[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 04:50:48
+[2m   Duration [22m 8.43s[2m (transform 514ms, setup 0ms, import 997ms, tests 7.04s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=12974

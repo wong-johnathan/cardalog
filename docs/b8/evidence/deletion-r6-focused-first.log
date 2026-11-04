@@ -1,0 +1,47 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T15:14:09.692Z waited_ms=8
+Quiet suite window verified waited_ms=13 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/lifecycle/deletion-retained-minimum.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 16304[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1974[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1836[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1797[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1559[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1735[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1953[2mms[22m[39m
+   [33m[2m✓[22m[39m seller evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1941[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1716[2mms[22m[39m
+   [33m[2m✓[22m[39m changed minimum digest and envelope failure roll back all source removal and checkpoint [33m 1789[2mms[22m[39m
+ [31m❯[39m tests/db/lifecycle/deletion-bounds.test.ts [2m([22m[2m6 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 47373[2mms[22m[39m
+   [33m[2m✓[22m[39m 101 terminal aggregates resume across rollback, committed lost ACK and fresh repository, then finalize exactly once [33m 26720[2mms[22m[39m
+[31m   [31m×[31m dependent extraction admits exactly1000;1001 quarantines before sealing, requires separately authorized CAS replay with smaller batch[39m[33m 1417[2mms[22m[39m
+   [33m[2m✓[22m[39m 1000 dependent boundary succeeds without truncation [33m 5355[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded finalization capacity: 999 existing envelopes before1 root [33m 11547[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded finalization capacity: 1000 existing envelopes before1 root [33m 1073[2mms[22m[39m
+   [33m[2m✓[22m[39m bounded finalization capacity: 1001 existing envelopes before1 root [33m 1256[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-bounds.test.ts[2m > [22mdependent extraction admits exactly1000;1001 quarantines before sealing, requires separately authorized CAS replay with smaller batch
+[31m[1merror[22m: FORBIDDEN[39m
+[90m [2m❯[22m node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.1/node_modules/pg-pool/index.js:[2m45:11[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-bounds.test.ts:[2m73:3[22m[39m
+    [90m 71| [39m  [35mawait[39m f[33m.[39mpool[33m.[39m[34mquery[39m([32m'SELECT deletion_replay_v1($1,$2,$3,$4)'[39m[33m,[39margs)[33m;[39m
+    [90m 72| [39m  await expect(f.pool.query('SELECT deletion_replay_v1($1,$2,$3,$4)',a…
+    [90m 73| [39m  await f.pool.query('SELECT deletion_acquire_v1($1)',[p.subject_id]);…
+    [90m   | [39m  [31m^[39m
+    [90m 74| [39m  expect(resumed.phase).toBe(p.phase);expect(resumed.cursor).toBe(p.cu…
+    [90m 75| [39m  [35mawait[39m [34mexpect[39m(repo[33m.[39m[34mproject[39m(d[33m,[39m[34m1[39m))[33m.[39mrejects[33m.[39m[34mtoThrow[39m([32m'FORBIDDEN'[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m14 passed[39m[22m[90m (15)[39m
+[2m   Start at [22m 15:14:11
+[2m   Duration [22m 48.46s[2m (transform 754ms, setup 0ms, import 1.51s, tests 63.68s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=50296

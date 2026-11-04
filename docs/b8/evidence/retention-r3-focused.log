@@ -1,0 +1,54 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T10:13:32.559Z waited_ms=19
+Quiet suite window verified waited_ms=13 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/db/lifecycle/retention-orchestration.test.ts [2m([22m[2m11 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 15825[2mms[22m[39m
+   [33m[2m✓[22m[39m default backend fails real finalization and read before audit; no retained plaintext or committed deadline [33m 1524[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read integrates fresh authority and envelope only with NON-SECURITY opt-in, raw data remains denied [33m 1572[2mms[22m[39m
+   [33m[2m✓[22m[39m journal delivery retry and physical cleanup receipts use real fences and queues, not deletion proof [33m 1317[2mms[22m[39m
+   [33m[2m✓[22m[39m predeletion restore stays sealed, scrubs credentials through compaction, denies expired read and purges bounded raw bytes [33m 1320[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory retry after partial success authenticates the complete manifest without updating terminal rows [33m 1353[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory can seal backup deletion then retire the journal and retry with unchanged terminal fences [33m 1632[2mms[22m[39m
+[31m   [31m×[31m two-journal orchestration resumes after committed retirement and rolled-back second observation[39m[33m 1714[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore applies suppression through the shared gate even before purge is due [33m 1229[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore applies newly imported suppression before reporting reconciliation, including retries [33m 1580[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1273[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1307[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-orchestration.test.ts[2m > [22mtwo-journal orchestration resumes after committed retirement and rolled-back second observation
+[31m[1mAssertionError[22m: expected { verified: true, item_count: 3, …(3) } to deeply equal { verified: true, item_count: 3, …(3) }[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[2m    "item_count": 3,[22m
+[2m    "manifest_digest": "608b4b4450d39d2c584bb57ae69c1252d5b5de0922a6d9925c604f79a7a46419",[22m
+[2m    "subject_id": "36a2d06a-1011-4159-ae0f-dfd1e2a0be79",[22m
+[2m    "verified": true,[22m
+[32m-   "verified_at": "2026-10-30T10:13:47.136472+00:00",[39m
+[31m+   "verified_at": "2026-10-30T10:13:47.143287+00:00",[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/retention-orchestration.test.ts:[2m243:123[22m[39m
+    [90m241| [39m  const seal=(await f.db.c.query('SELECT manifest_digest FROM "Retenti…
+    [90m242| [39m  [34mexpect[39m(result[33m.[39mmanifest_digest)[33m.[39m[34mtoBe[39m(seal[33m.[39mmanifest_digest)[33m;[39m
+    [90m243| [39m  observe.mockClear();manifest.mockClear();expect(await reconcileReten…
+    [90m   | [39m                                                                                                                          [31m^[39m
+    [90m244| [39m  expect(manifest).toHaveBeenCalledTimes(1);expect(observe).not.toHave…
+    [90m245| [39m }[35mfinally[39m{[35mawait[39m f[33m.[39m[34mclose[39m()[33m;[39m}
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m10 passed[39m[22m[90m (11)[39m
+[2m   Start at [22m 10:13:35
+[2m   Duration [22m 16.84s[2m (transform 492ms, setup 0ms, import 807ms, tests 15.82s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=20399

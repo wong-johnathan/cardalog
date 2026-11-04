@@ -1,0 +1,21 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T15:30:53.650Z waited_ms=29
+Quiet suite window verified waited_ms=104 foreign_work_seen=false
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [32m✓[39m tests/unit/b8-retention-key-access.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-orchestration.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-adapters.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-plaintext.test.ts [2m([22m[2m17 tests[22m[2m)[22m[33m 20042[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 real local clock 'cutoff' redaction with 'subclass' ('NON_SECURITY_TEST_DOUBLE' is a fake label) [33m 5002[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 real local clock 'cutoff' redaction with 'detached' ('NON_SECURITY_TEST_DOUBLE' is a fake label) [33m 5002[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 real local clock 'cutoff' redaction with 'subclass' ('EXTERNAL_VERIFIED' is a fake label) [33m 5002[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 real local clock 'cutoff' redaction with 'detached' ('EXTERNAL_VERIFIED' is a fake label) [33m 5002[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m52 passed[39m[22m[90m (52)[39m
+[2m   Start at [22m 15:30:54
+[2m   Duration [22m 20.53s[2m (transform 336ms, setup 0ms, import 584ms, tests 20.13s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=21651

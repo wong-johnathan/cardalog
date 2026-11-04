@@ -1,0 +1,28 @@
+{
+  "head": "d70f128730a386abf384acec6e8cdd4b315cec69",
+  "base": "7b6bd34b5a52cfb49a214a81c79f4f7835b54244",
+  "verified_source": "d70f128730a386abf384acec6e8cdd4b315cec69",
+  "sequential_ancestor": "d474e266d6a90bb9bf1bfe798b63bf2d4dc48b27",
+  "historical_byte_identical": 24,
+  "migrations": 25,
+  "production_unchanged": true,
+  "verified_source_equal": true,
+  "hashes": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": {
+      "old": "6a003a18a61de00f301bed2a2610a5da001ba3dea0750d676819a0fc66278bfe",
+      "current": "6a003a18a61de00f301bed2a2610a5da001ba3dea0750d676819a0fc66278bfe",
+      "unchanged": true
+    },
+    "prisma/function-body-contract-025.json": {
+      "old": "bd81fb51414c0451055038346fb20247ff9073d87a63a4ec74a88d8b42b1056f",
+      "current": "bd81fb51414c0451055038346fb20247ff9073d87a63a4ec74a88d8b42b1056f",
+      "unchanged": true
+    },
+    "prisma/protected-objects-025.json": {
+      "old": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+      "current": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+      "unchanged": true
+    }
+  },
+  "status": "BLOCKED_G02_PROTOCOL_FIRST_DELIVERY_NOT_FIXED"
+}

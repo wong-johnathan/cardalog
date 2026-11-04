@@ -76,8 +76,20 @@ model DeletionRecord {
   fence                BigInt             @default(0)
   run_id               String?            @db.Uuid
   lease_until          DateTime?          @db.Timestamptz(6)
+  checkpoint_version   BigInt             @default(0)
+  reconciliation_digest String?
+  finalization_event_id String?           @unique @db.Uuid
+  failure_status        String?
+  last_error            String?
+  next_attempt          DateTime?          @db.Timestamptz(6)
   User                 User               @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   RetainedEvidence     RetainedEvidence[]
+  DeletionEnvelope     DeletionEnvelope[]
+  FinalizationJournalEvent FinalizationJournalEvent?
+  RetentionInventory RetentionInventory[]
+  RetentionInventorySeal RetentionInventorySeal?
+
+  @@index([phase, lease_until, subject_id], map: "deletion_work")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -132,6 +144,7 @@ model LedgerEntry {
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
   evidence            Json                  @default("{}")
   FinancialCorrection FinancialCorrection[]
+  CounterpartBusiness CounterpartBusiness?
   Reservation         Reservation?          @relation(fields: [reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   Transfer            Transfer?             @relation(fields: [transfer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   User                User                  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -197,6 +210,7 @@ model Lot {
   source_tx_id              String?                     @unique @db.Uuid
   version                   Int                         @default(0)
   CostCorrection            CostCorrection[]
+  CounterpartAcquisition    CounterpartAcquisition?
   User                      User                        @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   Variant                   Variant                     @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   Transfer                  Transfer?                   @relation(fields: [source_tx_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "lot_source_transfer_fk")
@@ -649,6 +663,11 @@ model User {
   Transfer_Transfer_to_user_idToUser             Transfer[]            @relation("Transfer_to_user_idToUser")
   UserProfile                                    UserProfile?
   VariantPolicy                                  VariantPolicy[]
+  RestoreSuppression RestoreSuppression?
+  CounterpartAcquisition CounterpartAcquisition[]
+  CounterpartBusiness CounterpartBusiness[]
+  CounterpartConversation CounterpartConversation[]
+  CounterpartReadWatermark CounterpartReadWatermark[]
 }
 
 model UserProfile {
@@ -675,6 +694,9 @@ model Variant {
   StockAdjustmentAllocation StockAdjustmentAllocation[]
   StockVersion              StockVersion[]
   Transfer                  Transfer[]
+  CounterpartAcquisition CounterpartAcquisition[]
+  CounterpartBusiness CounterpartBusiness[]
+  CounterpartConversation CounterpartConversation[]
   Printing                  Printing                    @relation(fields: [printing_id, language], references: [id, language], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([printing_id, finish, language])
@@ -716,6 +738,171 @@ model WorkerJob {
 
   @@unique([kind, source, run_id])
   @@unique([kind, source], map: "worker_active_partition", where: raw("(status = 'RUNNING'::text)"))
+}
+
+model CounterpartAcquisition {
+  id String @id @db.Uuid
+  owner_id String @db.Uuid
+  lot_id String @unique @db.Uuid
+  variant_id String @db.Uuid
+  condition Condition
+  acquired_at DateTime @db.Timestamptz(6)
+  fifo_tie_id String @db.Uuid
+  original_quantity Int
+  agreed_unit_cost_cents BigInt
+  cost_provenance CostProvenance
+  terminal_effect_id String @unique @db.Uuid
+  User User @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Lot Lot @relation(fields: [lot_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant Variant @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CounterpartBusiness CounterpartBusiness?
+  @@index([owner_id,id], map: "counterpart_acquisition_owner")
+}
+
+model CounterpartBusiness {
+  id String @id @db.Uuid
+  owner_id String @db.Uuid
+  role String
+  terminal_effect_id String @db.Uuid
+  outcome String
+  terminal_transaction_id String? @db.Uuid
+  variant_id String @db.Uuid
+  condition Condition
+  agreed_quantity Int
+  agreed_unit_price_cents BigInt
+  completed_at DateTime @db.Timestamptz(6)
+  acquisition_id String? @unique @db.Uuid
+  ledger_entry_id String? @unique @db.Uuid
+  User User @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant Variant @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CounterpartAcquisition CounterpartAcquisition? @relation(fields: [acquisition_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  LedgerEntry LedgerEntry? @relation(fields: [ledger_entry_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([owner_id,terminal_effect_id,role])
+  @@index([owner_id,completed_at,id], map: "counterpart_business_history")
+}
+
+model CounterpartConversation {
+  id String @id @db.Uuid
+  owner_id String @db.Uuid
+  owner_role String
+  variant_id String @db.Uuid
+  created_at DateTime @db.Timestamptz(6)
+  User User @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Variant Variant @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CounterpartMessage CounterpartMessage[]
+  CounterpartReadWatermark CounterpartReadWatermark[]
+  @@index([owner_id,id], map: "counterpart_conversation_owner")
+}
+
+model CounterpartMessage {
+  id String @id @db.Uuid
+  conversation_id String @db.Uuid
+  author_kind String
+  kind String
+  body String?
+  created_at DateTime @db.Timestamptz(6)
+  CounterpartConversation CounterpartConversation @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CounterpartReadWatermark CounterpartReadWatermark[]
+  @@unique([id,conversation_id])
+  @@index([conversation_id,created_at,id], map: "counterpart_message_order")
+}
+
+model CounterpartReadWatermark {
+  owner_id String @db.Uuid
+  conversation_id String @db.Uuid
+  last_read_message_id String @db.Uuid
+  User User @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CounterpartConversation CounterpartConversation @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CounterpartMessage CounterpartMessage @relation(fields: [last_read_message_id,conversation_id], references: [id,conversation_id], onDelete: NoAction, onUpdate: NoAction)
+  @@id([owner_id,conversation_id])
+}
+
+model DeletionEnvelope {
+  subject_id String @db.Uuid
+  phase String
+  opaque_evidence_id String @db.Uuid
+  encrypted_payload Bytes
+  key_ref String
+  schema_version Int
+  created_at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  DeletionRecord DeletionRecord @relation(fields: [subject_id], references: [subject_id], onDelete: NoAction, onUpdate: NoAction)
+  @@id([subject_id,phase,opaque_evidence_id])
+}
+
+model FinalizationJournalEvent {
+  event_id String @id @db.Uuid
+  subject_id String @unique @db.Uuid
+  effective_deleted_at DateTime @db.Timestamptz(6)
+  purge_at DateTime @db.Timestamptz(6)
+  status String @default("PENDING")
+  attempts Int @default(0)
+  next_attempt DateTime? @db.Timestamptz(6)
+  fence BigInt @default(0)
+  run_id String? @db.Uuid
+  lease_until DateTime? @db.Timestamptz(6)
+  last_error String?
+  DeletionRecord DeletionRecord @relation(fields: [subject_id], references: [subject_id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([status,next_attempt,event_id], map: "journal_delivery")
+}
+
+model RetentionInventory {
+  id String @id @db.Uuid
+  kind String
+  opaque_ref String
+  subject_id String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6)
+  expires_at DateTime @db.Timestamptz(6)
+  observed_deleted_at DateTime? @db.Timestamptz(6)
+  status String
+  attempts Int @default(0)
+  next_attempt DateTime? @db.Timestamptz(6)
+  fence BigInt @default(0)
+  DeletionRecord DeletionRecord? @relation(fields: [subject_id], references: [subject_id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([kind,opaque_ref])
+}
+
+model PhysicalCleanupQueue {
+  id String @id @db.Uuid
+  kind String
+  opaque_ref String
+  cutoff DateTime @db.Timestamptz(6)
+  state String
+  next_attempt DateTime @db.Timestamptz(6)
+  run_id String? @db.Uuid
+  lease_until DateTime? @db.Timestamptz(6)
+  fence BigInt @default(0)
+  attempts Int @default(0)
+  last_error String?
+  @@unique([kind,opaque_ref])
+  @@index([state,next_attempt,id], map: "cleanup_work")
+}
+
+model RetentionReadAudit {
+  id String @id @db.Uuid
+  subject_id String @db.Uuid
+  opaque_evidence_id String @db.Uuid
+  request_id String @db.Uuid
+  reader String
+  read_at DateTime @db.Timestamptz(6)
+  transaction_id Unsupported("xid8")
+  @@unique([reader,request_id])
+}
+
+model RetentionInventorySeal {
+  subject_id String @id @db.Uuid
+  manifest_digest String
+  verified_at DateTime @db.Timestamptz(6)
+  item_count Int
+  DeletionRecord DeletionRecord @relation(fields: [subject_id], references: [subject_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model RestoreSuppression {
+  subject_id String @id @db.Uuid
+  event_id String @unique @db.Uuid
+  effective_deleted_at DateTime @db.Timestamptz(6)
+  purge_at DateTime @db.Timestamptz(6)
+  status String
+  User User @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 enum Condition {

@@ -27,10 +27,39 @@ test("four sharing combinations are independent, contact-default-off, cost-free,
     }
     await db.c.query('UPDATE "UserProfile" SET contact_visibility=$1 WHERE user_id=$2', [{ email: true, phone: "true", cost: true }, ids.seller]);
     expect(await reader.profile(ids.seller)).toEqual({ display_name: "name", contacts: { email: "SECRET_EMAIL" } });
+    await db.c.query('UPDATE "UserProfile" SET contact_visibility=$1 WHERE user_id=$2', [{ email: false, phone: false }, ids.seller]);
+    expect(await reader.profile(ids.seller)).toEqual({ display_name: "name", contacts: {} });
+    await db.c.query('UPDATE "ShareSetting" SET profile_public=false WHERE user_id=$1', [ids.seller]);
+    await expect(reader.profile(ids.seller)).rejects.toThrow("NOT_FOUND");
+    expect(await reader.inventory(ids.seller)).toHaveLength(1);
     await db.c.query('UPDATE "ShareSetting" SET inventory_public=false WHERE user_id=$1', [ids.seller]);
     await expect(reader.inventory(ids.seller)).rejects.toThrow("NOT_FOUND");
     await db.c.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1', [ids.seller]);
     await expect(reader.profile(ids.seller)).rejects.toThrow("NOT_FOUND");
+  } finally { await db.close(); }
+});
+
+test("public projections and both exports deny unverified and disabled subjects despite both opt-ins", async () => {
+  const db = await database();
+  try {
+    const ids = await seed(db.c);
+    await db.c.query('INSERT INTO "UserProfile" VALUES ($1,\'name\',$2,$3)', [ids.seller, { email: "PRIVATE_CONTACT" }, { email: false, phone: false }]);
+    await db.c.query('INSERT INTO "ShareSetting"(user_id,profile_public,inventory_public) VALUES ($1,true,true)', [ids.seller]);
+    const q = toTransactionalQueryable(db.c);
+    const reader = new SharingReader(q);
+    const exporter = new ExportService(q, null);
+    const denied = async () => {
+      await expect(reader.profile(ids.seller)).rejects.toThrow("NOT_FOUND");
+      await expect(reader.inventory(ids.seller)).rejects.toThrow("NOT_FOUND");
+      await expect(exporter.csv(ids.seller)).rejects.toThrow("NOT_FOUND");
+      await expect(exporter.decklist("MTG", ids.seller)).rejects.toThrow("NOT_FOUND");
+    };
+    await denied();
+    await db.c.query('UPDATE "User" SET google_sub=\'synthetic-verified\' WHERE id=$1', [ids.seller]);
+    expect(await reader.profile(ids.seller)).toEqual({ display_name: "name", contacts: {} });
+    expect(await exporter.decklist("MTG", ids.seller)).toEqual({ text: "5 fixture\n", omissions: [], omitted_fields: ["printing", "finish", "language", "condition"] });
+    await db.c.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1', [ids.seller]);
+    await denied();
   } finally { await db.close(); }
 });
 

@@ -1,0 +1,25 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T06:53:02.338Z waited_ms=5
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [32m✓[39m tests/db/lifecycle/retention-orchestration.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 14202[2mms[22m[39m
+   [33m[2m✓[22m[39m default backend fails real finalization and read before audit; no retained plaintext or committed deadline [33m 1520[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read integrates fresh authority and envelope only with NON-SECURITY opt-in, raw data remains denied [33m 1447[2mms[22m[39m
+   [33m[2m✓[22m[39m journal delivery retry and physical cleanup receipts use real fences and queues, not deletion proof [33m 1415[2mms[22m[39m
+   [33m[2m✓[22m[39m predeletion restore stays sealed, scrubs credentials through compaction, denies expired read and purges bounded raw bytes [33m 1440[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory retry after partial success authenticates the complete manifest without updating terminal rows [33m 1292[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory can seal backup deletion then retire the journal and retry with unchanged terminal fences [33m 1523[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore applies suppression through the shared gate even before purge is due [33m 1319[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore applies newly imported suppression before reporting reconciliation, including retries [33m 1241[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1353[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1650[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m10 passed[39m[22m[90m (10)[39m
+[2m   Start at [22m 06:53:03
+[2m   Duration [22m 15.10s[2m (transform 477ms, setup 0ms, import 734ms, tests 14.20s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=16699

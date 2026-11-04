@@ -1,0 +1,182 @@
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/unit/b8-deletion-projections.test.ts [2m([22m[2m24 tests[22m[2m | [22m[31m24 failed[39m[2m)[22m[32m 15[2mms[22m[39m
+[31m     [31m×[31m round-trips seller-owned financial reference without inventing reservation history[39m[32m 5[2mms[22m[39m
+[31m     [31m×[31m round-trips buyer agreed acquisition without seller basis[39m[32m 1[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key listing_id[39m[32m 1[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key seller_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key buyer_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key due_at[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key version[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key revision_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key current_revision[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key cost_cents[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects removed historical/private key sold_at[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m requires an independent completed ledger, but forbids one for cancellation[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m requires a completed buyer acquisition with exactly the agreed facts[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m does not represent PROCESSING as terminal[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m does not represent PENDING as terminal[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m retains only owner identity and safe variant context[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects deleted linkage listing_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects deleted linkage seller_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects deleted linkage buyer_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects deleted linkage counterparty_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects deleted linkage subject_id[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m accepts non-RFC system IDs already produced by PostgreSQL[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m does not permit deleted-party text, sender linkage or owner-neutral ambiguity[39m[32m 0[2mms[22m[39m
+[31m     [31m×[31m rejects a displayed message from another detached conversation[39m[32m 0[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 24 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mround-trips seller-owned financial reference without inventing reservation history
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'parse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m28:42[22m[39m
+    [90m 26| [39mdescribe("B8 separate owner-private compacted terminal contract", () =…
+    [90m 27| [39m  it("round-trips seller-owned financial reference without inventing r…
+    [90m 28| [39m    expect(deals.CompactedTerminalSchema.parse(business)).toEqual(busi…
+    [90m   | [39m                                         [31m^[39m
+    [90m 29| [39m    expect(deals.SellerReservationSchema.safeParse(business).success).…
+    [90m 30| [39m    [34mexpect[39m(deals[33m.[39m[33mSellerStatusSchema[39m[33m.[39m[34mparse[39m(business))[33m.[39m[34mtoEqual[39m(business)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mround-trips buyer agreed acquisition without seller basis
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'parse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m39:42[22m[39m
+    [90m 37| [39m    }[33m;[39m
+    [90m 38| [39m    [35mdelete[39m buyer[33m.[39mledger_entry_id[33m;[39m
+    [90m 39| [39m    [34mexpect[39m(deals[33m.[39m[33mCompactedTerminalSchema[39m[33m.[39m[34mparse[39m(buyer))[33m.[39m[34mtoEqual[39m(buyer)[33m;[39m
+    [90m   | [39m                                         [31m^[39m
+    [90m 40| [39m    [34mexpect[39m(deals[33m.[39m[33mBuyerStatusSchema[39m[33m.[39m[34mparse[39m(buyer))[33m.[39m[34mtoEqual[39m(buyer)[33m;[39m
+    [90m 41| [39m    expect(deals.SellerStatusSchema.safeParse(buyer).success).toBe(fal…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key listing_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key seller_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key buyer_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key due_at
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key version
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key revision_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key current_revision
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key cost_cents
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrejects removed historical/private key sold_at
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'safeParse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m44:42[22m[39m
+    [90m 42| [39m  })[33m;[39m
+    [90m 43| [39m  it.each(["listing_id", "seller_id", "buyer_id", "due_at", "version",…
+    [90m 44| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...business, [key…
+    [90m   | [39m                                         [31m^[39m
+    [90m 45| [39m  })[33m;[39m
+    [90m 46| [39m  it("requires an independent completed ledger, but forbids one for ca…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrequires an independent completed ledger, but forbids one for cancellation
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'safeParse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m47:42[22m[39m
+    [90m 45| [39m  })[33m;[39m
+    [90m 46| [39m  it("requires an independent completed ledger, but forbids one for ca…
+    [90m 47| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...business, ledg…
+    [90m   | [39m                                         [31m^[39m
+    [90m 48| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...business, outc…
+    [90m 49| [39m    expect(deals.CompactedTerminalSchema.parse({ ...business, outcome:…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrequires a completed buyer acquisition with exactly the agreed facts
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'safeParse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m56:42[22m[39m
+    [90m 54| [39m    const acquisition = { acquisition_id: id, variant_id: otherId, con…
+    [90m 55| [39m    [35mconst[39m buyer [33m=[39m { [33m...[39mterms[33m,[39m role[33m:[39m [32m"BUYER"[39m[33m,[39m acquisition }[33m;[39m
+    [90m 56| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...buyer, acquisi…
+    [90m   | [39m                                         [31m^[39m
+    [90m 57| [39m    for (const patch of [{ quantity: 3 }, { unit_cost_cents: "151" }, …
+    [90m 58| [39m      expect(deals.CompactedTerminalSchema.safeParse({ ...buyer, acqui…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mdoes not represent PROCESSING as terminal
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mdoes not represent PENDING as terminal
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'safeParse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m64:42[22m[39m
+    [90m 62| [39m  })[33m;[39m
+    [90m 63| [39m  it.each(["PROCESSING", "PENDING"])("does not represent %s as termina…
+    [90m 64| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...business, outc…
+    [90m   | [39m                                         [31m^[39m
+    [90m 65| [39m  })[33m;[39m
+    [90m 66| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mretains only owner identity and safe variant context
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'parse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m70:47[22m[39m
+    [90m 68| [39m[34mdescribe[39m([32m"B8 detached read-only conversation contract"[39m[33m,[39m () [33m=>[39m {
+    [90m 69| [39m  [34mit[39m([32m"retains only owner identity and safe variant context"[39m[33m,[39m () [33m=>[39m {
+    [90m 70| [39m    expect(social.DetachedThreadSummarySchema.parse(summary)).toEqual(…
+    [90m   | [39m                                              [31m^[39m
+    [90m 71| [39m    const thread = { ...summary, messages: [ownerMessage, neutralMessa…
+    [90m 72| [39m    [35mdelete[39m (thread [35mas[39m [33mPartial[39m[33m<[39m[35mtypeof[39m thread[33m>[39m)[33m.[39mlast_message_at[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mrejects deleted linkage listing_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mrejects deleted linkage seller_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mrejects deleted linkage buyer_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mrejects deleted linkage counterparty_id
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mrejects deleted linkage subject_id
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'safeParse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m77:47[22m[39m
+    [90m 75| [39m  })[33m;[39m
+    [90m 76| [39m  it.each(["listing_id", "seller_id", "buyer_id", "counterparty_id", "…
+    [90m 77| [39m    expect(social.DetachedThreadSummarySchema.safeParse({ ...summary, …
+    [90m   | [39m                                              [31m^[39m
+    [90m 78| [39m  })[33m;[39m
+    [90m 79| [39m  it("accepts non-RFC system IDs already produced by PostgreSQL", () =…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22maccepts non-RFC system IDs already produced by PostgreSQL
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'safeParse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m80:41[22m[39m
+    [90m 78| [39m  })[33m;[39m
+    [90m 79| [39m  it("accepts non-RFC system IDs already produced by PostgreSQL", () =…
+    [90m 80| [39m    expect(social.DetachedMessageSchema.safeParse({ ...neutralMessage,…
+    [90m   | [39m                                        [31m^[39m
+    [90m 81| [39m  })[33m;[39m
+    [90m 82| [39m  it("does not permit deleted-party text, sender linkage or owner-neut…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mdoes not permit deleted-party text, sender linkage or owner-neutral ambiguity
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'parse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m83:41[22m[39m
+    [90m 81| [39m  })[33m;[39m
+    [90m 82| [39m  it("does not permit deleted-party text, sender linkage or owner-neut…
+    [90m 83| [39m    expect(social.DetachedMessageSchema.parse(neutralMessage)).toEqual…
+    [90m   | [39m                                        [31m^[39m
+    [90m 84| [39m    expect(social.DetachedMessageSchema.parse(ownerMessage)).toEqual(o…
+    [90m 85| [39m    [35mfor[39m ([35mconst[39m message [35mof[39m [
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/24]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 detached read-only conversation contract[2m > [22mrejects a displayed message from another detached conversation
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'safeParse')[39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m94:40[22m[39m
+    [90m 92| [39m    [35mconst[39m { last_message_at[33m:[39m ignored[33m,[39m [33m...[39mthread } [33m=[39m summary[33m;[39m
+    [90m 93| [39m    [35mvoid[39m ignored[33m;[39m
+    [90m 94| [39m    expect(social.DetachedThreadSchema.safeParse({ ...thread, messages…
+    [90m   | [39m                                       [31m^[39m
+    [90m 95| [39m  })[33m;[39m
+    [90m 96| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/24]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m24 failed[39m[22m[90m (24)[39m
+[2m   Start at [22m 18:38:38
+[2m   Duration [22m 676ms[2m (transform 102ms, setup 0ms, import 212ms, tests 15ms, environment 0ms)[22m
+

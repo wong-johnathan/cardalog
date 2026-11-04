@@ -1,0 +1,49 @@
+{
+  "head": "f1052131fe20f31bd07ae7110b95c7467ab4d3d1",
+  "verified_source": "f1052131fe20f31bd07ae7110b95c7467ab4d3d1",
+  "rejected_base": "5e1dfea156fdc090d242879505d3beb2f08e5b95",
+  "upstream": "3d25769bfc1d65d0c28d17aa7faf1cf18e5151dc",
+  "changed_source": [
+    "src/server/lifecycle/envelope.ts",
+    "src/server/lifecycle/retention.ts",
+    "tests/unit/b8-retention-plaintext.test.ts"
+  ],
+  "historical_byte_identical": 24,
+  "migration_count": 25,
+  "shared_upstream_equal": true,
+  "verified_source_equal": true,
+  "hashes": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": "710eb814a55e153df202416caf40ffbd7a7d1b5938138e85c102d4ebda1adad0",
+    "prisma/function-body-contract-025.json": "83d6a49ee7623f5e37a9d711d21514be5a1d1addf54a5d504b7500510e43de44",
+    "prisma/protected-objects-025.json": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+    "tests/lifecycle/key-deadline-checkpoint.mjs": "f14c1662f02c714dcd4873e1de086d325e994abb9a63b6bc9912a3e59d2f4c12",
+    "docs/b8/evidence/archive/deletion-cutoff-boundary.test.ts.txt": "ac04b8e58159318bbdb198a18443e7f84ab7d61b0a0b0b5a4982cff3bc7985c5",
+    "/opt/data/cardalog-team/workspace/b8/G02_KEY_ACCESS_CUTOFF_ADDENDUM.md": "33cc0d6f0b194e1960436c3cf2ea858636e9220510706a1169966d3b4289b3e4"
+  },
+  "focused_unit": {
+    "path": "docs/b8/evidence/retention-r7-unit-final.log",
+    "files": 4,
+    "passed": 52,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "b2e5fa319a46b004f94f9d63cfcdc1a83b62c8722c9e8c2fe3a59efe0b7c3b34"
+  },
+  "postgres": {
+    "path": "docs/b8/evidence/retention-r7-candidate-pg.log",
+    "files": 46,
+    "passed": 273,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "294a2141f49f1d6985a5a371b8ee0845eca3b8326787942d1330d6620fae97a6"
+  },
+  "unit": {
+    "path": "docs/b8/evidence/retention-r7-candidate-gates.log",
+    "files": 46,
+    "passed": 376,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "601f721e495129075809fe45161e40d19103714a25ae889730feb64cd56bff4f"
+  },
+  "child_gates_exit0": 8,
+  "status": "DEVELOPER_SOFTWARE_CANDIDATE_ONLY; INDEPENDENT_REVIEW_REQUIRED; INTEGRATION_HOLD_AND_KEY_AUTHORITY_X01_RELEASE_BLOCKED"
+}

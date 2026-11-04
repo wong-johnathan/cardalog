@@ -1,0 +1,150 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-03T04:52:39.379Z waited_ms=5
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/db/lifecycle/retention-cutoff-delivery.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 11028[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar delivery crosses evidence cutoff in a pre-cutoff transaction; committed audit and raw denial survive [33m 2419[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read waiting on a subject lock rechecks cutoff after the lock is released [33m 2351[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted non-held cursor declared before cutoff denies first evaluation after cutoff [33m 2417[2mms[22m[39m
+[31m   [31m×[31m restricted held cursor must not deliver previously unfetched ciphertext after cutoff[39m[33m 2248[2mms[22m[39m
+   [33m[2m✓[22m[39m cached ciphertext cannot authorize external decrypt at equality or after its exact deadline [33m 1590[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/retention-cutoff-delivery.test.ts[2m > [22mrestricted held cursor must not deliver previously unfetched ciphertext after cutoff
+[31m[1mAssertionError[22m: promise resolved "Result{ command: 'FETCH', …(9) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ Result {[39m
+[31m+   "RowCtor": null,[39m
+[31m+   "_parsers": [[39m
+[31m+     [Function bound parse],[39m
+[31m+   ],[39m
+[31m+   "_prebuiltEmptyResultObject": {[39m
+[31m+     "evidence": null,[39m
+[31m+   },[39m
+[31m+   "_types": TypeOverrides {[39m
+[31m+     "_types": {[39m
+[31m+       "arrayParser": {[39m
+[31m+         "create": [Function create],[39m
+[31m+       },[39m
+[31m+       "builtins": {[39m
+[31m+         "ABSTIME": 702,[39m
+[31m+         "ACLITEM": 1033,[39m
+[31m+         "BIT": 1560,[39m
+[31m+         "BOOL": 16,[39m
+[31m+         "BPCHAR": 1042,[39m
+[31m+         "BYTEA": 17,[39m
+[31m+         "CHAR": 18,[39m
+[31m+         "CID": 29,[39m
+[31m+         "CIDR": 650,[39m
+[31m+         "CIRCLE": 718,[39m
+[31m+         "DATE": 1082,[39m
+[31m+         "FLOAT4": 700,[39m
+[31m+         "FLOAT8": 701,[39m
+[31m+         "GTSVECTOR": 3642,[39m
+[31m+         "INET": 869,[39m
+[31m+         "INT2": 21,[39m
+[31m+         "INT4": 23,[39m
+[31m+         "INT8": 20,[39m
+[31m+         "INTERVAL": 1186,[39m
+[31m+         "JSON": 114,[39m
+[31m+         "JSONB": 3802,[39m
+[31m+         "MACADDR": 829,[39m
+[31m+         "MACADDR8": 774,[39m
+[31m+         "MONEY": 790,[39m
+[31m+         "NUMERIC": 1700,[39m
+[31m+         "OID": 26,[39m
+[31m+         "PATH": 602,[39m
+[31m+         "PG_DEPENDENCIES": 3402,[39m
+[31m+         "PG_LSN": 3220,[39m
+[31m+         "PG_NDISTINCT": 3361,[39m
+[31m+         "PG_NODE_TREE": 194,[39m
+[31m+         "POLYGON": 604,[39m
+[31m+         "REFCURSOR": 1790,[39m
+[31m+         "REGCLASS": 2205,[39m
+[31m+         "REGCONFIG": 3734,[39m
+[31m+         "REGDICTIONARY": 3769,[39m
+[31m+         "REGNAMESPACE": 4089,[39m
+[31m+         "REGOPER": 2203,[39m
+[31m+         "REGOPERATOR": 2204,[39m
+[31m+         "REGPROC": 24,[39m
+[31m+         "REGPROCEDURE": 2202,[39m
+[31m+         "REGROLE": 4096,[39m
+[31m+         "REGTYPE": 2206,[39m
+[31m+         "RELTIME": 703,[39m
+[31m+         "SMGR": 210,[39m
+[31m+         "TEXT": 25,[39m
+[31m+         "TID": 27,[39m
+[31m+         "TIME": 1083,[39m
+[31m+         "TIMESTAMP": 1114,[39m
+[31m+         "TIMESTAMPTZ": 1184,[39m
+[31m+         "TIMETZ": 1266,[39m
+[31m+         "TINTERVAL": 704,[39m
+[31m+         "TSQUERY": 3615,[39m
+[31m+         "TSVECTOR": 3614,[39m
+[31m+         "TXID_SNAPSHOT": 2970,[39m
+[31m+         "UUID": 2950,[39m
+[31m+         "VARBIT": 1562,[39m
+[31m+         "VARCHAR": 1043,[39m
+[31m+         "XID": 28,[39m
+[31m+         "XML": 142,[39m
+[31m+       },[39m
+[31m+       "getTypeParser": [Function getTypeParser],[39m
+[31m+       "setTypeParser": [Function setTypeParser],[39m
+[31m+     },[39m
+[31m+     "binary": {},[39m
+[31m+     "text": {},[39m
+[31m+   },[39m
+[31m+   "command": "FETCH",[39m
+[31m+   "fields": [[39m
+[31m+     Field {[39m
+[31m+       "columnID": 0,[39m
+[31m+       "dataTypeID": 3802,[39m
+[31m+       "dataTypeModifier": -1,[39m
+[31m+       "dataTypeSize": -1,[39m
+[31m+       "format": "text",[39m
+[31m+       "name": "evidence",[39m
+[31m+       "tableID": 0,[39m
+[31m+     },[39m
+[31m+   ],[39m
+[31m+   "oid": null,[39m
+[31m+   "rowAsArray": false,[39m
+[31m+   "rowCount": 1,[39m
+[31m+   "rows": [[39m
+[31m+     {[39m
+[31m+       "evidence": {[39m
+[31m+         "ciphertext": "01",[39m
+[31m+         "key_ref": "NON_SECURITY_TEST_DOUBLE",[39m
+[31m+         "opaque_evidence_id": "0d3052fd-49b8-422e-8b1e-d66a47175195",[39m
+[31m+         "purge_at": "2026-11-03T04:52:51.017512Z",[39m
+[31m+         "subject_id": "d3cbed63-6e31-4261-8ef8-0b96e35a994c",[39m
+[31m+       },[39m
+[31m+     },[39m
+[31m+   ],[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/retention-cutoff-delivery.test.ts:[2m118:56[22m[39m
+    [90m116| [39m  expect((await c.query('SELECT clock_timestamp()<$1::timestamptz befo…
+    [90m117| [39m  [35mawait[39m f[33m.[39m[34mexpire[39m(deadline)[33m;[39m[35mawait[39m f[33m.[39m[34mauditSurvives[39m()[33m;[39m
+    [90m118| [39m  await expect(c.query('FETCH ALL FROM retention_held')).rejects.toThr…
+    [90m   | [39m                                                       [31m^[39m
+    [90m119| [39m }finally{await c.query('ROLLBACK');await c.query('CLOSE ALL');c.relea…
+    [90m120| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m4 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 04:52:40
+[2m   Duration [22m 11.82s[2m (transform 407ms, setup 0ms, import 625ms, tests 11.03s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=13596

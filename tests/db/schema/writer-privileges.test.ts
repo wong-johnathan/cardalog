@@ -6,6 +6,7 @@ import { configureDedicatedFunctionCreator, provisionValidatorOwners, validatorF
 import { completionFixture } from "./completion-fixture";
 import { entrySignatures, guardHelperSignatures } from "../../../prisma/provision-guard-owner";
 import { jobSignatures } from "../../../prisma/provision-job-owner";
+import { deletionEntries, deletionInternals, deletionPredicate } from "../../../prisma/deletion-contract";
 
 // This tests the validator call chain in isolation. It does NOT assert that
 // granting DML alone supplies guard admission or stock serialization.
@@ -112,7 +113,7 @@ it("function/column ACL inventory is closed, repeatable, and cannot be shadowed 
       pg_catalog.has_function_privilege($2,p.oid,'EXECUTE') runtime_exec
       FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace JOIN pg_catalog.pg_roles r ON r.oid=p.proowner
       WHERE n.nspname=$1 ORDER BY p.proname`, [f.db.schema, f.runtime])).rows;
-    const admissionNames=[...entrySignatures,...guardHelperSignatures,...jobSignatures].map(s=>s.split('(')[0]!).sort();
+    const admissionNames=[...entrySignatures,...guardHelperSignatures,...jobSignatures,...deletionEntries,...deletionInternals,deletionPredicate].map(s=>s.split('(')[0]!).sort();
     const admission=allFunctions.filter(r=>admissionNames.includes(r.name));
     expect(admission.map(r=>r.name)).toEqual(admissionNames);
     for(const row of admission) {
@@ -122,7 +123,7 @@ it("function/column ACL inventory is closed, repeatable, and cannot be shadowed 
       expect(row.runtime_exec).toBe(false); // This validator-only LOGIN has no entry/helper/job grants.
     }
     const inventory=allFunctions.filter(r=>!admissionNames.includes(r.name));
-    const expected = [...Object.values(validatorFunctions).flat(), "immutable_evidence", "valid_cost", "require_read_committed_v1"].sort();
+    const expected = [...Object.values(validatorFunctions).flat(), "valid_cost", "require_read_committed_v1"].sort();
     expect(inventory.map((r) => r.name)).toEqual(expected);
     for (const row of inventory) {
       const category = (["domain", "catalogue", "retention"] as const).find((kind) => (validatorFunctions[kind] as readonly string[]).includes(row.name));
