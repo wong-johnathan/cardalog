@@ -29,8 +29,10 @@ test.each((['subclass','detached'] as const).flatMap(mode=>[cutoff,'2026-11-04T0
  f.key.verify=async()=>{if(++verifies===2)f.setTime(at);return true;};
  const service=new RetentionService(f.repository,f.key,f.envelope,f.options);
  await expect(service.read('s','e')).rejects.toThrow(/^RETAINED_READ_DENIED$/);
+ f.key.verify=async()=>true;
  f.setTime(before);
  await expect(service.read('s','e')).rejects.toThrow(/^RETAINED_READ_DENIED$/);
+ if(stage==='open')expect(f.envelope.open).toHaveBeenCalledTimes(1);
  if(mode==='subclass')expect(Array.from(bytes)).toEqual([0,0]);
 });
 test.each((['NON_SECURITY_TEST_DOUBLE','EXTERNAL_VERIFIED'] as const).flatMap(label=>(['subclass','detached'] as const).flatMap(mode=>(['cutoff','authority rejection'] as const).map(denial=>({label,mode,denial})))))(

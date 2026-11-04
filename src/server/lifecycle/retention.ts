@@ -98,7 +98,11 @@ export class RetentionService {
    // Native typed-array construction copies bytes without invoking the source's
    // fill, iterator or species. Only this owned copy crosses subsequent awaits
    // or returns to the caller. Detached input fails inside the redaction boundary.
-   try {plaintext=new Uint8Array(opened);}finally {wipePlaintext(opened);}
+   try {
+    // Persist completion time even when copying detached input would throw.
+    this.checkClock(evidence.purge_at);
+    plaintext=new Uint8Array(opened);
+   }finally {wipePlaintext(opened);}
    this.checkClock(evidence.purge_at);
    await this.currentDeadline(evidence);
    this.checkClock(evidence.purge_at);
