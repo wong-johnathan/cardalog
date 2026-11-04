@@ -68,7 +68,10 @@ test('restricted scalar read integrates fresh authority and envelope only with N
   expect((await f.db.c.query('SELECT count(*)::int n FROM "RetentionReadAudit"')).rows[0].n).toBe(1);
   for(const sql of ['SELECT * FROM "RetainedEvidence"','SELECT * FROM "ReadableRetainedEvidence"','SELECT * FROM "DeletionEnvelope"','DELETE FROM "RetentionReadAudit"'])await expect(f.pool.query(sql)).rejects.toMatchObject({code:'42501'});
   await expect(new RetentionService(f.retention,key,envelope,options).read(f.ids.buyer,id)).rejects.toThrow();
-  const wrong={...key,verify:async()=>false};await expect(new RetentionService(f.retention,wrong,envelope,options).read(d.subject_id,id)).rejects.toThrow('INVALID_DEADLINE_ATTESTATION');
+  const wrong={...key,verify:async()=>false};const open=vi.fn(envelope.open);
+  // Whole-boundary redaction deliberately hides the internal attestation reason.
+  await expect(new RetentionService(f.retention,wrong,{...envelope,open},options).read(d.subject_id,id)).rejects.toThrow(/^RETAINED_READ_DENIED$/);
+  expect(open).not.toHaveBeenCalled();
  }finally{await f.close();}
 });
 test('journal delivery retry and physical cleanup receipts use real fences and queues, not deletion proof',async()=>{

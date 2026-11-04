@@ -51,5 +51,5 @@ test('read checks authority before and after decrypt and wipes plaintext when cu
  await expect(service.read(subject,subject)).rejects.toThrow('RETAINED_READ_DENIED');
  expect(open).toHaveBeenCalledOnce();expect(plaintext).toEqual(new Uint8Array([0]));
  const denied=new RetentionService({readCiphertext} as never);
- readCiphertext.mockClear();await expect(denied.read(subject,subject)).rejects.toThrow('UNAVAILABLE');expect(readCiphertext).not.toHaveBeenCalled();
+ readCiphertext.mockClear();await expect(denied.read(subject,subject)).rejects.toThrow(/^RETENTION_AUTHORITY_UNAVAILABLE$/);expect(readCiphertext).not.toHaveBeenCalled();
 });

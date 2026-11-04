@@ -73,7 +73,7 @@ test('G02-K07 clock outage and substituted bindings fail without decrypt; key_re
   expect(f.envelope.open).not.toHaveBeenCalled();
  }
  const f=fixture();f.setTime('unknown-clock');
- await expect(new RetentionService(f.repository,f.key,f.envelope,f.options).read(subject,id)).rejects.toThrow('INVALID_AUTHORITY_TIME');
+ await expect(new RetentionService(f.repository,f.key,f.envelope,f.options).read(subject,id)).rejects.toThrow('RETAINED_READ_DENIED');
  expect(f.envelope.open).not.toHaveBeenCalled();
 });
 test('G02-K07 a cutoff observed during decrypt cannot be rewound on retry',async()=>{
@@ -83,4 +83,51 @@ test('G02-K07 a cutoff observed during decrypt cannot be rewound on retry',async
  f.setTime(before);
  await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ_DENIED');
  expect(f.envelope.open).toHaveBeenCalledTimes(1);
+});
+test.each((['NON_SECURITY_TEST_DOUBLE','EXTERNAL_VERIFIED'] as const).flatMap(label=>['key readiness','envelope readiness','repository','current','verify','open'].map(source=>({label,source}))))('G02-K07 redacts $source failure ($label label is NON-SECURITY)',async({label,source})=>{
+  const f=fixture();const secret='private dependency payload: '+source;
+  const fail=async():Promise<never>=>{throw new Error(secret);};
+  const row={...evidence,purge_at:'2099-01-01T00:00:00.000000Z'};
+  const key:SubjectKeyDeadlineBackend={...f.key,evidence:label,current:async(s,nonce)=>({subject_id:s,nonce,key_ref:row.key_ref,purge_at:row.purge_at,authority:'NON-SECURITY labelled double',observed_at:new Date().toISOString(),status:'SCHEDULED_IRREVERSIBLE',signed_attestation:'NON-SECURITY'})};
+  const envelope={...f.envelope,evidence:label};
+  const repository={readCiphertext:async()=>row};
+  if(source==='key readiness') key.readiness=fail;
+  if(source==='envelope readiness') envelope.readiness=fail;
+  if(source==='repository') repository.readCiphertext=fail;
+  if(source==='current') key.current=fail;
+  if(source==='verify') key.verify=fail;
+  if(source==='open') envelope.open=fail;
+  // No fixture clock, including for EXTERNAL_VERIFIED-labelled fake resources.
+  const service=new RetentionService(repository,key,envelope,{allowNonSecurity:true});
+  await expect(service.read(subject,id),source).rejects.toThrow(source.endsWith('readiness')?/^RETENTION_AUTHORITY_UNAVAILABLE$/:/^RETAINED_READ_DENIED$/);
+  if(source!=='open') expect(envelope.open,source).not.toHaveBeenCalled();
+});
+test.each(['current','verify'] as const)('G02-K03/K07 denied equality after %s wait persists across same-instance rewind and retry',async(source)=>{
+ const f=fixture();const current=f.key.current,verify=f.key.verify;
+ if(source==='current') f.key.current=async(s,nonce)=>{const assertion=await current(s,nonce);f.setTime(cutoff);return assertion;};
+ else f.key.verify=async()=>{f.setTime(cutoff);return true;};
+ const service=new RetentionService(f.repository,f.key,f.envelope,f.options);
+ await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ_DENIED');
+ f.key.current=current;f.key.verify=verify;f.setTime(before);
+ await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ_DENIED');
+ expect(f.envelope.open).not.toHaveBeenCalled();
+});
+test('G02-K07 failed authority wait also records current cutoff before denial',async()=>{
+ const f=fixture();const current=f.key.current;
+ f.key.current=async()=>{f.setTime(cutoff);throw new Error('private failed authority wait');};
+ const service=new RetentionService(f.repository,f.key,f.envelope,f.options);
+ await expect(service.read(subject,id)).rejects.toThrow(/^RETAINED_READ_DENIED$/);
+ f.key.current=current;f.setTime(before);
+ await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ_DENIED');
+ expect(f.envelope.open).not.toHaveBeenCalled();
+});
+test('G02-K07 helper observation persists even if the completion sample has already rewound',async()=>{
+ const f=fixture();let equalitySample=false;
+ f.key.verify=async()=>{equalitySample=true;return true;};
+ const options={...f.options,now:()=>{if(equalitySample){equalitySample=false;return cutoff;}return before;}};
+ const service=new RetentionService(f.repository,f.key,f.envelope,options);
+ await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ_DENIED');
+ f.key.verify=async()=>true;
+ await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ_DENIED');
+ expect(f.envelope.open).not.toHaveBeenCalled();
 });
