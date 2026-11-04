@@ -1,0 +1,19 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T06:14:00.559Z waited_ms=473
+Quiet suite window verified waited_ms=2229 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [32m✓[39m tests/db/lifecycle/retention-orchestration.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 11305[2mms[22m[39m
+   [33m[2m✓[22m[39m default backend fails real finalization and read before audit; no retained plaintext or committed deadline [33m 3918[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read integrates fresh authority and envelope only with NON-SECURITY opt-in, raw data remains denied [33m 2253[2mms[22m[39m
+   [33m[2m✓[22m[39m journal delivery retry and physical cleanup receipts use real fences and queues, not deletion proof [33m 2115[2mms[22m[39m
+   [33m[2m✓[22m[39m predeletion restore stays sealed, scrubs credentials through compaction, denies expired read and purges bounded raw bytes [33m 3015[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 06:14:15
+[2m   Duration [22m 19.70s[2m (transform 3.70s, setup 0ms, import 7.05s, tests 11.31s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=35079

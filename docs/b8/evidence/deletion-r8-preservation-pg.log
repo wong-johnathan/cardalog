@@ -1,0 +1,48 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-03T10:51:46.742Z waited_ms=7
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 20862[2mms[22m[39m
+   [33m[2m✓[22m[39m exact runtime cutoff predicate is strict at both microsecond deadlines and not frozen by a long transaction [33m 1600[2mms[22m[39m
+   [33m[2m✓[22m[39m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML [33m 2278[2mms[22m[39m
+   [33m[2m✓[22m[39m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny [33m 2520[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement [33m 2899[2mms[22m[39m
+   [33m[2m✓[22m[39m restore suppression scrubs access, reuses compaction and never restamps the imported event [33m 2204[2mms[22m[39m
+   [33m[2m✓[22m[39m multiple expired journals retire across committed interruption and retry without losing verified inventory [33m 2039[2mms[22m[39m
+   [33m[2m✓[22m[39m journal retries are bounded, quarantine is terminal and LOGIN cannot access private executor [33m 2204[2mms[22m[39m
+   [33m[2m✓[22m[39m journal expired claim recovery increments fence and excludes overlapping deliveries [33m 1669[2mms[22m[39m
+   [33m[2m✓[22m[39m abandoned staging is bounded, fenced, transactional and leaves subject quarantined without completion [33m 1663[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed restore with pending truth disables access but cannot bypass ordinary pending/reconciliation gates [33m 1783[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-retained-minimum.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 24691[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1998[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 2288[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 2432[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 2836[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1765[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1533[2mms[22m[39m
+   [33m[2m✓[22m[39m seller evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 2555[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1644[2mms[22m[39m
+   [33m[2m✓[22m[39m changed minimum digest and envelope failure roll back all source removal and checkpoint [33m 1546[2mms[22m[39m
+   [33m[2m✓[22m[39m original UNKNOWN acceptance and subsequent ZERO/RECORDED reconciliation revisions survive as separate minimum facts [33m 2496[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer current null basis remains distinct from original accepted acquisition cost [33m 1775[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer current 0 basis remains distinct from original accepted acquisition cost [33m 1816[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/retention-characterization.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4454[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2023-08-31T12:34:56.123456Z) [33m 982[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-08-31T12:34:56.123456Z) [33m 788[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-02-29T00:00:00.000001Z) [33m 809[2mms[22m[39m
+   [33m[2m✓[22m[39m existing DB calendar constraint clamps in UTC, preserves microseconds despite non-UTC session (2024-12-31T23:59:59.999999Z) [33m 772[2mms[22m[39m
+   [33m[2m✓[22m[39m legacy view denies already-expired rows without cleanup but still uses transaction-start time [33m 1098[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-sequential-minimum.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5673[2mms[22m[39m
+   [33m[2m✓[22m[39m seller then survivor: seal available compacted minimum before destructive cleanup, with corrections and fenced retry [33m 2313[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer then survivor: seal available compacted minimum before destructive cleanup, with corrections and fenced retry [33m 1796[2mms[22m[39m
+   [33m[2m✓[22m[39m mixed original and101 compacted roots share one bounded batch and cannot bypass sealing through cleanup [33m 1562[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m30 passed[39m[22m[90m (30)[39m
+[2m   Start at [22m 10:51:47
+[2m   Duration [22m 31.92s[2m (transform 988ms, setup 0ms, import 1.97s, tests 55.68s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=33626

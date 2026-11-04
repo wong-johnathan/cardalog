@@ -1,0 +1,35 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T23:24:27.459Z waited_ms=6
+Quiet suite window verified waited_ms=9 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-compaction.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 2201[2mms[22m[39m
+[31m   [31m×[31m closed terminal compaction preserves independent seller counterpart truth[39m[33m 747[2mms[22m[39m
+[31m   [31m×[31m closed terminal compaction preserves independent buyer counterpart truth[39m[33m 727[2mms[22m[39m
+   [33m[2m✓[22m[39m missing envelope rolls back projection and checkpoint atomically [33m 725[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compaction.test.ts[2m > [22mclosed terminal compaction preserves independent seller counterpart truth
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compaction.test.ts[2m > [22mclosed terminal compaction preserves independent buyer counterpart truth
+[31m[1merror[22m: update or delete on table "ReservationRevision" violates foreign key constraint "Transfer_reservation_id_reservation_revision_id_fkey" on table "Transfer"[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-compaction.test.ts:[2m25:3[22m[39m
+    [90m 23| [39m  [34mexpect[39m(evidence)[33m.[39m[34mtoHaveLength[39m([34m1[39m)[33m;[39m
+    [90m 24| [39m  const envelopes=evidence.map((e: {digest:string})=>({digest:e.digest…
+    [90m 25| [39m  await db.c.query('SELECT deletion_project_v1($1,$2,$3,1,1,$4::jsonb)…
+    [90m   | [39m  [31m^[39m
+    [90m 26| [39m  expect((await db.c.query('SELECT count(*)::int n FROM "Reservation" …
+    [90m 27| [39m  expect((await db.c.query('SELECT count(*)::int n FROM "Transfer"')).…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 23:24:28
+[2m   Duration [22m 2.50s[2m (transform 74ms, setup 0ms, import 137ms, tests 2.20s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=3860

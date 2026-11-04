@@ -1,0 +1,50 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T00:27:23.811Z waited_ms=45
+Quiet suite window verified waited_ms=9 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[33m 4782[2mms[22m[39m
+[31m   [31m×[31m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML[39m[33m 1555[2mms[22m[39m
+[31m   [31m×[31m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny[39m[33m 1683[2mms[22m[39m
+[31m   [31m×[31m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement[39m[33m 1541[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 3 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-retention-sql.test.ts[2m > [22mretained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML
+[31m[1merror[22m: function retention_read_v1(unknown, unknown, unknown) does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.1/node_modules/pg-pool/index.js:[2m45:11[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-retention-sql.test.ts:[2m22:11[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-retention-sql.test.ts[2m > [22mjournal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny
+[31m[1merror[22m: function retention_claim_journal_v1(integer) does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.1/node_modules/pg-pool/index.js:[2m45:11[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-retention-sql.test.ts:[2m31:14[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-retention-sql.test.ts[2m > [22minventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement
+[31m[1merror[22m: function retention_register_inventory_v1(unknown, unknown, unknown, unknown, timestamp with time zone, timestamp with time zone) does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.1/node_modules/pg-pool/index.js:[2m45:11[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-retention-sql.test.ts:[2m44:14[22m[39m
+    [90m 42| [39m [35mconst[39m f[33m=[39m[35mawait[39m [34mfixture[39m()[33m;[39m[35mtry[39m {
+    [90m 43| [39m  [35mconst[39m id[33m=[39m[34mrandomUUID[39m()[33m;[39m
+    [90m 44| [39m  const row=(await f.pool.query(`SELECT retention_register_inventory_v…
+    [90m   | [39m             [31m^[39m
+    [90m 45| [39m  await expect(f.pool.query('SELECT retention_reconcile_inventory_v1($…
+    [90m 46| [39m  await f.pool.query('SELECT retention_observe_inventory_v1($1,$2,fals…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m3 failed[39m[22m[90m (3)[39m
+[2m   Start at [22m 00:27:27
+[2m   Duration [22m 6.01s[2m (transform 716ms, setup 0ms, import 1.06s, tests 4.78s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=10030

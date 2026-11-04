@@ -1,0 +1,435 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T19:16:47.488Z waited_ms=5
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-projections.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[33m 3252[2mms[22m[39m
+[31m   [31m×[31m compacted acquisition validates owner independently, never using a neutral private-chain copy[39m[33m 842[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition immutable original quantity is not current remaining quantity [33m 592[2mms[22m[39m
+[31m   [31m×[31m two simultaneous acquisition origins cannot be committed[39m[33m 604[2mms[22m[39m
+[31m   [31m×[31m detached watermark may only belong to its conversation owner[39m[33m 612[2mms[22m[39m
+[31m   [31m×[31m journal inventory deadline cannot drift from the committed purge deadline[39m[33m 599[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-projections.test.ts[2m > [22mcompacted acquisition validates owner independently, never using a neutral private-chain copy
+[31m[1mAssertionError[22m: promise resolved "Result{ command: 'UPDATE', …(9) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ Result {[39m
+[31m+   "RowCtor": null,[39m
+[31m+   "_parsers": undefined,[39m
+[31m+   "_prebuiltEmptyResultObject": null,[39m
+[31m+   "_types": TypeOverrides {[39m
+[31m+     "_types": {[39m
+[31m+       "arrayParser": {[39m
+[31m+         "create": [Function create],[39m
+[31m+       },[39m
+[31m+       "builtins": {[39m
+[31m+         "ABSTIME": 702,[39m
+[31m+         "ACLITEM": 1033,[39m
+[31m+         "BIT": 1560,[39m
+[31m+         "BOOL": 16,[39m
+[31m+         "BPCHAR": 1042,[39m
+[31m+         "BYTEA": 17,[39m
+[31m+         "CHAR": 18,[39m
+[31m+         "CID": 29,[39m
+[31m+         "CIDR": 650,[39m
+[31m+         "CIRCLE": 718,[39m
+[31m+         "DATE": 1082,[39m
+[31m+         "FLOAT4": 700,[39m
+[31m+         "FLOAT8": 701,[39m
+[31m+         "GTSVECTOR": 3642,[39m
+[31m+         "INET": 869,[39m
+[31m+         "INT2": 21,[39m
+[31m+         "INT4": 23,[39m
+[31m+         "INT8": 20,[39m
+[31m+         "INTERVAL": 1186,[39m
+[31m+         "JSON": 114,[39m
+[31m+         "JSONB": 3802,[39m
+[31m+         "MACADDR": 829,[39m
+[31m+         "MACADDR8": 774,[39m
+[31m+         "MONEY": 790,[39m
+[31m+         "NUMERIC": 1700,[39m
+[31m+         "OID": 26,[39m
+[31m+         "PATH": 602,[39m
+[31m+         "PG_DEPENDENCIES": 3402,[39m
+[31m+         "PG_LSN": 3220,[39m
+[31m+         "PG_NDISTINCT": 3361,[39m
+[31m+         "PG_NODE_TREE": 194,[39m
+[31m+         "POLYGON": 604,[39m
+[31m+         "REFCURSOR": 1790,[39m
+[31m+         "REGCLASS": 2205,[39m
+[31m+         "REGCONFIG": 3734,[39m
+[31m+         "REGDICTIONARY": 3769,[39m
+[31m+         "REGNAMESPACE": 4089,[39m
+[31m+         "REGOPER": 2203,[39m
+[31m+         "REGOPERATOR": 2204,[39m
+[31m+         "REGPROC": 24,[39m
+[31m+         "REGPROCEDURE": 2202,[39m
+[31m+         "REGROLE": 4096,[39m
+[31m+         "REGTYPE": 2206,[39m
+[31m+         "RELTIME": 703,[39m
+[31m+         "SMGR": 210,[39m
+[31m+         "TEXT": 25,[39m
+[31m+         "TID": 27,[39m
+[31m+         "TIME": 1083,[39m
+[31m+         "TIMESTAMP": 1114,[39m
+[31m+         "TIMESTAMPTZ": 1184,[39m
+[31m+         "TIMETZ": 1266,[39m
+[31m+         "TINTERVAL": 704,[39m
+[31m+         "TSQUERY": 3615,[39m
+[31m+         "TSVECTOR": 3614,[39m
+[31m+         "TXID_SNAPSHOT": 2970,[39m
+[31m+         "UUID": 2950,[39m
+[31m+         "VARBIT": 1562,[39m
+[31m+         "VARCHAR": 1043,[39m
+[31m+         "XID": 28,[39m
+[31m+         "XML": 142,[39m
+[31m+       },[39m
+[31m+       "getTypeParser": [Function getTypeParser],[39m
+[31m+       "setTypeParser": [Function setTypeParser],[39m
+[31m+     },[39m
+[31m+     "binary": {},[39m
+[31m+     "text": {},[39m
+[31m+   },[39m
+[31m+   "command": "UPDATE",[39m
+[31m+   "fields": [],[39m
+[31m+   "oid": null,[39m
+[31m+   "rowAsArray": false,[39m
+[31m+   "rowCount": 1,[39m
+[31m+   "rows": [],[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-projections.test.ts:[2m19:115[22m[39m
+    [90m 17| [39m  [35mconst[39m {db[33m,[39mids[33m,[39macquisition}[33m=[39m[35mawait[39m [34macquisitionFixture[39m()[33m;[39m
+    [90m 18| [39m  [35mtry[39m {
+    [90m 19| [39m    await expect(db.c.query('UPDATE "CounterpartAcquisition" SET owner…
+    [90m   | [39m                                                                                                                  [31m^[39m
+    [90m 20| [39m  } [35mfinally[39m {[35mawait[39m db[33m.[39m[34mclose[39m()[33m;[39m}
+    [90m 21| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-projections.test.ts[2m > [22mtwo simultaneous acquisition origins cannot be committed
+[31m[1mAssertionError[22m: promise resolved "Result{ command: 'UPDATE', …(9) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ Result {[39m
+[31m+   "RowCtor": null,[39m
+[31m+   "_parsers": undefined,[39m
+[31m+   "_prebuiltEmptyResultObject": null,[39m
+[31m+   "_types": TypeOverrides {[39m
+[31m+     "_types": {[39m
+[31m+       "arrayParser": {[39m
+[31m+         "create": [Function create],[39m
+[31m+       },[39m
+[31m+       "builtins": {[39m
+[31m+         "ABSTIME": 702,[39m
+[31m+         "ACLITEM": 1033,[39m
+[31m+         "BIT": 1560,[39m
+[31m+         "BOOL": 16,[39m
+[31m+         "BPCHAR": 1042,[39m
+[31m+         "BYTEA": 17,[39m
+[31m+         "CHAR": 18,[39m
+[31m+         "CID": 29,[39m
+[31m+         "CIDR": 650,[39m
+[31m+         "CIRCLE": 718,[39m
+[31m+         "DATE": 1082,[39m
+[31m+         "FLOAT4": 700,[39m
+[31m+         "FLOAT8": 701,[39m
+[31m+         "GTSVECTOR": 3642,[39m
+[31m+         "INET": 869,[39m
+[31m+         "INT2": 21,[39m
+[31m+         "INT4": 23,[39m
+[31m+         "INT8": 20,[39m
+[31m+         "INTERVAL": 1186,[39m
+[31m+         "JSON": 114,[39m
+[31m+         "JSONB": 3802,[39m
+[31m+         "MACADDR": 829,[39m
+[31m+         "MACADDR8": 774,[39m
+[31m+         "MONEY": 790,[39m
+[31m+         "NUMERIC": 1700,[39m
+[31m+         "OID": 26,[39m
+[31m+         "PATH": 602,[39m
+[31m+         "PG_DEPENDENCIES": 3402,[39m
+[31m+         "PG_LSN": 3220,[39m
+[31m+         "PG_NDISTINCT": 3361,[39m
+[31m+         "PG_NODE_TREE": 194,[39m
+[31m+         "POLYGON": 604,[39m
+[31m+         "REFCURSOR": 1790,[39m
+[31m+         "REGCLASS": 2205,[39m
+[31m+         "REGCONFIG": 3734,[39m
+[31m+         "REGDICTIONARY": 3769,[39m
+[31m+         "REGNAMESPACE": 4089,[39m
+[31m+         "REGOPER": 2203,[39m
+[31m+         "REGOPERATOR": 2204,[39m
+[31m+         "REGPROC": 24,[39m
+[31m+         "REGPROCEDURE": 2202,[39m
+[31m+         "REGROLE": 4096,[39m
+[31m+         "REGTYPE": 2206,[39m
+[31m+         "RELTIME": 703,[39m
+[31m+         "SMGR": 210,[39m
+[31m+         "TEXT": 25,[39m
+[31m+         "TID": 27,[39m
+[31m+         "TIME": 1083,[39m
+[31m+         "TIMESTAMP": 1114,[39m
+[31m+         "TIMESTAMPTZ": 1184,[39m
+[31m+         "TIMETZ": 1266,[39m
+[31m+         "TINTERVAL": 704,[39m
+[31m+         "TSQUERY": 3615,[39m
+[31m+         "TSVECTOR": 3614,[39m
+[31m+         "TXID_SNAPSHOT": 2970,[39m
+[31m+         "UUID": 2950,[39m
+[31m+         "VARBIT": 1562,[39m
+[31m+         "VARCHAR": 1043,[39m
+[31m+         "XID": 28,[39m
+[31m+         "XML": 142,[39m
+[31m+       },[39m
+[31m+       "getTypeParser": [Function getTypeParser],[39m
+[31m+       "setTypeParser": [Function setTypeParser],[39m
+[31m+     },[39m
+[31m+     "binary": {},[39m
+[31m+     "text": {},[39m
+[31m+   },[39m
+[31m+   "command": "UPDATE",[39m
+[31m+   "fields": [],[39m
+[31m+   "oid": null,[39m
+[31m+   "rowAsArray": false,[39m
+[31m+   "rowCount": 1,[39m
+[31m+   "rows": [],[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-projections.test.ts:[2m33:121[22m[39m
+    [90m 31| [39m  [35mtry[39m {
+    [90m 32| [39m    // A compacted origin must match its lot immutable FIFO/variant/co…
+    [90m 33| [39m    await expect(db.c.query('UPDATE "CounterpartAcquisition" SET fifo_…
+    [90m   | [39m                                                                                                                        [31m^[39m
+    [90m 34| [39m    expect((await db.c.query('SELECT fifo_tie_id FROM "Lot" WHERE id=$…
+    [90m 35| [39m  } [35mfinally[39m {[35mawait[39m db[33m.[39m[34mclose[39m()[33m;[39m}
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-projections.test.ts[2m > [22mdetached watermark may only belong to its conversation owner
+[31m[1mAssertionError[22m: promise resolved "Result{ command: 'INSERT', …(9) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ Result {[39m
+[31m+   "RowCtor": null,[39m
+[31m+   "_parsers": undefined,[39m
+[31m+   "_prebuiltEmptyResultObject": null,[39m
+[31m+   "_types": TypeOverrides {[39m
+[31m+     "_types": {[39m
+[31m+       "arrayParser": {[39m
+[31m+         "create": [Function create],[39m
+[31m+       },[39m
+[31m+       "builtins": {[39m
+[31m+         "ABSTIME": 702,[39m
+[31m+         "ACLITEM": 1033,[39m
+[31m+         "BIT": 1560,[39m
+[31m+         "BOOL": 16,[39m
+[31m+         "BPCHAR": 1042,[39m
+[31m+         "BYTEA": 17,[39m
+[31m+         "CHAR": 18,[39m
+[31m+         "CID": 29,[39m
+[31m+         "CIDR": 650,[39m
+[31m+         "CIRCLE": 718,[39m
+[31m+         "DATE": 1082,[39m
+[31m+         "FLOAT4": 700,[39m
+[31m+         "FLOAT8": 701,[39m
+[31m+         "GTSVECTOR": 3642,[39m
+[31m+         "INET": 869,[39m
+[31m+         "INT2": 21,[39m
+[31m+         "INT4": 23,[39m
+[31m+         "INT8": 20,[39m
+[31m+         "INTERVAL": 1186,[39m
+[31m+         "JSON": 114,[39m
+[31m+         "JSONB": 3802,[39m
+[31m+         "MACADDR": 829,[39m
+[31m+         "MACADDR8": 774,[39m
+[31m+         "MONEY": 790,[39m
+[31m+         "NUMERIC": 1700,[39m
+[31m+         "OID": 26,[39m
+[31m+         "PATH": 602,[39m
+[31m+         "PG_DEPENDENCIES": 3402,[39m
+[31m+         "PG_LSN": 3220,[39m
+[31m+         "PG_NDISTINCT": 3361,[39m
+[31m+         "PG_NODE_TREE": 194,[39m
+[31m+         "POLYGON": 604,[39m
+[31m+         "REFCURSOR": 1790,[39m
+[31m+         "REGCLASS": 2205,[39m
+[31m+         "REGCONFIG": 3734,[39m
+[31m+         "REGDICTIONARY": 3769,[39m
+[31m+         "REGNAMESPACE": 4089,[39m
+[31m+         "REGOPER": 2203,[39m
+[31m+         "REGOPERATOR": 2204,[39m
+[31m+         "REGPROC": 24,[39m
+[31m+         "REGPROCEDURE": 2202,[39m
+[31m+         "REGROLE": 4096,[39m
+[31m+         "REGTYPE": 2206,[39m
+[31m+         "RELTIME": 703,[39m
+[31m+         "SMGR": 210,[39m
+[31m+         "TEXT": 25,[39m
+[31m+         "TID": 27,[39m
+[31m+         "TIME": 1083,[39m
+[31m+         "TIMESTAMP": 1114,[39m
+[31m+         "TIMESTAMPTZ": 1184,[39m
+[31m+         "TIMETZ": 1266,[39m
+[31m+         "TINTERVAL": 704,[39m
+[31m+         "TSQUERY": 3615,[39m
+[31m+         "TSVECTOR": 3614,[39m
+[31m+         "TXID_SNAPSHOT": 2970,[39m
+[31m+         "UUID": 2950,[39m
+[31m+         "VARBIT": 1562,[39m
+[31m+         "VARCHAR": 1043,[39m
+[31m+         "XID": 28,[39m
+[31m+         "XML": 142,[39m
+[31m+       },[39m
+[31m+       "getTypeParser": [Function getTypeParser],[39m
+[31m+       "setTypeParser": [Function setTypeParser],[39m
+[31m+     },[39m
+[31m+     "binary": {},[39m
+[31m+     "text": {},[39m
+[31m+   },[39m
+[31m+   "command": "INSERT",[39m
+[31m+   "fields": [],[39m
+[31m+   "oid": 0,[39m
+[31m+   "rowAsArray": false,[39m
+[31m+   "rowCount": 1,[39m
+[31m+   "rows": [],[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-projections.test.ts:[2m42:120[22m[39m
+    [90m 40| [39m    await db.c.query(`INSERT INTO "CounterpartConversation" VALUES($1,…
+    [90m 41| [39m    await db.c.query(`INSERT INTO "CounterpartMessage" VALUES($1,$2,'D…
+    [90m 42| [39m    await expect(db.c.query('INSERT INTO "CounterpartReadWatermark" VA…
+    [90m   | [39m                                                                                                                       [31m^[39m
+    [90m 43| [39m  } [35mfinally[39m {[35mawait[39m db[33m.[39m[34mclose[39m()[33m;[39m}
+    [90m 44| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-projections.test.ts[2m > [22mjournal inventory deadline cannot drift from the committed purge deadline
+[31m[1mAssertionError[22m: promise resolved "Result{ command: 'INSERT', …(9) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ Result {[39m
+[31m+   "RowCtor": null,[39m
+[31m+   "_parsers": undefined,[39m
+[31m+   "_prebuiltEmptyResultObject": null,[39m
+[31m+   "_types": TypeOverrides {[39m
+[31m+     "_types": {[39m
+[31m+       "arrayParser": {[39m
+[31m+         "create": [Function create],[39m
+[31m+       },[39m
+[31m+       "builtins": {[39m
+[31m+         "ABSTIME": 702,[39m
+[31m+         "ACLITEM": 1033,[39m
+[31m+         "BIT": 1560,[39m
+[31m+         "BOOL": 16,[39m
+[31m+         "BPCHAR": 1042,[39m
+[31m+         "BYTEA": 17,[39m
+[31m+         "CHAR": 18,[39m
+[31m+         "CID": 29,[39m
+[31m+         "CIDR": 650,[39m
+[31m+         "CIRCLE": 718,[39m
+[31m+         "DATE": 1082,[39m
+[31m+         "FLOAT4": 700,[39m
+[31m+         "FLOAT8": 701,[39m
+[31m+         "GTSVECTOR": 3642,[39m
+[31m+         "INET": 869,[39m
+[31m+         "INT2": 21,[39m
+[31m+         "INT4": 23,[39m
+[31m+         "INT8": 20,[39m
+[31m+         "INTERVAL": 1186,[39m
+[31m+         "JSON": 114,[39m
+[31m+         "JSONB": 3802,[39m
+[31m+         "MACADDR": 829,[39m
+[31m+         "MACADDR8": 774,[39m
+[31m+         "MONEY": 790,[39m
+[31m+         "NUMERIC": 1700,[39m
+[31m+         "OID": 26,[39m
+[31m+         "PATH": 602,[39m
+[31m+         "PG_DEPENDENCIES": 3402,[39m
+[31m+         "PG_LSN": 3220,[39m
+[31m+         "PG_NDISTINCT": 3361,[39m
+[31m+         "PG_NODE_TREE": 194,[39m
+[31m+         "POLYGON": 604,[39m
+[31m+         "REFCURSOR": 1790,[39m
+[31m+         "REGCLASS": 2205,[39m
+[31m+         "REGCONFIG": 3734,[39m
+[31m+         "REGDICTIONARY": 3769,[39m
+[31m+         "REGNAMESPACE": 4089,[39m
+[31m+         "REGOPER": 2203,[39m
+[31m+         "REGOPERATOR": 2204,[39m
+[31m+         "REGPROC": 24,[39m
+[31m+         "REGPROCEDURE": 2202,[39m
+[31m+         "REGROLE": 4096,[39m
+[31m+         "REGTYPE": 2206,[39m
+[31m+         "RELTIME": 703,[39m
+[31m+         "SMGR": 210,[39m
+[31m+         "TEXT": 25,[39m
+[31m+         "TID": 27,[39m
+[31m+         "TIME": 1083,[39m
+[31m+         "TIMESTAMP": 1114,[39m
+[31m+         "TIMESTAMPTZ": 1184,[39m
+[31m+         "TIMETZ": 1266,[39m
+[31m+         "TINTERVAL": 704,[39m
+[31m+         "TSQUERY": 3615,[39m
+[31m+         "TSVECTOR": 3614,[39m
+[31m+         "TXID_SNAPSHOT": 2970,[39m
+[31m+         "UUID": 2950,[39m
+[31m+         "VARBIT": 1562,[39m
+[31m+         "VARCHAR": 1043,[39m
+[31m+         "XID": 28,[39m
+[31m+         "XML": 142,[39m
+[31m+       },[39m
+[31m+       "getTypeParser": [Function getTypeParser],[39m
+[31m+       "setTypeParser": [Function setTypeParser],[39m
+[31m+     },[39m
+[31m+     "binary": {},[39m
+[31m+     "text": {},[39m
+[31m+   },[39m
+[31m+   "command": "INSERT",[39m
+[31m+   "fields": [],[39m
+[31m+   "oid": 0,[39m
+[31m+   "rowAsArray": false,[39m
+[31m+   "rowCount": 1,[39m
+[31m+   "rows": [],[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/db/lifecycle/deletion-projections.test.ts:[2m52:161[22m[39m
+    [90m 50| [39m      SELECT $1,'DELETED_COMPLETE',t,(t AT TIME ZONE 'UTC'+interval '6…
+    [90m 51| [39m    await expect(db.c.query(`INSERT INTO "RetentionInventory"(id,kind,…
+    [90m 52| [39m      SELECT $2,'JOURNAL','opaque',$1,clock_timestamp(),purge_at+inter…
+    [90m   | [39m                                                                                                                                                                [31m^[39m
+    [90m 53| [39m  } [35mfinally[39m {[35mawait[39m db[33m.[39m[34mclose[39m()[33m;[39m}
+    [90m 54| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (5)[39m
+[2m   Start at [22m 19:16:48
+[2m   Duration [22m 3.56s[2m (transform 68ms, setup 0ms, import 140ms, tests 3.25s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=5193

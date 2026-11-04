@@ -1,0 +1,24 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T15:09:02.807Z waited_ms=4
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/db/lifecycle/deletion-retained-minimum.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 11806[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1506[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1419[2mms[22m[39m
+   [33m[2m✓[22m[39m seller seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1251[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (UNKNOWN), before deleting sources [33m 1230[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED_ZERO), before deleting sources [33m 1233[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer seals exact role-private accepted minimum (RECORDED), before deleting sources [33m 1221[2mms[22m[39m
+   [33m[2m✓[22m[39m seller evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1582[2mms[22m[39m
+   [33m[2m✓[22m[39m buyer evidence separates immutable accepted values from owner corrections and excludes unrelated holdings [33m 1331[2mms[22m[39m
+   [33m[2m✓[22m[39m changed minimum digest and envelope failure roll back all source removal and checkpoint [33m 1029[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m   Start at [22m 15:09:04
+[2m   Duration [22m 12.75s[2m (transform 516ms, setup 0ms, import 786ms, tests 11.81s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=14368

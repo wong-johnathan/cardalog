@@ -1,0 +1,176 @@
+{
+  "CounterpartAcquisition": {
+    "kind": "r",
+    "columns": [
+      "acquired_at",
+      "agreed_unit_cost_cents",
+      "condition",
+      "cost_provenance",
+      "fifo_tie_id",
+      "id",
+      "lot_id",
+      "original_quantity",
+      "owner_id",
+      "terminal_effect_id",
+      "variant_id"
+    ]
+  },
+  "CounterpartBusiness": {
+    "kind": "r",
+    "columns": [
+      "acquisition_id",
+      "agreed_quantity",
+      "agreed_unit_price_cents",
+      "completed_at",
+      "condition",
+      "id",
+      "ledger_entry_id",
+      "outcome",
+      "owner_id",
+      "role",
+      "terminal_effect_id",
+      "terminal_transaction_id",
+      "variant_id"
+    ]
+  },
+  "CounterpartConversation": {
+    "kind": "r",
+    "columns": [
+      "created_at",
+      "id",
+      "owner_id",
+      "owner_role",
+      "variant_id"
+    ]
+  },
+  "CounterpartMessage": {
+    "kind": "r",
+    "columns": [
+      "author_kind",
+      "body",
+      "conversation_id",
+      "created_at",
+      "id",
+      "kind"
+    ]
+  },
+  "CounterpartReadWatermark": {
+    "kind": "r",
+    "columns": [
+      "conversation_id",
+      "last_read_message_id",
+      "owner_id"
+    ]
+  },
+  "DeletionEnvelope": {
+    "kind": "r",
+    "columns": [
+      "created_at",
+      "encrypted_payload",
+      "key_ref",
+      "opaque_evidence_id",
+      "phase",
+      "schema_version",
+      "subject_id"
+    ]
+  },
+  "DeletionRecord": {
+    "kind": "r",
+    "columns": [
+      "attempts",
+      "checkpoint_version",
+      "cursor",
+      "effective_deleted_at",
+      "failure_status",
+      "fence",
+      "finalization_event_id",
+      "last_error",
+      "lease_until",
+      "next_attempt",
+      "phase",
+      "purge_at",
+      "reconciliation_digest",
+      "run_id",
+      "subject_id"
+    ]
+  },
+  "FinalizationJournalEvent": {
+    "kind": "r",
+    "columns": [
+      "attempts",
+      "effective_deleted_at",
+      "event_id",
+      "fence",
+      "last_error",
+      "lease_until",
+      "next_attempt",
+      "purge_at",
+      "run_id",
+      "status",
+      "subject_id"
+    ]
+  },
+  "PhysicalCleanupQueue": {
+    "kind": "r",
+    "columns": [
+      "attempts",
+      "cutoff",
+      "fence",
+      "id",
+      "kind",
+      "last_error",
+      "lease_until",
+      "next_attempt",
+      "opaque_ref",
+      "run_id",
+      "state"
+    ]
+  },
+  "RestoreSuppression": {
+    "kind": "r",
+    "columns": [
+      "effective_deleted_at",
+      "event_id",
+      "purge_at",
+      "status",
+      "subject_id"
+    ]
+  },
+  "RetentionInventory": {
+    "kind": "r",
+    "columns": [
+      "attempts",
+      "created_at",
+      "expires_at",
+      "fence",
+      "id",
+      "kind",
+      "next_attempt",
+      "observed_deleted_at",
+      "opaque_ref",
+      "status",
+      "subject_id"
+    ]
+  },
+  "RetentionInventorySeal": {
+    "kind": "r",
+    "columns": [
+      "item_count",
+      "manifest_digest",
+      "subject_id",
+      "verified_at"
+    ]
+  },
+  "RetentionReadAudit": {
+    "kind": "r",
+    "columns": [
+      "id",
+      "opaque_evidence_id",
+      "read_at",
+      "reader",
+      "request_id",
+      "subject_id",
+      "transaction_id"
+    ]
+  }
+}

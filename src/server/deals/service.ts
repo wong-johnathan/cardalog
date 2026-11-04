@@ -7,7 +7,8 @@ import type { LockPlan, Tx } from "../transactions/locks";
 import { IdSchema, canonicalPayload } from "../../contracts/common";
 import type { Condition, Cost } from "../../contracts/common";
 import {
-  AdjustPreviewRequestSchema, AdjustRequestSchema, CancelRequestSchema,
+  AdjustPreviewRequestSchema, AdjustRequestSchema, CancelRequestSchema, BuyerStatusSchema, SellerStatusSchema,
+  type BuyerStatus, type SellerStatus,
   ConfirmRequestSchema, CostCorrectionPreviewRequestSchema, CostCorrectionRequestSchema,
   FinancialCorrectionRequestSchema, ReservePreviewRequestSchema, ReserveRequestSchema,
   type AdjustPreview, type AdjustPreviewRequest, type AffectedReservation, type BuyerReservation,
@@ -528,6 +529,37 @@ export class DealsService {
   }
 
   // --- Read models ---------------------------------------------------------------
+  // The HTTP status surface can resolve an independent terminal projection;
+  // active-only methods below retain their existing B4 contracts unchanged.
+  async statusBuyerDetail(id:string):Promise<BuyerStatus> {
+    const compacted=await this.readCompactedTerminal(id,'BUYER');
+    return compacted ? BuyerStatusSchema.parse(compacted) : this.statusBuyer(id);
+  }
+  async statusSellerDetail(id:string):Promise<SellerStatus> {
+    const compacted=await this.readCompactedTerminal(id,'SELLER');
+    return compacted ? SellerStatusSchema.parse(compacted) : this.statusSeller(id);
+  }
+  private async readCompactedTerminal(id:string,role:'BUYER'|'SELLER'):Promise<unknown|null> {
+    IdSchema.parse(id);
+    return this.db.$transaction(async tx=>{
+      await this.authorize(tx);
+      const active=await tx.$queryRawUnsafe<{id:string}[]>('SELECT id FROM "Reservation" WHERE id=$1::uuid',id);
+      if(active.length) return null;
+      const rows=await tx.$queryRawUnsafe<{projection:unknown}[]>(`SELECT
+        jsonb_build_object('state','COMPACTED','role',b.role,'terminal_effect_id',b.terminal_effect_id,
+          'terminal_transaction_id',b.terminal_transaction_id,'outcome',b.outcome,'variant_id',b.variant_id,
+          'condition',b.condition,'quantity',b.agreed_quantity,'agreed_unit_price_cents',b.agreed_unit_price_cents::text,
+          'completed_at',to_char(b.completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) ||
+        CASE WHEN b.role='SELLER' THEN jsonb_build_object('ledger_entry_id',b.ledger_entry_id)
+        ELSE jsonb_build_object('acquisition',CASE WHEN a.id IS NULL THEN NULL ELSE
+          jsonb_build_object('acquisition_id',a.id,'variant_id',a.variant_id,'condition',a.condition,
+           'quantity',a.original_quantity,'unit_cost_cents',a.agreed_unit_cost_cents::text,
+           'completed_at',to_char(b.completed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) END) END projection
+        FROM "CounterpartBusiness" b LEFT JOIN "CounterpartAcquisition" a ON a.id=b.acquisition_id AND a.owner_id=b.owner_id
+        WHERE b.owner_id=$1::uuid AND b.terminal_effect_id=$2::uuid AND b.role=$3`,this.actor.user_id,id,role);
+      return rows[0]?.projection??null;
+    },{isolationLevel:'RepeatableRead'});
+  }
   async statusSeller(reservationId: string): Promise<SellerReservation> {
     IdSchema.parse(reservationId);
     return this.db.$transaction(async (tx) => {

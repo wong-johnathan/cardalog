@@ -1,0 +1,196 @@
+BYTE_IDENTICAL prisma/migrations/202610250001_initial/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250002_invariants/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250003_orm_composite_keys/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250004_receipt_and_dependency_guards/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260005_writer_function_contract/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260006_transaction_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260007_complete_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260008_worker_fences/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260009_review_corrections/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260010_identity_bootstrap/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260011_subject_bootstrap/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260012_terminal_version_stages/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260013_deal_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260014_cost_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260015_cleanup_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260016_inventory_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270017_deals_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270018_auth_lifecycle/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270019_adjust_capacity_repair/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270020_listingphoto_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270021_social_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270022_ingestion_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270023_photoupload_lifecycle/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610280024_disable_cleanup_handover/migration.sql
+CANDIDATE fd20f5b9f9457e7f02d673d222317c45e5a2b8fd
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T15:28:30.357Z waited_ms=20
+Quiet suite window verified waited_ms=95 foreign_work_seen=false
+STEP node_modules/.bin/prisma generate
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/server/generated/prisma in 956ms
+
+RESULT exit=0
+STEP node_modules/.bin/eslint . --max-warnings 0
+RESULT exit=0
+STEP node_modules/.bin/tsc --noEmit
+RESULT exit=0
+STEP node_modules/.bin/tsc -p tsconfig.worker.json
+RESULT exit=0
+STEP node_modules/.bin/vitest run --config vitest.config.ts
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/unit/auth/password.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 483[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/suite-gate.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1052[2mms[22m[39m
+     [33m[2m✓[22m[39m holds an exclusive kernel lock, fails closed on bounded contention, and releases after failure [33m 448[2mms[22m[39m
+ [32m✓[39m tests/unit/harness.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 460[2mms[22m[39m
+[90mstderr[2m | tests/unit/run-child.test.ts[2m > [22m[2masynchronous suite child lifecycle[2m > [22m[2mfails closed on spawn errors
+[22m[39mBLOCKED: child could not execute (ENOENT)
+
+ [32m✓[39m tests/unit/run-child.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 408[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/social-egress.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 183[2mms[22m[39m
+ [32m✓[39m tests/unit/listings/http.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 103[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-deletion-http.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 98[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/social-errors.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 96[2mms[22m[39m
+ [32m✓[39m tests/unit/social/guard-denial.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 60[2mms[22m[39m
+ [32m✓[39m tests/unit/catalogue/http.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+ [32m✓[39m tests/unit/catalogue/catalogue.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/http.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/valuation-reference.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 70[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/valuation.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 42[2mms[22m[39m
+ [32m✓[39m tests/unit/sharing-export-http.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 68[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-deletion-orchestration.test.ts [2m([22m[2m30 tests[22m[2m)[22m[32m 60[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/contracts.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m tests/unit/common.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32m✓[39m tests/unit/social/contracts.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/unit/photos/s3.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m tests/unit/pg-frames.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-deletion-projections.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/unit/catalogue/ingestion.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/unit/deals/contracts.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/social-boundary.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/service.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/unit/db.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/logger.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/unit/deals/accounting.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/unit/lifecycle-boundaries.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m tests/unit/social/read-contract.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/mutations.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/authorize.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/email.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/redact.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/token.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/oidc.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/cookie.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/config.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/disposable-postgres.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/cache.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/unit/listings/pricing.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m42 passed[39m[22m[90m (42)[39m
+[2m      Tests [22m [1m[32m324 passed[39m[22m[90m (324)[39m
+[2m   Start at [22m 15:29:15
+[2m   Duration [22m 9.96s[2m (transform 2.07s, setup 0ms, import 6.45s, tests 3.79s, environment 11ms)[22m
+
+RESULT exit=0
+STEP node_modules/.bin/next build --webpack
+▲ Next.js 16.4.3 (webpack)
+✓ Running next.config.ts took 448ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 12.8s
+  Running TypeScript ...
+  Finished TypeScript in 13.3s ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/44) ...
+  Generating static pages using 2 workers (11/44) 
+  Generating static pages using 2 workers (22/44) 
+  Generating static pages using 2 workers (33/44) 
+✓ Generating static pages using 2 workers (44/44) in 702ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/account/deletion
+├ ƒ /api/account/preferences
+├ ƒ /api/analysis
+├ ƒ /api/auth/google/callback
+├ ƒ /api/auth/google/start
+├ ƒ /api/auth/logout
+├ ƒ /api/auth/password/change
+├ ƒ /api/auth/password/login
+├ ƒ /api/auth/password/register
+├ ƒ /api/auth/password/reset-confirm
+├ ƒ /api/auth/password/reset-request
+├ ƒ /api/auth/password/verify
+├ ƒ /api/auth/session
+├ ƒ /api/catalogue
+├ ƒ /api/catalogue/cards/[id]
+├ ƒ /api/catalogue/cards/[id]/history
+├ ƒ /api/catalogue/movers
+├ ƒ /api/catalogue/sets/[identity]
+├ ƒ /api/collection/keep
+├ ƒ /api/collection/lots
+├ ƒ /api/collection/lots/cost-preview
+├ ƒ /api/collection/preview
+├ ƒ /api/collection/reclassify
+├ ƒ /api/collection/remove
+├ ƒ /api/collection/trim
+├ ƒ /api/collection/valuation
+├ ƒ /api/export/csv
+├ ƒ /api/export/decklist
+├ ƒ /api/listings
+├ ƒ /api/listings/[id]
+├ ƒ /api/listings/bulk/commit
+├ ƒ /api/listings/bulk/preview
+├ ƒ /api/listings/bulk/status
+├ ƒ /api/messages/enquire
+├ ƒ /api/messages/read
+├ ƒ /api/messages/send
+├ ƒ /api/messages/thread
+├ ƒ /api/messages/threads
+├ ƒ /api/moderation/act
+├ ƒ /api/photos/finalize
+├ ƒ /api/photos/presign
+├ ƒ /api/references
+├ ƒ /api/reports
+├ ƒ /api/reviews
+├ ƒ /api/sharing
+├ ƒ /api/transactions/[id]/adjust
+├ ƒ /api/transactions/[id]/cancel
+├ ƒ /api/transactions/[id]/confirm
+├ ƒ /api/transactions/[id]/cost-correction
+├ ƒ /api/transactions/[id]/financial-correction
+├ ƒ /api/transactions/[id]/preview
+├ ƒ /api/transactions/preview
+├ ƒ /api/transactions/reserve
+└ ƒ /api/transactions/status
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+RESULT exit=0
+STEP node --test tests/lifecycle/key-deadline-checkpoint.mjs
+UNSAFE CANDIDATE CONFIRMED: backup key decrypted ciphertext after active key unlink. Irreversible expiry NOT PROVEN.
+✔ NEGATIVE EVIDENCE: unlink of active key does not destroy a backup copy (14.702739ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 98.063131
+RESULT exit=0
+STEP git diff --check
+RESULT exit=0
+Suite gate released total_duration_ms=127302

@@ -1,0 +1,62 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T12:02:53.543Z waited_ms=6
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+[90mstdout[2m | tests/db/lifecycle/deletion-key-access-cutoff.test.ts[2m > [22m[2mG02 a scalar result can be delayed past cutoff within one statement without any held cursor
+[22m[39mG02_NO_CURSOR_FIRST_DELIVERY { denied: [33mtrue[39m, message: [32m'error: RETAINED_READ_DENIED'[39m }
+
+ [32m✓[39m tests/db/lifecycle/retention-orchestration.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 21134[2mms[22m[39m
+   [33m[2m✓[22m[39m default backend fails real finalization and read before audit; no retained plaintext or committed deadline [33m 1988[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read integrates fresh authority and envelope only with NON-SECURITY opt-in, raw data remains denied [33m 1977[2mms[22m[39m
+   [33m[2m✓[22m[39m journal delivery retry and physical cleanup receipts use real fences and queues, not deletion proof [33m 2299[2mms[22m[39m
+   [33m[2m✓[22m[39m predeletion restore stays sealed, scrubs credentials through compaction, denies expired read and purges bounded raw bytes [33m 2088[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory retry after partial success authenticates the complete manifest without updating terminal rows [33m 2147[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory can seal backup deletion then retire the journal and retry with unchanged terminal fences [33m 1815[2mms[22m[39m
+   [33m[2m✓[22m[39m two-journal orchestration resumes after committed retirement and rolled-back second observation [33m 1790[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore applies suppression through the shared gate even before purge is due [33m 1638[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore applies newly imported suppression before reporting reconciliation, including retries [33m 1952[2mms[22m[39m
+   [33m[2m✓[22m[39m DELETED_COMPLETE restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1754[2mms[22m[39m
+   [33m[2m✓[22m[39m PURGED restore rejects resurrected raw staging through RestoreService, never reports reconciliation [33m 1680[2mms[22m[39m
+[90mstdout[2m | tests/db/lifecycle/deletion-key-access-cutoff.test.ts[2m > [22m[2mG02-K04 revised boundary permits pre-authorized delayed Sync ciphertext, never a new expired read or key decision
+[22m[39mG02_K04_REVISED_PREAUTHORIZED_CIPHERTEXT_ONLY {
+  completedBeforeCutoff: [33mtrue[39m,
+  rowsBeforeSync: [33m0[39m,
+  socketBytesBeforeSync: [33m0[39m,
+  rowsAfterSync: [33m1[39m,
+  socketBytesAfterSync: [33m291[39m,
+  error: [1mnull[22m,
+  ciphertext: [32m'01'[39m
+}
+
+ [32m✓[39m tests/db/lifecycle/deletion-key-access-cutoff.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 28524[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K07 mismatched trusted deadlines deny both new audit and replayed read before either cutoff [33m 1909[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K06 actual runtime LOGIN has no inherited/SET ROLE, COPY, internal or key/decrypt bypass [33m 2002[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K07 old audit cannot substitute subject/evidence or recover a revoked subject capability [33m 2256[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 new audit waiting across cutoff fails without adding committed authorization [33m 2884[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K02 exact microsecond equality denies in an isolated controlled-clock copy of the installed predicate [33m 1989[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K05 named plan reuse and queued retries after cutoff cannot reuse the old audit [33m 2876[2mms[22m[39m
+   [33m[2m✓[22m[39m G02 held result is denied during materialization, before any ciphertext enters its spool [33m 1571[2mms[22m[39m
+   [33m[2m✓[22m[39m G02 a scalar result can be delayed past cutoff within one statement without any held cursor [33m 1643[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical standalone read remains audited and current-clock gated inside a long transaction [33m 2824[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical read waiting on a subject lock rechecks cutoff after the wait [33m 2855[2mms[22m[39m
+   [33m[2m✓[22m[39m non-held cursor cannot evaluate the retained read even before cutoff [33m 1525[2mms[22m[39m
+   [33m[2m✓[22m[39m standalone shape cannot be spoofed by comments, nesting, aggregation, EXPLAIN or SQL PREPARE [33m 1707[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K04 revised boundary permits pre-authorized delayed Sync ciphertext, never a new expired read or key decision [33m 2478[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/retention-cutoff-delivery.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 17172[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar delivery crosses evidence cutoff in a pre-cutoff transaction; committed audit and raw denial survive [33m 2916[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted scalar read waiting on a subject lock rechecks cutoff after the lock is released [33m 2835[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted non-held cursor declared before cutoff denies first evaluation after cutoff [33m 2625[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted held cursor materialization denies before spool; no later ciphertext FETCH exists [33m 2361[2mms[22m[39m
+   [33m[2m✓[22m[39m cached ciphertext cannot authorize external decrypt at equality or after its exact deadline [33m 1557[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 restricted audited read crosses real database cutoff during authority wait; wrapper and retry deny [33m 2439[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 restricted audited read crosses real database cutoff during envelope wait; wrapper and retry deny [33m 2436[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m31 passed[39m[22m[90m (31)[39m
+[2m   Start at [22m 12:02:54
+[2m   Duration [22m 39.87s[2m (transform 933ms, setup 0ms, import 1.86s, tests 66.83s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=41833

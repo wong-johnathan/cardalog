@@ -1,0 +1,10 @@
+UNSAFE CANDIDATE CONFIRMED: backup key decrypted ciphertext after active key unlink. Irreversible expiry NOT PROVEN.
+✔ NEGATIVE EVIDENCE: unlink of active key does not destroy a backup copy (10.82899ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 90.80466

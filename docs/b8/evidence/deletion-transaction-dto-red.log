@@ -1,0 +1,120 @@
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/unit/b8-deletion-projections.test.ts [2m([22m[2m25 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[32m 44[2mms[22m[39m
+[31m     [31m×[31m round-trips seller-owned financial reference without inventing reservation history[39m[32m 16[2mms[22m[39m
+[31m     [31m×[31m round-trips buyer agreed acquisition without seller basis[39m[32m 5[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key listing_id[32m 1[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key seller_id[32m 0[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key buyer_id[32m 0[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key due_at[32m 0[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key version[32m 0[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key revision_id[32m 0[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key current_revision[32m 0[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key cost_cents[32m 0[2mms[22m[39m
+     [32m✓[39m rejects removed historical/private key sold_at[32m 0[2mms[22m[39m
+[31m     [31m×[31m requires an independent completed ledger, but forbids one for cancellation[39m[32m 1[2mms[22m[39m
+[31m     [31m×[31m requires a completed buyer acquisition with exactly the agreed facts[39m[32m 7[2mms[22m[39m
+     [32m✓[39m does not represent PROCESSING as terminal[32m 0[2mms[22m[39m
+     [32m✓[39m does not represent PENDING as terminal[32m 0[2mms[22m[39m
+     [32m✓[39m retains only owner identity and safe variant context[32m 6[2mms[22m[39m
+     [32m✓[39m rejects deleted linkage listing_id[32m 0[2mms[22m[39m
+     [32m✓[39m rejects deleted linkage seller_id[32m 0[2mms[22m[39m
+     [32m✓[39m rejects deleted linkage buyer_id[32m 0[2mms[22m[39m
+     [32m✓[39m rejects deleted linkage counterparty_id[32m 0[2mms[22m[39m
+     [32m✓[39m rejects deleted linkage subject_id[32m 0[2mms[22m[39m
+     [32m✓[39m accepts non-RFC system IDs already produced by PostgreSQL[32m 0[2mms[22m[39m
+     [32m✓[39m can preserve the owner's own enquiry event without calling it a deleted-party event[32m 0[2mms[22m[39m
+     [32m✓[39m does not permit deleted-party text, sender linkage or owner-neutral ambiguity[32m 1[2mms[22m[39m
+     [32m✓[39m rejects a displayed message from another detached conversation[32m 0[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mround-trips seller-owned financial reference without inventing reservation history
+[31m[1mZodError[22m: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "terminal_transaction_id"
+    ],
+    "path": [],
+    "message": "Unrecognized key: \"terminal_transaction_id\""
+  }
+][39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m28:42[22m[39m
+    [90m 26| [39mdescribe("B8 separate owner-private compacted terminal contract", () =…
+    [90m 27| [39m  it("round-trips seller-owned financial reference without inventing r…
+    [90m 28| [39m    expect(deals.CompactedTerminalSchema.parse(business)).toEqual(busi…
+    [90m   | [39m                                         [31m^[39m
+    [90m 29| [39m    expect(deals.SellerReservationSchema.safeParse(business).success).…
+    [90m 30| [39m    [34mexpect[39m(deals[33m.[39m[33mSellerStatusSchema[39m[33m.[39m[34mparse[39m(business))[33m.[39m[34mtoEqual[39m(business)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mround-trips buyer agreed acquisition without seller basis
+[31m[1mZodError[22m: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "terminal_transaction_id"
+    ],
+    "path": [],
+    "message": "Unrecognized key: \"terminal_transaction_id\""
+  }
+][39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m40:42[22m[39m
+    [90m 38| [39m      acquisition: { acquisition_id: id, variant_id: otherId, conditio…
+    [90m 39| [39m    }[33m;[39m
+    [90m 40| [39m    [34mexpect[39m(deals[33m.[39m[33mCompactedTerminalSchema[39m[33m.[39m[34mparse[39m(buyer))[33m.[39m[34mtoEqual[39m(buyer)[33m;[39m
+    [90m   | [39m                                         [31m^[39m
+    [90m 41| [39m    [34mexpect[39m(deals[33m.[39m[33mBuyerStatusSchema[39m[33m.[39m[34mparse[39m(buyer))[33m.[39m[34mtoEqual[39m(buyer)[33m;[39m
+    [90m 42| [39m    expect(deals.SellerStatusSchema.safeParse(buyer).success).toBe(fal…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrequires an independent completed ledger, but forbids one for cancellation
+[31m[1mZodError[22m: [
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "terminal_transaction_id"
+    ],
+    "path": [],
+    "message": "Unrecognized key: \"terminal_transaction_id\""
+  }
+][39m
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m50:42[22m[39m
+    [90m 48| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...business, ledg…
+    [90m 49| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...business, outc…
+    [90m 50| [39m    expect(deals.CompactedTerminalSchema.parse({ ...business, outcome:…
+    [90m   | [39m                                         [31m^[39m
+    [90m 51| [39m  })[33m;[39m
+    [90m 52| [39m  it("requires a completed buyer acquisition with exactly the agreed f…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-deletion-projections.test.ts[2m > [22mB8 separate owner-private compacted terminal contract[2m > [22mrequires a completed buyer acquisition with exactly the agreed facts
+[31m[1mAssertionError[22m: expected false to be true // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- true[39m
+[31m+ false[39m
+
+[36m [2m❯[22m tests/unit/b8-deletion-projections.test.ts:[2m62:116[22m[39m
+    [90m 60| [39m    }
+    [90m 61| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...buyer, outcome…
+    [90m 62| [39m    expect(deals.CompactedTerminalSchema.safeParse({ ...buyer, outcome…
+    [90m   | [39m                                                                                                                   [31m^[39m
+    [90m 63| [39m  })[33m;[39m
+    [90m 64| [39m  it.each(["PROCESSING", "PENDING"])("does not represent %s as termina…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m21 passed[39m[22m[90m (25)[39m
+[2m   Start at [22m 23:34:35
+[2m   Duration [22m 439ms[2m (transform 115ms, setup 0ms, import 224ms, tests 44ms, environment 0ms)[22m
+

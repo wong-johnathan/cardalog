@@ -10,6 +10,7 @@ import repair020 from '../../../prisma/function-body-contract-020.json';
 import repair021 from '../../../prisma/function-body-contract-021.json';
 import repair022 from '../../../prisma/function-body-contract-022.json';
 import repair024 from '../../../prisma/function-body-contract-024.json';
+import repair025 from '../../../prisma/function-body-contract-025.json';
 
 test('same-signature same-ACL privileged body replacement fails closed provisioning',async()=>{
   const f=await runtimeFixture();try {
@@ -18,7 +19,7 @@ test('same-signature same-ACL privileged body replacement fails closed provision
       FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname IN ($1,$2,$3) ORDER BY 1,2`,[f.db.schema,`${f.db.schema}_guard`,`${f.db.schema}_jobs`])).rows;
     const normalize=(value:string)=>value.replaceAll(`${f.db.schema}_guard`,'@guard@').replaceAll(`${f.db.schema}_jobs`,'@jobs@').replaceAll(f.db.schema,'@app@');
     const contract=Object.fromEntries(rows.map(({scope,signature,body,...attrs})=>[`${scope}.${normalize(signature).replaceAll(' ','')}`,{...attrs,result:normalize(attrs.result),body_sha256:createHash('sha256').update(normalize(body)).digest('hex')}]));
-    expect(contract).toEqual({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024});
+    expect(contract).toEqual({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024,...repair025});
     await mkdir('.verification',{recursive:true});await writeFile('.verification/function-body-contract.json',JSON.stringify(contract,null,2)+'\n');
     // Preserve argument names from installed signature via pg_get_functiondef;
     // replace only prosrc, retaining signature/owner/ACL/path/security metadata.
@@ -32,7 +33,7 @@ test('same-signature same-ACL privileged body replacement fails closed provision
 test('every final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration',async()=>{
   const f=await runtimeFixture();try {
     const routines=(await f.db.c.query<{ddl:string}>(`SELECT pg_get_functiondef(p.oid) ddl FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=ANY($1::text[]) ORDER BY n.nspname,p.proname`,[[f.db.schema,`${f.db.schema}_guard`,`${f.db.schema}_jobs`]])).rows;
-    expect(routines.length).toBe(Object.keys({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024}).length);
+    expect(routines.length).toBe(Object.keys({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024,...repair025}).length);
     await f.db.c.query('BEGIN');
     let reached=0;
     for(const {ddl} of routines) {

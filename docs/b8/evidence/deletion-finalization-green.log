@@ -1,0 +1,35 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T23:28:34.362Z waited_ms=4
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-compaction.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m2 failed[39m[2m)[22m[33m 2907[2mms[22m[39m
+[31m   [31m×[31m closed terminal compaction preserves independent seller counterpart truth[39m[33m 1047[2mms[22m[39m
+[31m   [31m×[31m closed terminal compaction preserves independent buyer counterpart truth[39m[33m 1121[2mms[22m[39m
+   [33m[2m✓[22m[39m missing envelope rolls back projection and checkpoint atomically [33m 736[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 2 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compaction.test.ts[2m > [22mclosed terminal compaction preserves independent seller counterpart truth
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compaction.test.ts[2m > [22mclosed terminal compaction preserves independent buyer counterpart truth
+[31m[1merror[22m: mutation admission denied[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-compaction.test.ts:[2m42:3[22m[39m
+    [90m 40| [39m  [34mexpect[39m(proposal[33m.[39msubject_id)[33m.[39m[34mtoBe[39m(subject)[33m;[39m
+    [90m 41| [39m  [34mexpect[39m(proposal[33m.[39mkey_refs)[33m.[39m[34mtoEqual[39m([[32m'NON_SECURITY_TEST_DOUBLE'[39m])[33m;[39m
+    [90m 42| [39m  await db.c.query('SELECT deletion_finalize_v1($1,$2)',[subject,propo…
+    [90m   | [39m  [31m^[39m
+    [90m 43| [39m  [35mawait[39m db[33m.[39mc[33m.[39m[34mquery[39m([32m'COMMIT'[39m)[33m;[39m
+    [90m 44| [39m  expect((await db.c.query('SELECT phase,finalization_event_id FROM "D…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m1 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 23:28:35
+[2m   Duration [22m 3.20s[2m (transform 76ms, setup 0ms, import 136ms, tests 2.91s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=4501

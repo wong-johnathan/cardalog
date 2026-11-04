@@ -1,0 +1,47 @@
+BYTE_IDENTICAL prisma/migrations/202610250001_initial/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250002_invariants/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250003_orm_composite_keys/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250004_receipt_and_dependency_guards/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260005_writer_function_contract/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260006_transaction_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260007_complete_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260008_worker_fences/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260009_review_corrections/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260010_identity_bootstrap/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260011_subject_bootstrap/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260012_terminal_version_stages/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260013_deal_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260014_cost_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260015_cleanup_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260016_inventory_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270017_deals_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270018_auth_lifecycle/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270019_adjust_capacity_repair/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270020_listingphoto_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270021_social_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270022_ingestion_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270023_photoupload_lifecycle/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610280024_disable_cleanup_handover/migration.sql
+CANDIDATE 5ed9226a78d081d0647440609af3b21ed48d6cf0
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T06:56:32.364Z waited_ms=3
+Quiet suite window verified waited_ms=9 foreign_work_seen=false
+STEP node_modules/.bin/prisma generate
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/server/generated/prisma in 799ms
+
+RESULT exit=0
+STEP node_modules/.bin/eslint . --max-warnings 0
+RESULT exit=0
+STEP node_modules/.bin/tsc --noEmit
+tests/db/lifecycle/retention-orchestration.test.ts(131,9): error TS7034: Variable 'items' implicitly has type 'any[]' in some locations where its type cannot be determined.
+tests/db/lifecycle/retention-orchestration.test.ts(133,53): error TS7005: Variable 'items' implicitly has an 'any[]' type.
+tests/db/lifecycle/retention-orchestration.test.ts(138,61): error TS7005: Variable 'items' implicitly has an 'any[]' type.
+tests/db/lifecycle/retention-orchestration.test.ts(143,133): error TS7005: Variable 'items' implicitly has an 'any[]' type.
+tests/db/lifecycle/retention-orchestration.test.ts(146,51): error TS2532: Object is possibly 'undefined'.
+tests/db/lifecycle/retention-orchestration.test.ts(178,51): error TS2532: Object is possibly 'undefined'.
+RESULT exit=2
+Suite gate released total_duration_ms=42292

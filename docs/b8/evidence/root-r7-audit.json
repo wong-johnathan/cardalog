@@ -1,0 +1,52 @@
+{
+  "root_head": "efc89edf806137cff89f1935522e20b4c4cb5622",
+  "reviewed_candidate": "5d4bc2b5e9c32662cf73e5ee17041ecaa7b56c0a",
+  "historical_migrations_byte_identical": 24,
+  "migration_numbers": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
+  ],
+  "sha256": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": "710eb814a55e153df202416caf40ffbd7a7d1b5938138e85c102d4ebda1adad0",
+    "prisma/function-body-contract-025.json": "83d6a49ee7623f5e37a9d711d21514be5a1d1addf54a5d504b7500510e43de44",
+    "prisma/protected-objects-025.json": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+    "tests/lifecycle/key-deadline-checkpoint.mjs": "f14c1662f02c714dcd4873e1de086d325e994abb9a63b6bc9912a3e59d2f4c12"
+  },
+  "verified_ancestors": [
+    "5d4bc2b5e9c32662cf73e5ee17041ecaa7b56c0a",
+    "b39c6483b9700faa7f28ae92fcd52d06e8f3f792",
+    "1eacf06d6c14fd541f66a334f4654e91b6039657",
+    "1edd058a2181e0e659cd5b485dfc7c3fa8deaebf",
+    "8aae5dbc5709bdbfcc4847853ffdc9ef562336e3",
+    "9fa90553cd760fc087fff821569b21e996048eee",
+    "3d25769bfc1d65d0c28d17aa7faf1cf18e5151dc",
+    "69ad6f76ba842e984d926a3b92439656745531cc"
+  ],
+  "qa_report": "/opt/data/cardalog-team/workspace/qa-r4/B8/r7/TEST_REPORT.md",
+  "qa_report_sha256": "afd9324b3155ec55d295c06383efe375eae662bd8c48b87494db019e3292fe14",
+  "tracked_changes_from_candidate": [],
+  "disposition": "Implemented backend software independently verified; B8/release BLOCKED. No external capability proven."
+}

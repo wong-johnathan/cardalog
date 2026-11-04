@@ -1,0 +1,35 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T00:31:01.208Z waited_ms=4
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 5052[2mms[22m[39m
+   [33m[2m✓[22m[39m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML [33m 1360[2mms[22m[39m
+   [33m[2m✓[22m[39m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny [33m 1446[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement [33m 1327[2mms[22m[39m
+[31m   [31m×[31m restore suppression scrubs access, reuses compaction and never restamps the imported event[39m[33m 916[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-retention-sql.test.ts[2m > [22mrestore suppression scrubs access, reuses compaction and never restamps the imported event
+[31m[1merror[22m: function restore_suppress_v1(unknown, unknown, unknown, unknown, integer) does not exist[39m
+[90m [2m❯[22m node_modules/.pnpm/pg-pool@3.14.0_pg@8.23.1/node_modules/pg-pool/index.js:[2m45:11[22m[39m
+[36m [2m❯[22m tests/db/lifecycle/deletion-retention-sql.test.ts:[2m56:3[22m[39m
+    [90m 54| [39m  for(const command of ['RestoreSuppression.v1','RetentionSweep.v1']) …
+    [90m 55| [39m  const event=randomUUID();const effective='2025-01-31T12:34:56.123456…
+    [90m 56| [39m  await f.pool.query('SELECT restore_suppress_v1($1,$2,$3,$4,1)',[f.id…
+    [90m   | [39m  [31m^[39m
+    [90m 57| [39m  expect((await f.db.c.query('SELECT count(*)::int n FROM "Session" WH…
+    [90m 58| [39m  [35mawait[39m f[33m.[39mpool[33m.[39m[34mquery[39m([32m'SELECT deletion_acquire_v1($1)'[39m[33m,[39m[f[33m.[39mids[33m.[39mseller])[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m3 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 00:31:02
+[2m   Duration [22m 5.86s[2m (transform 441ms, setup 0ms, import 645ms, tests 5.05s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=7643
