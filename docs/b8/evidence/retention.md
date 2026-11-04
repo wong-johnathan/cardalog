@@ -1,7 +1,15 @@
 # B8 retention — current software handoff and preserved prerequisite history
 
-Current disposition is in the R3 multi-journal section at the end. The first inspection
-is preserved verbatim as historical evidence, not the current missing-SQL state.
+Current disposition: R5 revised-G02 SOFTWARE CANDIDATE ONLY. See
+retention-r5-key-access.md for exact42ebcc35 implementation, accepted sole025
+3d25769 merge947aa43, TDD failures/fixes,273 PostgreSQL/343unit/static/build/
+negative-file verification, hashes and honest K01–K09/X01 matrix. Independent
+exact-SHA retention review and explicit coordinator integration-HOLD release
+remain REQUIRED. Real key/decrypt service, trusted-clock/identity enforcement,
+irreversible destruction/backup/restore resistance and B8/release remain BLOCKED;
+default authorities UNAVAILABLE, doubles NON-SECURITY, restore always sealed.
+The R4 held-cursor RED and prior R2/R3 evidence below remain historical, not
+unchanged-test green or retrospective acceptance of rejected candidates.
 
 Task t_718224c3, branch cardalog/b8-retention, isolated workspace
 /opt/data/cardalog-team/implementation/worktrees/b8-retention.

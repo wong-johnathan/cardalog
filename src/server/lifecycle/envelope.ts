@@ -5,6 +5,10 @@ import { requireAuthorityDependency, type AuthorityDependency, type AuthorityOpt
 // An external authenticated-envelope service, NOT supplied by key scheduling.
 // Binding includes subject, opaque evidence id, schema version and key reference.
 export interface RetentionEnvelopeBackend extends AuthorityDependency, DeletionEnvelopeWriter {
+ // Transfers the returned view for immediate copying and best-effort overwrite.
+ // The backend must not depend on retaining these bytes. RetentionService owns
+ // a separate native copy; backend aliases/copies and JS cryptographic erasure
+ // cannot be controlled or guaranteed by this interface.
  open(evidence:RetainedCiphertext,schemaVersion:1):Promise<Uint8Array>;
  verifyInventory(subject:string,keyRefs:readonly string[]):Promise<boolean>;
 }

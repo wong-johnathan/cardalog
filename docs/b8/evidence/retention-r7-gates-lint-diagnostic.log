@@ -1,0 +1,46 @@
+BYTE_IDENTICAL prisma/migrations/202610250001_initial/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250002_invariants/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250003_orm_composite_keys/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610250004_receipt_and_dependency_guards/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260005_writer_function_contract/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260006_transaction_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260007_complete_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260008_worker_fences/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260009_review_corrections/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260010_identity_bootstrap/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260011_subject_bootstrap/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260012_terminal_version_stages/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260013_deal_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260014_cost_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260015_cleanup_foundation/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610260016_inventory_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270017_deals_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270018_auth_lifecycle/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270019_adjust_capacity_repair/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270020_listingphoto_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270021_social_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270022_ingestion_admission/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610270023_photoupload_lifecycle/migration.sql
+BYTE_IDENTICAL prisma/migrations/202610280024_disable_cleanup_handover/migration.sql
+CANDIDATE 5e1dfea156fdc090d242879505d3beb2f08e5b95
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T15:21:02.273Z waited_ms=3
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+STEP node_modules/.bin/prisma generate
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/server/generated/prisma in 788ms
+
+RESULT exit=0
+STEP node_modules/.bin/eslint . --max-warnings 0
+
+/opt/data/cardalog-team/implementation/worktrees/b8-retention/tests/unit/b8-retention-plaintext.test.ts
+  10:16  warning  '_value' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 1 problem (0 errors, 1 warning)
+
+ESLint found too many warnings (maximum: 0).
+RESULT exit=1
+Suite gate released total_duration_ms=21510

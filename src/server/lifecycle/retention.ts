@@ -56,23 +56,68 @@ export class RetentionFinalizationAuthority implements DeletionFinalizationAutho
   if(!sameEvent(assertion.event,proposal) || assertion.key_ref!==attested.key_ref) throw new Error('JOURNAL_EVENT_CONFLICT');
  }
 }
+// Never dispatch to a backend-controlled instance method. Wiping is best effort:
+// detached buffers cannot be overwritten, and JS/runtime/backend copies cannot
+// be cryptographically erased here. Cleanup must NEVER replace a safe denial.
+const fillPlaintext=Uint8Array.prototype.fill;
+function wipePlaintext(bytes:Uint8Array|undefined):void {
+ if(bytes===undefined)return;
+ try {fillPlaintext.call(bytes,0);}catch { /* Detached/unavailable storage: deny without leaking cleanup errors. */ }
+}
 export class RetentionService {
+ private latestClock:bigint|undefined;
+ private checkClock(deadline?:string,now=deadlineMicros(authorityNow(this.options))):void {
+  if(this.latestClock!==undefined && now<this.latestClock) throw new Error('RETAINED_READ_DENIED');
+  this.latestClock=now;
+  if(deadline!==undefined && now>=deadlineMicros(deadline)) throw new Error('RETAINED_READ_DENIED');
+ }
  constructor(private readonly repository:Pick<PgRetentionRepository,'readCiphertext'>,
   private readonly key:SubjectKeyDeadlineBackend=unavailableSubjectKeyDeadlineBackend,
   private readonly envelope:RetentionEnvelopeBackend=unavailableRetentionEnvelopeBackend,private readonly options:AuthorityOptions={}) {}
  async read(subject:string,evidenceId:string):Promise<Uint8Array> {
-  await requireAuthorityDependency(this.key,this.options);
-  await requireAuthorityDependency(this.envelope,this.options);
-  // Restricted scalar SQL gate commits audit BEFORE delivering ciphertext, and
-  // checks both exact deadlines and phase using clock_timestamp(), not now().
-  const evidence=await this.repository.readCiphertext(subject,evidenceId);
-  if(evidence.subject_id!==subject || evidence.opaque_evidence_id!==evidenceId || !/^(?:[a-f0-9]{2})+$/i.test(evidence.ciphertext)) throw new Error('INVALID_RETENTION_ENVELOPE');
-  await requireCurrentDeadline(this.key,evidence,this.options);
-  const plaintext=await this.envelope.open(evidence,1);
+  let plaintext:Uint8Array|undefined;
+  let dependenciesReady=false;
   try {
-   await requireCurrentDeadline(this.key,evidence,this.options);
+   await requireAuthorityDependency(this.key,this.options);
+   await requireAuthorityDependency(this.envelope,this.options);
+   dependenciesReady=true;
+   this.checkClock();
+   // Restricted scalar SQL gate commits audit BEFORE delivering ciphertext, and
+   // checks both exact deadlines and phase using clock_timestamp(), not now().
+   const row=await this.repository.readCiphertext(subject,evidenceId);
+   // Snapshot trusted SQL bindings before external waits. Never cache a permit.
+   const evidence=Object.freeze({subject_id:row.subject_id,opaque_evidence_id:row.opaque_evidence_id,key_ref:row.key_ref,purge_at:row.purge_at,ciphertext:row.ciphertext});
+   if(evidence.subject_id!==subject || evidence.opaque_evidence_id!==evidenceId || !/^(?:[a-f0-9]{2})+$/i.test(evidence.ciphertext)) throw new Error('RETAINED_READ_DENIED');
+   this.checkClock(evidence.purge_at);
+   await this.currentDeadline(evidence);
+   this.checkClock(evidence.purge_at);
+   // Software wrapper ONLY. A real envelope/key service must independently
+   // enforce the committed deadline at its own decrypt decision after waits.
+   // This interface supplies no service identity, trusted clock or ACL proof.
+   const opened=await this.envelope.open(evidence,1);
+   // Native typed-array construction copies bytes without invoking the source's
+   // fill, iterator or species. Only this owned copy crosses subsequent awaits
+   // or returns to the caller. Detached input fails inside the redaction boundary.
+   try {
+    // Persist completion time even when copying detached input would throw.
+    this.checkClock(evidence.purge_at);
+    plaintext=new Uint8Array(opened);
+   }finally {wipePlaintext(opened);}
+   this.checkClock(evidence.purge_at);
+   await this.currentDeadline(evidence);
+   this.checkClock(evidence.purge_at);
    return plaintext;
-  }catch {plaintext.fill(0);throw new Error('RETAINED_READ_DENIED');}
+  }catch {wipePlaintext(plaintext);throw new Error(dependenciesReady?'RETAINED_READ_DENIED':'RETENTION_AUTHORITY_UNAVAILABLE');}
+ }
+ private async currentDeadline(evidence:Readonly<{subject_id:string;key_ref:string;purge_at:string}>):Promise<void> {
+  try {
+   // Record the helper's sampled times BEFORE it can deny equality/rollback.
+   // The watermark is software-local, not a trusted/non-rewindable authority.
+   await requireCurrentDeadline(this.key,evidence,this.options,false,now=>this.checkClock(evidence.purge_at,now));
+  }finally {
+   // Failed readiness/current/verify waits must also retain the completion clock.
+   this.checkClock(evidence.purge_at);
+  }
  }
 }
 export type InventoryObservation=Readonly<{id:string;fence:string;deleted:boolean;nonce:string;observed_at:string;proof:string}>;

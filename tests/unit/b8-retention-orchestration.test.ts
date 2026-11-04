@@ -43,12 +43,13 @@ test('malformed authenticator results and empty key references never count as ve
 });
 test('read checks authority before and after decrypt and wipes plaintext when cutoff crosses',async()=>{
  const readCiphertext=vi.fn(async()=>({...expected,opaque_evidence_id:subject,ciphertext:'01'}));
- const plaintext=new Uint8Array([7]);const open=vi.fn(async()=>plaintext);
+ let clock=now;
+ const plaintext=new Uint8Array([7]);const open=vi.fn(async()=>{clock=cutoff;return plaintext;});
  const envelope={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,seal:vi.fn(),open,verifyInventory:async()=>true};
- const b=backend();let calls=0;
- const service=new RetentionService({readCiphertext} as never,b,envelope,{now:()=>++calls===1?now:cutoff,allowNonSecurity:true});
+ const b=backend();
+ const service=new RetentionService({readCiphertext} as never,b,envelope,{now:()=>clock,allowNonSecurity:true});
  await expect(service.read(subject,subject)).rejects.toThrow('RETAINED_READ_DENIED');
  expect(open).toHaveBeenCalledOnce();expect(plaintext).toEqual(new Uint8Array([0]));
  const denied=new RetentionService({readCiphertext} as never);
- readCiphertext.mockClear();await expect(denied.read(subject,subject)).rejects.toThrow('UNAVAILABLE');expect(readCiphertext).not.toHaveBeenCalled();
+ readCiphertext.mockClear();await expect(denied.read(subject,subject)).rejects.toThrow(/^RETENTION_AUTHORITY_UNAVAILABLE$/);expect(readCiphertext).not.toHaveBeenCalled();
 });
