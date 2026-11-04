@@ -1005,7 +1005,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "909adf5b9bc6fa72f5e6c29a7bc66ef232f3e42acd26d9dea6a720bc0ef7a926"
+    "body_sha256": "f084bb21c52743a765e2c5eddabd97c86bad8a681e25187e88e346d1ecfbf6b8"
   },
   "app.retention_ack_journal_v1(uuid,uuid,bigint,timestampwithtimezone,timestampwithtimezone,boolean,text)": {
     "result": "void",

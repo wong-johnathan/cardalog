@@ -852,7 +852,9 @@ END $fn$;
 CREATE FUNCTION @a@.retention_cutoff_v1(subject_deadline timestamptz,evidence_deadline timestamptz) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE observed timestamptz:=clock_timestamp();
 BEGIN
- RETURN coalesce(observed<subject_deadline AND observed<evidence_deadline,false);
+ -- g02-key-access-r1: a mismatched compartment is not trusted authority.
+ -- Equality at the committed cutoff denies; transaction-start time is unsafe.
+ RETURN coalesce(subject_deadline=evidence_deadline AND observed<subject_deadline AND observed<evidence_deadline,false);
 END $fn$;
 CREATE FUNCTION @a@.retention_audit_v1(subject uuid,evidence uuid,request uuid) RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE d @a@."DeletionRecord"; e @a@."RetainedEvidence"; id uuid:=gen_random_uuid();
@@ -872,7 +874,9 @@ END $fn$;
 -- byte equality admits only this one parameterized SELECT: no DECLARE, CTE,
 -- aggregate, CTAS, EXECUTE, DO, wrapper or multi-statement materialization.
 -- Do not relax this into substring/regex/query-comment matching. SQL is NOT a
--- key authority and cannot revoke bytes already emitted into the transport.
+-- key authority: only ciphertext/key references leave SQL. Under the approved
+-- g02-key-access-r1 boundary, pre-authorized buffered ciphertext can arrive late;
+-- every NEW read still rechecks current time. A key_ref is not a key/permit.
 CREATE FUNCTION @a@.retention_read_v1(subject uuid,evidence uuid,request uuid) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE d @a@."DeletionRecord"; e @a@."RetainedEvidence"; result jsonb;
 BEGIN

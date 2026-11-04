@@ -1,0 +1,53 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T10:29:27.043Z waited_ms=42
+Quiet suite window verified waited_ms=108 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+[90mstdout[2m | tests/db/lifecycle/deletion-key-access-cutoff.test.ts[2m > [22m[2mG02 a scalar result can be delayed past cutoff within one statement without any held cursor
+[22m[39mG02_NO_CURSOR_FIRST_DELIVERY { denied: [33mtrue[39m, message: [32m'error: RETAINED_READ_DENIED'[39m }
+
+ [32m✓[39m tests/db/lifecycle/deletion-retention-sql.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 17564[2mms[22m[39m
+   [33m[2m✓[22m[39m exact runtime cutoff predicate is strict at both microsecond deadlines and not frozen by a long transaction [33m 1570[2mms[22m[39m
+   [33m[2m✓[22m[39m retained read is subject-authorized, audited, scalar and current-clock gated; no raw read/DML [33m 2226[2mms[22m[39m
+   [33m[2m✓[22m[39m journal claim/ack/recovery preserves identity and timestamps; stale fence and changed duplicate deny [33m 1941[2mms[22m[39m
+   [33m[2m✓[22m[39m inventory starts unknown, verifies exact manifest and fences observed expiry; no premature journal retirement [33m 1736[2mms[22m[39m
+   [33m[2m✓[22m[39m restore suppression scrubs access, reuses compaction and never restamps the imported event [33m 1734[2mms[22m[39m
+   [33m[2m✓[22m[39m multiple expired journals retire across committed interruption and retry without losing verified inventory [33m 2089[2mms[22m[39m
+   [33m[2m✓[22m[39m journal retries are bounded, quarantine is terminal and LOGIN cannot access private executor [33m 1760[2mms[22m[39m
+   [33m[2m✓[22m[39m journal expired claim recovery increments fence and excludes overlapping deliveries [33m 1557[2mms[22m[39m
+   [33m[2m✓[22m[39m abandoned staging is bounded, fenced, transactional and leaves subject quarantined without completion [33m 1558[2mms[22m[39m
+   [33m[2m✓[22m[39m sealed restore with pending truth disables access but cannot bypass ordinary pending/reconciliation gates [33m 1388[2mms[22m[39m
+[90mstdout[2m | tests/db/lifecycle/deletion-key-access-cutoff.test.ts[2m > [22m[2mG02-K04 revised boundary permits pre-authorized delayed Sync ciphertext, never a new expired read or key decision
+[22m[39mG02_K04_REVISED_PREAUTHORIZED_CIPHERTEXT_ONLY {
+  completedBeforeCutoff: [33mtrue[39m,
+  rowsBeforeSync: [33m0[39m,
+  socketBytesBeforeSync: [33m0[39m,
+  rowsAfterSync: [33m1[39m,
+  socketBytesAfterSync: [33m291[39m,
+  error: [1mnull[22m,
+  ciphertext: [32m'01'[39m
+}
+
+ [32m✓[39m tests/db/lifecycle/deletion-key-access-cutoff.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 27412[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K07 mismatched trusted deadlines deny both new audit and replayed read before either cutoff [33m 1886[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K06 actual runtime LOGIN has no inherited/SET ROLE, COPY, internal or key/decrypt bypass [33m 2640[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K07 old audit cannot substitute subject/evidence or recover a revoked subject capability [33m 1833[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K03 new audit waiting across cutoff fails without adding committed authorization [33m 2769[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K02 exact microsecond equality denies in an isolated controlled-clock copy of the installed predicate [33m 1875[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K05 named plan reuse and queued retries after cutoff cannot reuse the old audit [33m 2939[2mms[22m[39m
+   [33m[2m✓[22m[39m G02 held result is denied during materialization, before any ciphertext enters its spool [33m 1791[2mms[22m[39m
+   [33m[2m✓[22m[39m G02 a scalar result can be delayed past cutoff within one statement without any held cursor [33m 1902[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical standalone read remains audited and current-clock gated inside a long transaction [33m 2348[2mms[22m[39m
+   [33m[2m✓[22m[39m canonical read waiting on a subject lock rechecks cutoff after the wait [33m 2281[2mms[22m[39m
+   [33m[2m✓[22m[39m non-held cursor cannot evaluate the retained read even before cutoff [33m 1538[2mms[22m[39m
+   [33m[2m✓[22m[39m standalone shape cannot be spoofed by comments, nesting, aggregation, EXPLAIN or SQL PREPARE [33m 1304[2mms[22m[39m
+   [33m[2m✓[22m[39m G02-K04 revised boundary permits pre-authorized delayed Sync ciphertext, never a new expired read or key decision [33m 2300[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m23 passed[39m[22m[90m (23)[39m
+[2m   Start at [22m 10:29:28
+[2m   Duration [22m 28.71s[2m (transform 943ms, setup 0ms, import 1.92s, tests 44.98s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=30968

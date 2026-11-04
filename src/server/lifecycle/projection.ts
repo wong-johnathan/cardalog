@@ -103,6 +103,12 @@ export type RetentionInventoryItem=Readonly<{
  status:'UNKNOWN'|'PRESENT'|'DELETED'|'QUARANTINED';fence:string;
 }>;
 export type RetainedCiphertext=Readonly<{subject_id:string;opaque_evidence_id:string;key_ref:string;ciphertext:string;purge_at:string}>;
+// g02-key-access-r1: admission is a NEW current-clock decision on every read.
+// A previously admitted/buffered ciphertext can arrive after purge_at; it carries
+// no key/plaintext or reusable permission. key_ref is an opaque identifier only.
+// A separate trusted authority must reauthorize every decrypt/key decision using
+// committed state and current time after waits. There is no such backend here;
+// this SQL adapter must never be represented as a key/decrypt implementation.
 // Migration025 admits this exact server-observed top-level statement only.
 // Do not wrap/reformat/comment/compose it or use SQL PREPARE/DECLARE/CTAS. Use
 // bound parameters through the extended protocol; unknown shapes fail closed.
