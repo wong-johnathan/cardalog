@@ -1,75 +1,97 @@
-# B8 integration R3 — local software handoff, not B8/release acceptance
+# B8 integration R7 — fresh software candidate for independent QA
 
-Task cardalog/t_7cca9506; isolated branch cardalog/b8-slice-integration, worktree /opt/data/cardalog-team/implementation/worktrees/b8-slice-integration.
+Task cardalog/t_7cca9506. Branch cardalog/b8-slice-integration; isolated worktree /opt/data/cardalog-team/implementation/worktrees/b8-slice-integration.
 
-Verified integrated source SHA: 1ad084507f238232858ae0f8579981bc7074b154. Final evidence-only commit is recorded on the task and in /opt/data/cardalog-team/workspace/handoffs/B8-INDEPENDENT-SLICES.md; QA must detach to that exact final SHA and confirm source-tree equality to this tested SHA. No implementation/test assertion was changed by integration. No migration was authored here.
+Tested source SHA: 175087b8831837fa40735b81d5624cff0aabbaf6, with production/test tree equal to merge c3729fbbc69af89ac36102b394821402cc72572a. Final documentation/evidence-only SHA is recorded in the Kanban completion and /opt/data/cardalog-team/workspace/handoffs/B8-INDEPENDENT-SLICES.md. QA must detach to that exact final SHA and verify equality to this tested source for prisma/src/app/tests/package/lock/Docker/Compose/CI. No production behavior, migration or test assertion was edited by this integration run.
 
-## Authority and integration provenance
+This completes local integration verification only. Independent QA is still required. Original t_ea0c16a0, external G02-X01, B8 and release remain BLOCKED. The rejected prior integration87767c33b8a91d3d637c2b6aa740c8d678205077 is not retrospectively accepted.
 
-Read docs/b8/TASK_PLAN.md, IMPLEMENTATION_CONTRACT.md, original contracts/B8.md and handoffs/B8.md; approved DATA_DESIGN lines209–225. Rehashed approved PRD r0.4 e4413ade84d61b0e0484b0cd36df77d3547d2a8c70436d3f36847cd44978da3c, DATA_DESIGN r4 3cc8d04bccfb5a982b9afe5bf9357e2e79f1555df74429c45007eac7d2388cae, TECHNICAL_DESIGN r4 943922ebab6c073e32c7ba871e974901dfd14bb7d9c83886355830abfe578a1c. Contract base e641c05d710b73c448e0cc6ef5aeb659a8874009 preserves b39c6483b9700faa7f28ae92fcd52d06e8f3f792 and prerequisite integration5d3b5e95f0136b95f3eecb9229217dda1e3c6d60. Accepted B5 1eacf06d6c14fd541f66a334f4654e91b6039657 and B6 1edd058a2181e0e659cd5b485dfc7c3fa8deaebf are already integrated, not remerged.
+## Authority and exact integration
 
-Existing first-parent history verified:
-- B7 accepted test-only8aae5dbc5709bdbfcc4847853ffdc9ef562336e3 explicitly merged at2982d77, before sharing9fa90553cd760fc087fff821569b21e996048eee at89c9497.
-- Sole0256da234d79458491ca42e4cdc9157f4e316e2022c at6a62e6f, then retention92c4f2fa9bb6fe2d1c42c42db21605c5c0641859 at835c70a; corrected retention e49eaf511cec5be694054b264d5a960bb2a8c5bc at5ef272a.
-- Those earlier integrated candidates835c70a/5ef272a and run1042 remain REJECTED diagnostic checkpoints, not acceptance evidence. integration-gates.{json,log} retains5ef272a diagnostics; integration-superseded-835c70a.log retains earlier diagnostics.
-- Coordinator explicitly released HOLD after independent review deleg_f17be5ff accepted exact retention R3 c8d4356c0fec63e8aefbe8f1533a47fee163d897/sourcef613bc53672cd5f5a2d865e1dbfd94046dd29d8b. Sole025 f7410c450ecb8e0239c10c48a33dba168a693f45 was independently accepted upstream.
-- This run explicitly `git merge --no-ff f7410c450ecb8e0239c10c48a33dba168a693f45` -> cbdc4ffe22277a271479f25bfc440f649bfb911f, then `git merge --no-ff c8d4356c0fec63e8aefbe8f1533a47fee163d897` ->1ad084507f238232858ae0f8579981bc7074b154. Both exit0 without conflicts. Exact B7/sharing heads already ancestors; no redundant merges. All four accepted exact heads checked by merge-base in fresh gate.
+Read original approved PRD r0.4, technical/data design, contracts/B8.md, handoffs/B8.md, docs/b8/TASK_PLAN.md and IMPLEMENTATION_CONTRACT.md together with the accepted g02-key-access-r1 overlay. Recomputed hashes:
 
-Independent integration readback confirms terminal JOURNAL observation invalidates then atomically recomputes the full inventory seal under the same subject lock, retaining original guards/signatures/ACL; higher-level restricted-LOGIN test commits first retirement, rolls back second, authenticates complete manifest before retry, and verifies exact digest/fences and raw denial. Existing R1 terminal observation skip and R2 finishRestore for RECONCILING/DELETED_COMPLETE/PURGED survive. Shared025 defects still belong exclusively to t_a2d9fb0f. Compacted survivor acquisition/business projections retain independent own truth, not a neutral-party private chain.
+- PRD: e4413ade84d61b0e0484b0cd36df77d3547d2a8c70436d3f36847cd44978da3c.
+- TECHNICAL_DESIGN: 943922ebab6c073e32c7ba871e974901dfd14bb7d9c83886355830abfe578a1c.
+- Historical DATA_DESIGN preserved source-before: 3cc8d04bccfb5a982b9afe5bf9357e2e79f1555df74429c45007eac7d2388cae. Its amended planning copy is not silently claimed to have this historical hash.
+- Accepted G02 addendum: 33cc0d6f0b194e1960436c3cf2ea858636e9220510706a1169966d3b4289b3e4; manifest7138314c710db7ac1f214a2981dd2d3e0092aed2cfe1d53df43a8d1f49825c9e; independent acceptance on t_e48c1a37.
+
+Coordinator explicitly released retention HOLD after independent acceptance of exact69ad6f76ba842e984d926a3b92439656745531cc/sourcef1052131fe20f31bd07ae7110b95c7467ab4d3d1. Sole0253d25769bfc1d65d0c28d17aa7faf1cf18e5151dc/source d50649ad15814a1451a75e5758ad1f6e248448fd was independently accepted upstream. Developer completion alone was not used as approval.
+
+Ancestry/merge evidence:
+
+1. Accepted B7 test-only8aae5dbc5709bdbfcc4847853ffdc9ef562336e3 and sharing9fa90553cd760fc087fff821569b21e996048eee were already ancestors, explicitly checked before merges and in gate. Their original first-parent integrations2982d77 then89c9497 are preserved. B5/B6 and baseline b39/e641c05/5d3b5e95 ancestry remain, not remerged.
+2. `git merge --no-ff 3d25769bfc1d65d0c28d17aa7faf1cf18e5151dc` -> ba674bf6396a729e362b91e76d053e4be38d691e.
+3. `git merge --no-ff 69ad6f76ba842e984d926a3b92439656745531cc` -> c3729fbbc69af89ac36102b394821402cc72572a.
+4. Both merges exit0 without conflicts. Source/evidence harness commit175087b pins the four accepted heads and fresh output names. All prisma bytes equal accepted sole025 head. No second schema writer or migration026.
+
+Rejected5ef272a/run1042,87767c33 and rejected retention f52f93f/5e1dfea remain historical rejected candidates, although corrected descendants necessarily preserve them in ancestry. No standalone merge of a rejected input was performed. Previous integration-r3, integration-gates and superseded diagnostic logs remain untouched; previous report is recoverable at87767c33:docs/b8/evidence/INTEGRATION_REPORT.md, explicitly historical/rejected.
+
+Readback confirms role-private condition/accepted cost/provenance/ledger/correction minimum is extracted before sources are removed; sequential participant cleanup seals the available COMPACTED owner truth, never reconstructs a deleted private chain. Current SQL cutoff requires matching committed deadlines and current clock after locks, admits only canonical audited ciphertext shape and has real LOGIN/raw/COPY/internal-role negatives. Retention now persists failed clock observations, redacts complete dependency errors, makes an owned native plaintext copy and uses non-throwing best-effort intrinsic wipes. No claim of JS cryptographic erasure or real key authority follows. Existing restore and multi-JOURNAL recovery fixes survive. Detailed G01–G05/K01–K09/X01 mapping: INTEGRATION_R7_REQUIREMENTS.md.
 
 ## Fresh executed gates
 
-Command: `node docs/b8/evidence/run-integration-gates.mjs > docs/b8/evidence/integration-r3-gates.log 2>&1`, exit0. Exact command/exit/timing JSON: integration-r3-gates.json. One shared kernel flock /opt/data/cardalog-team/implementation/.cardalog-suite.lock held continuously across all steps. Acquired2026-10-30T10:25:29.594Z, waited2ms; quiet scan8ms, foreign_work_seen=false; duration733504ms. No concurrent Next/DB/browser gate launched. Unique fresh embedded PostgreSQL17.6 cluster, random local port and synthetic credentials, IPv4 loopback, task TMPDIR, database cardalog_test; supplied endpoint explicitly discarded. Harness stops server/removes owned directory in finally. Per-test random schemas/restricted LOGINs avoid fixture cross-talk; database inaccessible to unrelated workers absent generated connection data. Harness disables fsync/synchronous_commit/full_page_writes only for disposable tests: transaction/rollback evidence is NOT power-loss durability evidence.
+Command: `node docs/b8/evidence/run-integration-r7.mjs > docs/b8/evidence/integration-r7-gates.log 2>&1`, exit0. JSON: integration-r7-gates.json. All eleven child steps exit0:
 
-All steps exit0:
-- node_modules/.bin/prisma generate
-- node_modules/.bin/eslint . --max-warnings 0
-- node_modules/.bin/tsc --noEmit
-- node_modules/.bin/tsc -p tsconfig.worker.json
-- node_modules/.bin/vitest run --config vitest.config.ts:346 passed,45 files,0 failed/0 skipped
-- node_modules/.bin/next build --webpack:44 static pages, production routes emitted
-- node dist/worker/index.js:exit0 in33ms, NO-OP STUB ONLY, not daemon/job scheduling acceptance
-- node --test tests/lifecycle/key-deadline-checkpoint.mjs:1 passed,0 failed/0 skipped; unchanged SHA256 f14c1662f02c714dcd4873e1de086d325e994abb9a63b6bc9912a3e59d2f4c12. Passing proves ordinary unlink UNSAFE: copied synthetic key still decrypts.
-- git diff --check
-- CARDALOG_TEST_SUITE=db CARDALOG_DISPOSABLE_DB=1 with harness-provided TEST_DATABASE_URL, node_modules/.bin/vitest run --config vitest.suites.config.ts:602 passed,105 files,0 failed/0 skipped; child601709ms. Includes every tests/db/lifecycle sharing/export/deletion/retention test, schema fresh+seeded upgrade, closed ACL/body/ordinary mutation/B4/social/ingestion regression gates.
+| Command | Actual result |
+|---|---|
+| node_modules/.bin/prisma generate | PASS |
+| node_modules/.bin/eslint . --max-warnings 0 | PASS |
+| node_modules/.bin/tsc --noEmit | PASS |
+| node_modules/.bin/tsc -p tsconfig.worker.json | PASS |
+| node_modules/.bin/vitest run --config vitest.config.ts |387 tests/47 files,0 failures/0 skips |
+| node_modules/.bin/next build --webpack | PASS,44 static pages; API routes and standalone server emitted |
+| node dist/worker/index.js | exit0,35ms; NO-OP STUB ONLY, not runnable-daemon/SLA evidence |
+| node --test tests/lifecycle/key-deadline-checkpoint.mjs |1 passed,0 failed/skipped; copied synthetic AES key still decrypts after unlink: UNSAFE candidate confirmed |
+| git diff --check | PASS |
+| node_modules/.bin/vitest run --config vitest.suites.config.ts tests/db/lifecycle |101 tests/22 files,0 failures/0 skips;134738ms child |
+| node_modules/.bin/vitest run --config vitest.suites.config.ts |645 tests/110 files,0 failures/0 skips;663750ms child; lifecycle subset included again, not additional unique coverage |
 
-No new production behavior authored, so no new integration red-to-green claim. Developer red logs remain deletion-r5-red.log and retention-r2/r3 evidence. Fresh successful combined run replaces diagnostic results; no failed tests removed/weakened. Final staging `git diff --cached --check` returned2 on captured raw log trailing whitespace/CR progress output; raw evidence deliberately preserved byte-for-byte, not normalized. Final non-log staged diff check excludes only *.log and must pass; this is not a test/code exclusion.
+DB children receive CARDALOG_TEST_SUITE=db/CARDALOG_DISPOSABLE_DB=1 and synthetic harness-only TEST_DATABASE_URL. One shared exclusive kernel flock /opt/data/cardalog-team/implementation/.cardalog-suite.lock held continuously from2026-11-04T16:59:14.112Z; acquired3ms, quiet scan12ms, foreign_work_seen=false; total949627ms. No heavy DB/Next/browser operation was started concurrently. Existing harness creates a fresh unique embedded PostgreSQL17.6 cluster in task TMPDIR with random loopback port and synthetic credential, creates cardalog_test, probes actual170006, then stops/removes owned storage in finally. Supplied endpoints are discarded, per-test UUID schemas/restricted LOGINs isolate fixture ownership; two test workers are suite-controlled, not foreign fixture users. Disposable fsync/synchronous_commit/full_page_writes are off: transaction rollback/lost-ACK evidence is NOT power-loss durability proof.
 
-## Migration integrity and fresh/upgrade parity
+Fresh suite includes both pending roles/unfinished cleanup, disable/revoke ordering, all original/compacted minimum states,101-root bounded checkpoint/crash/resume, dependent/row/byte limits and cumulative max5 replay, microsecond UTC/non-UTC calendar/lost-ACK/no-restamp, survivor resale/cost/financial correction, both deletion orders, restricted raw privacy, default finalization/read/launch denial, sealed restore/raw resurrection rejection, two-JOURNAL committed/rolled-back retry, sharing four-state/contact/default/revocation and export parser/formula/omission regressions, plus B4/social/ingestion/schema/ACL/body drift regressions.
 
-Fresh gate recomputed all24 protected migration hashes from PREREQUISITES.json and verified25 unique migration numbers001–025, no026/duplicate. Complete historical checksums in integration-r3-gates.json.
--022:28512f093ace048641285eb62347779b5f086e332a8e327b9071dcfc53bba1b4
--023:517b14733a8c83b3628754a806c8b6efd9064d8578d82d8bae8cd38a4d4453a8
--024:f40e178b6fa9e31b46ea15b9162a6dce70cc12ca70e855996f14fa542b285ca9
--025:64c92524f60c4f9374e28821f693de88f895a1bb595f8c5a26ecf382341913b9
--function-body-contract-025:22e414e56cf035e89853aa91806d348228b5b712baf4727dfcbbf7bed3649e99
--protected-objects-025:d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1
+Revised K04 observed0 rows/0 socket bytes before Sync, then1 ciphertext-only row/291 bytes after independent DB cutoff; all NEW late SQL reads/audits deny. Synthetic01 is NON-SECURITY; the original old-contract RED test/archive remains unchanged and is not counted as a newly passing old assertion.
 
-Additional executed `node docs/b8/evidence/check-integration-parity.mjs > docs/b8/evidence/integration-parity.log 2>&1`, exit0 after full gate released; second exclusive gate, quiet164ms/foreign_work_seen=false,3557ms total. Same disposable PG harness; no overlap. Fresh001–025 vs001–024+025 catalogue equality after normalizing schema name:557 columns,411 constraints,126 functions,147 indexes,137 triggers,224 relations,3 namespaces,166 types,21 enum labels,0 default ACL rows. Compares defaults/nullability, bodies/security/search path/owners/ACL, indexes,triggers,views/types;5 sensitivity controls detect and roll back index/default/trigger/table ACL/function ACL drift. Preserves1 synthetic pre-upgrade User row. This is NOT a full production-data upgrade rehearsal: the combined deletion-upgrade test separately seeds terminal business history and compares exact User/Lot/Reservation/Revision/Allocation/Transfer/SaleAllocation/LedgerEntry/MutationReceipt bytes before/after025. Logs retained; parity probe was unexecuted at previous STOP, first executed successfully in this run.
+Additional commands: node --check new/updated evidence scripts; final ESLint on run-integration-r7.mjs/check-integration-parity.mjs/probe-integration-r7-operations.mjs/audit-integration-r7.mjs; audit-integration-r7.mjs parsed exact test totals/zero skips, verified hashes and source equality; tested-source diff; all final exits0. The added audit script's initial standalone ESLint exited1 for an unused eslint-disable comment; removing that comment fixed it, final targeted lint/audit exit0. This did not change the tested implementation/tests. Initial context extraction via Python -c was policy-refused and jq was absent; a file-backed Python reader ran instead. No policy changes, dependency install or fabricated output. No deliberate repair/retry of production/test behavior was needed in this run.
 
-## Requirement coverage and honest capability matrix
+## Migration integrity and upgrade/recovery evidence
 
-| Requirements | Implemented/tested software | NON-SECURITY / blocked boundary |
-|---|---|---|
-| REQ-006/026 AC-011/012/044/059/060 | Four consent combinations, verified/enabled gating, contact default-off, revocation reread, separate public projection/no-store/noindex; CSV parser/formula safety, five-game SIMPLE omission manifests | PG service/handler and unit tests; actual sharing/export UI/browser integration belongs F4; no vendor decklist compatibility claim |
-| REQ-011/021/026 AC-038/042/059/060 | Both pending roles/cleanup, atomic disable/revoke before projection, bounded fenced batches/checkpoints/retries/quarantine, lost ACK/no restamp, reconciliation-only calendar-month completion, counterpart resale/cost/financial correction and both-party deletion; ordinary immutable/admission negatives retained | Synthetic envelope/authority finalization progression is NON_SECURITY_TEST_DOUBLE, NOT encryption/security evidence |
-| AC-020/021 cross-cutting privacy/restore | Raw identity/private-chain and restricted-LOGIN ACL tests, current-clock long-transaction cutoff, default read/finalization/launch denial, R2 completed restore revalidation, R3 two-journal committed/rollback/retry | Raw cutoff is access denial only; cannot revoke delivered plaintext or destroy copies. Restore always returns sealed:true; complete current external journal enumeration/traffic-unseal unavailable |
-| Retention queues/inventory | Bounded claims/fences/max5/quarantine, fresh authenticated assertions and full manifest matching, backlog bookkeeping, terminal cleanup guard, inventory digest | Real key/envelope/journal/object/backup adapters all default UNAVAILABLE. Doubles prove orchestration only; no actual backup/object expiry or irreversible erasure |
-| Exact-deadline destruction / workers-down expiry / backup-copy resistance | NOT ESTABLISHED | BLOCKED P1: human-authorized concrete non-rewindable authority plus disposable integration and independent verification; original t_ea0c16a0 and B8/release remain blocked |
-| Physical hourly<=1h / daemon | Function-level software only; actual compiled worker command executed | src/worker/index.ts remains upstream stub; no registered runnable retention daemon, hourly schedule or SLA proof. B0/B9 worker packaging/module-graph resolution remains required |
-| Docker / runtime packaging | Dockerfile/Compose/worker commands inspected; Compose config --quiet exit0; .next/standalone/server.js emitted | docker version --format '{{.Server.Version}}' exit1 cannot connect unix:///var/run/docker.sock. Image build/container runtime NOT TESTED/BLOCKED. No daemon install/start or remote substitute |
-| CI parity | Nodev26.5.1, unchanged pinned lock cd12ed549751b253f1f35bbf85838956214ca1e44c95c0652788b5f0e5205149; local lint/typecheck/unit/build/DB equivalent steps exercised | .github/workflows/verify.yml invokes full pnpm verify plus image: probe:db/browser/load/image and frozen install/remote execution NOT rerun. No full CI parity or exact-head remote green claim; B9 retains full verification infrastructure ownership |
+All24 migrations001–024 recomputed byte-identical to PREREQUISITES.json;25 unique numbers/no026. Complete historical inventory in integration-r7-gates.json. Exact SHA256:
 
-## Operations, recovery and rollout disposition (not deployment)
+-02228512f093ace048641285eb62347779b5f086e332a8e327b9071dcfc53bba1b4.
+-023517b14733a8c83b3628754a806c8b6efd9064d8578d82d8bae8cd38a4d4453a8.
+-024f40e178b6fa9e31b46ea15b9162a6dce70cc12ca70e855996f14fa542b285ca9.
+-025710eb814a55e153df202416caf40ffbd7a7d1b5938138e85c102d4ebda1adad0.
+-function-body-contract-02583d6a49ee7623f5e37a9d711d21514be5a1d1addf54a5d504b7500510e43de44.
+-protected-objects-025d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1.
+-negative copied-key testf14c1662f02c714dcd4873e1de086d325e994abb9a63b6bc9912a3e59d2f4c12.
 
-Integrator owns disposition here; sole025 schema owner owns any correction. Authorized future sequence: quiesce/fence incompatible previous writers, migrate001–024 to accepted025 under migrator, install exact closed owners/grants/body contracts, verify catalogue/checksums and seeded reconciliation, then enable compatible writers only AFTER independent QA plus separate human publication/release authority. No current B8 final launch while external dependencies unavailable.
+`B8_PARITY_OUTPUT=docs/b8/evidence/integration-r7-parity.json node docs/b8/evidence/check-integration-parity.mjs`, exit0, after combined gate released, separate exclusive quiet window. Only evidence output-path parameter was added; SQL/assertions unchanged. Gate2947ms, quiet144ms/foreign_work_seen=false. Fresh001–025 catalogue equals001–024+025 across10 surfaces:557 columns,411 constraints,127 functions,147 indexes,137 triggers,224 relations,3 namespaces,166 types,21 enum labels,0 default ACL rows. Five sensitivity controls detect/roll back index/default/trigger/table ACL/function ACL drift; one synthetic pre-upgrade User preserved. Separately `seeded001–024 upgrade to025 preserves terminal business bytes and installs closed entries` passes inside both PG suites, comparing exact User/Lot/Reservation/Revision/Allocation/Transfer/SaleAllocation/Ledger/Receipt bytes. This is not a production-sized upgrade/physical backup rehearsal or applied025 checksum rewrite.
 
-Rollback: prefer forward repair through sole025 owner. No down migration/rewind of irreversible projection; an old writer is incompatible with compacted survivor facts. Do not reverse deletion, recreate private chain or reset committed effective_deleted_at/purge_at. Keep service fenced if migration/readiness verification fails. No actual operational rollback or deployment executed.
+## Capability and requirement status matrix
 
-Backup/restore: repository tests exercise suppression/scrubbing/purge/reconciliation using NON-SECURITY external assertions; not physical backup recovery. Actual encrypted backup/PITR30-day expiry, object versions, nonrewindable journal import, key-copy destruction and network isolation/traffic gate require human-authorized infrastructure and remain BLOCKED/NOT TESTED. Keep restored environment network-denied until complete current authority/journal/inventory and raw reconciliation; current RestoreService exposes no unseal. Do not claim clock checks or toy encrypted fixtures establish this.
+| Obligation | Status |
+|---|---|
+| REQ-006/026 AC-011/012/044/059/060 sharing/export | IMPLEMENTED/TESTED service/handler+unit: four consents, verified/enabled/contact gating, revocation/no-store/noindex, CSV formula+RFC4180, five-game SIMPLE omission manifests; no vendor format compatibility claim |
+| REQ-011/021/026 AC-020/021/038/042/059/060 lifecycle | IMPLEMENTED/TESTED software with real PG: bounded fenced atomic compaction/minimum/replay/calendar/raw ACL and counterpart business preservation; success envelope/key/journal cases NON-SECURITY |
+| Revised G02 K01–K09 | SQL/wrapper portions tested as mapped in INTEGRATION_R7_REQUIREMENTS.md. Actual authenticated key/decrypt service/current authoritative clock/identity/network ACL/crypto usability NOT implemented/proven; no complete security PASS |
+| Default launch/read/finalization/restore | Fail-closed tests PASS; all real dependencies UNAVAILABLE; doubles cannot pass launch; restore always sealed |
+| Exact-deadline irreversible destruction, workers-down external execution, backup-copy resistance / G02-X01 | NOT ESTABLISHED/BLOCKED P1; concrete separately authorized non-rewindable authority plus disposable independent execution required. Original t_ea0c16a0, B8/release unchanged |
+| G04 listening-route/browser/HTML/download/cache end-to-end | NOT TESTED/NOT WAIVED; existing F4 production UI, QA independent rendered/HTTP adequacy and B9 full harness ownership retained. Passing service/header/parser tests and Next build are not browser evidence |
+| G05 worker/hourly<=1h cleanup | Compiled stub command executed only; runnable daemon/scheduling/SLA NOT ESTABLISHED. Existing B0/B9 module graph/packaging ownership; no daemon invented here |
+| Docker packaging | Fresh docker version --format '{{.Server.Version}}' exit1: cannot connect unix:///var/run/docker.sock. Compose config --quiet exit0; standalone server emitted. Image build/container commands BLOCKED/NOT TESTED. No daemon installation/start/socket workaround |
+| CI parity | Nodev26.5.1, unchanged pinned lockcd12ed549751b253f1f35bbf85838956214ca1e44c95c0652788b5f0e5205149; local lint/types/unit/build/DB equivalents executed. verify.yml full pnpm verify additionally requires probe:db/browser/load and image job/frozen install; not run. No full CI parity or exact-head remote green claim |
+| Backup/restore/rollback | Software sealed suppression/compaction/expiry bookkeeping tested with NON-SECURITY adapters; actual encrypted physical backup/PITR/30-day object/journal expiry/current-authority import/network unseal/operational rollback NOT TESTED/BLOCKED |
+| Independent QA / human release | QA t_bcf7ecbc consumes fresh final exact candidate after this phase completes, independently reports defects/adequacy without repairs. Existing gate t_e66cb97e read back blocked/unassigned, already linked; no gate completed/unblocked |
 
-## Handoff
+## Operational disposition, not deployment
 
-QA t_bcf7ecbc must independently detach to final evidence SHA recorded on task, confirm production/test tree equality to1ad084507f238232858ae0f8579981bc7074b154, rerun/adversarially assess combined requirements and report adequacy in /opt/data/cardalog-team/workspace/qa-r4/B8/TEST_REPORT.md. QA must not edit implementation/tests/verify/generated artifacts or developer handoff. Root t_9ddc78e8 only merges exact accepted integration after QA and updates original handoff with QA evidence. Human release gate t_e66cb97e stays blocked/unassigned; no duplicate gate/task/edge created.
+Lead owns this disposition; sole025 corrections return only to t_a2d9fb0f. Future separately authorized cutover must fence/quiesce incompatible old writers, apply accepted001–024→025 via migrator, install exact closed owners/grants/body contracts and verify seeded/raw reconciliation before compatible writer enablement. Migration precedes writer enablement, never a mixed writer bypass. External readiness must still prevent final B8 launch. No production or applied migration was altered.
 
-This completes local integration phase only, NOT delivery/B8/release acceptance. No main write, push, PR, publication, registry operation, deployment, credentials, paid service or infrastructure installation performed. Prior seven recovered evidence files preserved; run-integration-gates.mjs deliberately updated only accepted ancestry heads/new output name; integration-operations.json deliberately refreshed with same daemon-failure/Compose-success outcome. Raw historical diagnostic logs remain explicitly rejected.
+Forward repair is preferred. Do not down-migrate irreversible compaction, resurrect deleted identity/private chain/credentials, rewind deadlines or re-enable an incompatible old writer. Failed verification stays fenced/sealed. Restores remain network-denied until current independently non-rewindable journal/key state is imported FIRST, deletion scrub/purge/reconciliation completes and separately verified authorization permits traffic; current RestoreService has no unseal path. Physical backup/restore/RPO/RTO, storage version expiry, external key-copy resistance and operational rollback must be exercised later under explicit infrastructure authority, not inferred from unit/PG doubles.
+
+## Handoff and preserved boundaries
+
+Detailed K01–K09/X01 and G01–G05 map is committed in INTEGRATION_R7_REQUIREMENTS.md. Existing QA must rerun/adversarially assess actual envelope content, sequential deletion, cutoff/role/wait/replay/cleanup and response/cache boundaries at the exact final candidate, writing /opt/data/cardalog-team/workspace/qa-r4/B8/TEST_REPORT.md without modifying implementation/tests/generated/verify/developer evidence. Root t_9ddc78e8 must wait for that independent verdict before treating025 as accepted continuation input; F3/migration026 is not released here.
+
+No new cards/edges, paid service, infrastructure/dependency install, credential/HBA/network change, main write, push, PR, remote publication, image registry action, deployment or human approval occurred. Raw historical/current logs are retained byte-for-byte. Final all-file staged diff check exited2 solely on raw Next progress/Prisma stdout trailing whitespace in integration-r7-gates.log; non-log staged check exited0. No evidence was normalized to hide that result. Integration phase completion is not project delivery, full security acceptance or B8/release approval.

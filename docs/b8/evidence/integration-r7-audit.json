@@ -1,0 +1,37 @@
+{
+  "checked_head": "175087b8831837fa40735b81d5624cff0aabbaf6",
+  "tested_source": "175087b8831837fa40735b81d5624cff0aabbaf6",
+  "production_test_source_equal": true,
+  "schema_upstream_equal": true,
+  "historical_identical": 24,
+  "migrations": 25,
+  "all_child_exits_zero": true,
+  "unit": {
+    "passed": 387,
+    "files": 47
+  },
+  "lifecycle_pg": {
+    "passed": 101,
+    "files": 22
+  },
+  "full_pg": {
+    "passed": 645,
+    "files": 110
+  },
+  "failures": 0,
+  "skips": 0,
+  "parity_surfaces": 10,
+  "parity_controls": 5,
+  "docker": "BLOCKED daemon unreachable",
+  "worker": "NO-OP STUB ONLY",
+  "external_X01_B8_release": "BLOCKED",
+  "evidence_hashes": {
+    "integration-r7-gates.json": "4d0502ba0ecb0155917cae05dbe92bbc5cbe1dc2cff39358f3e2425432c2e588",
+    "integration-r7-gates.log": "0637ec290887eba4102830b4adf1a5040720b4e6ac2df9bdfd24108b3a42ec0d",
+    "integration-r7-parity.json": "5fd2927ed9b9b3d345da9b53931e77975050c16505af0dc4214df5be24ea4b01",
+    "integration-r7-parity.log": "b9baf3c109a633dbad4726755e1c9c7f918646508259f8227f378aae2c06591f",
+    "integration-r7-operations.json": "279c948fedc28196f9773443d145cb2bbc9f3d757c52b93dfe931e925c93ecb9",
+    "INTEGRATION_REPORT.md": "91b92f62b1e02c5c89f1bcd16cce01125131b140b57722d26323bc65cc54b021",
+    "INTEGRATION_R7_REQUIREMENTS.md": "34022b3ae675bdf4dce90e6ce157502c2e32441ed34488ef4bb3bc183845473c"
+  }
+}

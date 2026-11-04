@@ -47,4 +47,4 @@ await withSuiteGate(async()=>{
   }finally{await c.query('ROLLBACK');for(const schema of [old,fresh])for(const s of [schema,schema+'_guard',schema+'_jobs'])await c.query('DROP SCHEMA IF EXISTS '+q(s)+' CASCADE');await c.end();}
  });
 });
-writeFileSync('docs/b8/evidence/integration-parity.json',JSON.stringify(result,null,2)+'\n');
+writeFileSync(process.env.B8_PARITY_OUTPUT ?? 'docs/b8/evidence/integration-parity.json',JSON.stringify(result,null,2)+'\n');
