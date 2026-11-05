@@ -126,6 +126,20 @@
       "state"
     ]
   },
+  "PhysicalCleanupReplayAudit": {
+    "kind": "r",
+    "columns": [
+      "actor",
+      "prior_fence",
+      "queue_id",
+      "reason",
+      "replay_fence",
+      "replayed_at",
+      "request_id",
+      "run_id",
+      "transaction_id"
+    ]
+  },
   "RestoreSuppression": {
     "kind": "r",
     "columns": [

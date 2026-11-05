@@ -20,6 +20,7 @@ export const deletionEntries = [
  'retention_purge_v1(uuid,uuid,bigint,bigint,integer)', 'retention_abandon_staging_v1(uuid,uuid,bigint,bigint,integer)',
  'retention_inventory_state_v1(uuid)', 'retention_due_v1(integer)',
  'listing_photo_remove_enqueue_v1(uuid,uuid[])', 'retention_authorize_object_cleanup_v1(uuid,uuid,bigint)',
+ 'retention_replay_object_cleanup_v1(uuid,bigint,uuid,text)',
 ] as const;
 export const deletionInternals = [
  'deletion_write_v1(text,jsonb,jsonb)', 'deletion_enter_v1(uuid,uuid,bigint,bigint,text,uuid[])',
