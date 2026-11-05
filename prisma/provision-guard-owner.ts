@@ -62,6 +62,7 @@ export const guardColumns = {
   Reference: ["id", "author_id", "subject_id"],
   Report: ["id", "reporter_id", "target_kind", "target_id", "reason", "status"],
   ModerationAction: ["id", "report_id", "operator_id"],
+  PhysicalCleanupReplayAudit: ["request_id", "queue_id", "prior_fence", "replay_fence", "run_id", "actor", "reason", "replayed_at", "transaction_id"],
 } as const;
 
 const protectedTables = ["Game","Card","Printing","Variant","SourceIdentity","Quarantine","User","Session","AuthToken","UserProfile","ShareSetting","PreferredGame","MutationPrincipal","MutationReceipt","StockVersion","VariantPolicy","KeepOverride","Lot","PricePoint","Listing","ListingPhoto","Conversation","Message","ReadWatermark","Reservation","CostCorrection","ReservationRevision","ReservationAllocation","Transfer","SaleAllocation","LedgerEntry","FinancialCorrection","StockAdjustment","StockAdjustmentAllocation","Review","Reference","Report","ModerationAction","WorkerJob","Outbox","DeletionRecord","RetainedEvidence"] as const;

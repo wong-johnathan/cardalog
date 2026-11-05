@@ -142,6 +142,10 @@ export class PgRetentionRepository {
  purge(expected:DeletionCheckpoint,limit:number):Promise<Readonly<{removed:number;done:boolean}>> {return this.call('SELECT retention_purge_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::integer) result',[...args(expected),limit]);}
  abandonStaging(expected:DeletionCheckpoint,limit:number):Promise<Readonly<{removed:number;quarantined:true}>> {return this.call('SELECT retention_abandon_staging_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::integer) result',[...args(expected),limit]);}
  claimCleanup(limit:number):Promise<readonly Readonly<{id:string;run_id:string;fence:string;kind:string;opaque_ref:string;attempts:number}>[]> {return this.call('SELECT retention_claim_cleanup_v1($1::integer) result',[limit]);}
+ async replayObjectCleanup(input:Readonly<{id:string;expected_fence:string;request_id:string;reason:'ADAPTER_RECOVERED'|'INVENTORY_RECONCILED'|'FALSE_INVARIANT_CORRECTED'}>):Promise<Readonly<{id:string;run_id:string;fence:string;kind:string;opaque_ref:string;attempts:number}>> {
+  [input.id,input.request_id].forEach(id=>IdSchema.parse(id));
+  return this.call('SELECT retention_replay_object_cleanup_v1($1::uuid,$2::bigint,$3::uuid,$4::text) result',[input.id,input.expected_fence,input.request_id,input.reason]);
+ }
  async authorizeObjectCleanup(job:Readonly<{id:string;run_id:string;fence:string}>):Promise<string> {const row=await this.call<string>('SELECT retention_authorize_object_cleanup_v1($1::uuid,$2::uuid,$3::bigint) result',[job.id,job.run_id,job.fence]);return row;}
  async finishCleanup(job:Readonly<{id:string;run_id:string;fence:string}>,success:boolean,code:'TRANSIENT'|'UNAVAILABLE'|'INVARIANT_FAILURE'|null=null):Promise<void> {await this.primary.query('SELECT retention_finish_cleanup_v1($1::uuid,$2::uuid,$3::bigint,$4::boolean,$5::text)',[job.id,job.run_id,job.fence,success,code]);}
 }

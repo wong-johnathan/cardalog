@@ -25,6 +25,15 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
     const url = new URL(req.url ?? "/", cfg.endpoint);
     const key = url.pathname.slice(`/${cfg.bucket}/`.length);
     if (req.method === "PUT") {
+      const copySource = req.headers["x-amz-copy-source"];
+      const copyMatch = req.headers["x-amz-copy-source-if-match"];
+      if (typeof copySource === "string") {
+        const sourceKey = decodeURIComponent(copySource).slice(`/${cfg.bucket}/`.length);
+        const source = store.get(sourceKey);
+        if (!source || copyMatch !== etag(source)) { res.writeHead(412); res.end(); return; }
+        store.set(key, Buffer.from(source));
+        res.writeHead(200, { etag: etag(source) }); res.end(); return;
+      }
       const fullUrl = `${cfg.endpoint.replace(/\/$/, "")}${req.url}`;
       if (!verifyPresignedPut(cfg, fullUrl, key, Date.now())) {
         res.writeHead(403, { "content-type": "text/plain" });

@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { ListingsService } from "../../../src/server/listings/service";
+import { hashOpaqueToken } from "../../../src/server/auth/token";
 import { handlePhotosRequest } from "../../../src/server/photos/http";
 import { handlePhotoRead } from "../../../src/server/photos/read";
+import { getRuntime, photoReadRoute, photosRoute, resolvePhotosActor } from "../../../src/server/photos/runtime";
 import { jpeg, photosFixture } from "./fixture";
 
 vi.mock("server-only", () => ({}));
@@ -110,3 +112,59 @@ test("real photo HTTP handlers enforce sessions, opaque transport, mixed finaliz
     await f.close();
   }
 }, 30000);
+
+test("production photo routes resolve hashed opaque sessions and reload persisted mixed order", async () => {
+  const f = await photosFixture();
+  const token = `opaque-${randomUUID()}`;
+  const prior = Object.fromEntries(["DATABASE_URL", "LISTINGS_PREVIEW_KEY", "OBJECT_STORAGE_ENDPOINT", "OBJECT_STORAGE_REGION", "OBJECT_STORAGE_BUCKET", "OBJECT_STORAGE_ACCESS_KEY_ID", "OBJECT_STORAGE_SECRET_ACCESS_KEY"].map((key) => [key, process.env[key]]));
+  const logs = [vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
+  let runtimeDb: ReturnType<typeof getRuntime>["db"] | undefined;
+  try {
+    await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "Session" SET token_hash=$1 WHERE id=$2', [hashOpaqueToken(token), f.session]);
+    await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
+    const runtimeUrl=new URL(f.runtimeConnectionString);runtimeUrl.searchParams.set("options",`-c search_path=${f.db.schema}`);
+    Object.assign(process.env, {
+      DATABASE_URL: runtimeUrl.toString(),
+      LISTINGS_PREVIEW_KEY: f.key.toString("hex"),
+      OBJECT_STORAGE_ENDPOINT: f.s3.endpoint,
+      OBJECT_STORAGE_REGION: f.s3.region,
+      OBJECT_STORAGE_BUCKET: f.s3.bucket,
+      OBJECT_STORAGE_ACCESS_KEY_ID: f.s3.accessKeyId,
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: f.s3.secretAccessKey,
+    });
+    runtimeDb=getRuntime().db;
+    const cookie = `cardalog_session=${encodeURIComponent(token)}`;
+    expect(await resolvePhotosActor(runtimeDb,new Request("https://cardalog.test",{headers:{cookie}}))).toEqual({session_id:f.session,user_id:f.ids.seller});
+    const request = (path:string,body:unknown,authenticated=true,method="POST") => new Request(`https://cardalog.test${path}`, {
+      method, headers: { "content-type":"application/json", origin:"https://cardalog.test", "sec-fetch-site":"same-origin", ...(authenticated ? { cookie } : {}) }, body:JSON.stringify(body),
+    });
+    expect((await photosRoute(request("/api/photos/presign", {}, false), "PRESIGN")).status).toBe(401);
+    const uploaded:{photo_id:string;finalize_token:string}[]=[];
+    for(const label of ["saved","new"]) {
+      const response=await photosRoute(request("/api/photos/presign",{listing_id:f.ids.listing,content_type:"image/jpeg",size_bytes:jpeg(5).byteLength,label,idempotency_key:randomUUID()}),"PRESIGN");
+      const payload=await json(response);
+      expect(response.status,JSON.stringify(payload)).toBe(200);
+      const data=payload.data!;
+      expect((await fetch(String(data.upload_url),{method:"PUT",headers:{"content-type":"image/jpeg"},body:Buffer.from(jpeg(5))})).status).toBe(200);
+      expect((await photosRoute(request("/api/photos/finalize",{listing_id:f.ids.listing,finalize_token:data.finalize_token,idempotency_key:randomUUID()}),"FINALIZE")).status).toBe(200);
+      uploaded.push({photo_id:String(data.photo_id),finalize_token:String(data.finalize_token)});
+    }
+    const saved=await photosRoute(request(`/api/listings/${f.ids.listing}/photos`,{expected_version:0,photos:[{photo_id:uploaded[1]!.photo_id,label:"new-first"},{photo_id:uploaded[0]!.photo_id,label:"saved-second"}],idempotency_key:randomUUID()},true,"PATCH"),"SAVE");
+    expect(saved.status).toBe(200);
+    expect((await json(saved)).data).toMatchObject({photos:[{photo_id:uploaded[1]!.photo_id,position:0,label:"new-first"},{photo_id:uploaded[0]!.photo_id,position:1,label:"saved-second"}]});
+    const fresh=(await f.db.c.query('SELECT id,position,label FROM "ListingPhoto" WHERE listing_id=$1 AND finalized_at IS NOT NULL ORDER BY position',[f.ids.listing])).rows;
+    expect(fresh).toEqual([{id:uploaded[1]!.photo_id,position:0,label:"new-first"},{id:uploaded[0]!.photo_id,position:1,label:"saved-second"}]);
+    const publicRead=await photoReadRoute(new Request(`https://cardalog.test/api/photos/${uploaded[1]!.photo_id}`),uploaded[1]!.photo_id);
+    expect(publicRead.status).toBe(200);expect(publicRead.headers.get("vary")).toBeNull();
+    await new ListingsService(f.runtime,{user_id:f.ids.seller,session_id:f.session},f.key).close({listing_id:f.ids.listing,expected_version:1,idempotency_key:randomUUID()});
+    const ownerRead=await photoReadRoute(new Request(`https://cardalog.test/api/photos/${uploaded[1]!.photo_id}`,{headers:{cookie}}),uploaded[1]!.photo_id);
+    expect(ownerRead.status).toBe(200);expect(ownerRead.headers.get("vary")).toBe("Cookie");
+    expect(logs.every((spy)=>spy.mock.calls.length===0)).toBe(true);
+  } finally {
+    await runtimeDb?.$disconnect().catch(()=>{});
+    for(const [key,value] of Object.entries(prior)) { if(value===undefined) delete process.env[key]; else process.env[key]=value; }
+    for(const spy of logs) spy.mockRestore();
+    await f.close();
+  }
+},30000);

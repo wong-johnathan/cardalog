@@ -15,10 +15,9 @@ export interface PhysicalCleanupBackend extends AuthorityDependency {
 }
 const unavailable=async():Promise<never>=>{throw new Error('PHYSICAL_CLEANUP_UNAVAILABLE');};
 export const unavailablePhysicalCleanupBackend:PhysicalCleanupBackend=Object.freeze({evidence:'UNAVAILABLE',readiness:unavailable,remove:unavailable,verify:unavailable});
-export async function runPhysicalCleanupBatch(repository:Pick<PgRetentionRepository,'claimCleanup'|'finishCleanup'> & Partial<Pick<PgRetentionRepository,'authorizeObjectCleanup'>>,
- backend:PhysicalCleanupBackend=unavailablePhysicalCleanupBackend,limit=100,options:AuthorityOptions={}) {
- batchLimit(limit);await requireAuthorityDependency(backend,options);
- const jobs=await repository.claimCleanup(limit);let completed=0,failed=0;
+async function runPhysicalCleanupJobs(repository:Pick<PgRetentionRepository,'finishCleanup'> & Partial<Pick<PgRetentionRepository,'authorizeObjectCleanup'>>,
+ backend:PhysicalCleanupBackend,jobs:readonly CleanupJob[],options:AuthorityOptions) {
+ let completed=0,failed=0;
  for(const job of jobs) {
   try {
    if(job.kind==='OBJECT') {
@@ -30,12 +29,22 @@ export async function runPhysicalCleanupBatch(repository:Pick<PgRetentionReposit
    if(observed>now || now-observed>30_000_000n) throw new Error('INVALID_CLEANUP_RECEIPT');
    await repository.finishCleanup(job,true);completed++;
   } catch(error) {
-   // Lost ACK recovery is idempotent same-job redelivery after SQL lease expiry.
-   // Never infer physical deletion from expiry or include transport errors/PII.
    await repository.finishCleanup(job,false,error instanceof Error && ['INVALID_CLEANUP_RECEIPT','INVALID_CLEANUP_AUTHORIZATION'].includes(error.message)?'INVARIANT_FAILURE':'TRANSIENT');failed++;
   }
  }
  return {claimed:jobs.length,completed,failed,evidence:backend.evidence};
+}
+export async function runPhysicalCleanupBatch(repository:Pick<PgRetentionRepository,'claimCleanup'|'finishCleanup'> & Partial<Pick<PgRetentionRepository,'authorizeObjectCleanup'>>,
+ backend:PhysicalCleanupBackend=unavailablePhysicalCleanupBackend,limit=100,options:AuthorityOptions={}) {
+ batchLimit(limit);await requireAuthorityDependency(backend,options);
+ const jobs=await repository.claimCleanup(limit);
+ return runPhysicalCleanupJobs(repository,backend,jobs,options);
+}
+export async function runPhysicalCleanupReplay(repository:Pick<PgRetentionRepository,'replayObjectCleanup'|'authorizeObjectCleanup'|'finishCleanup'>,
+ backend:PhysicalCleanupBackend,input:Parameters<PgRetentionRepository['replayObjectCleanup']>[0],options:AuthorityOptions={}) {
+ await requireAuthorityDependency(backend,options);
+ const job=await repository.replayObjectCleanup(input);
+ return runPhysicalCleanupJobs(repository,backend,[job],options);
 }
 // SQL owns current-clock eligibility and atomically removes bounded ciphertext +
 // queues physical cleanup. This is bookkeeping, never key-destruction evidence.

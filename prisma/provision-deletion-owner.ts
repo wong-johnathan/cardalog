@@ -11,7 +11,7 @@ export const deletionWrites: Readonly<Record<string,readonly string[]>> = {
  User:['UPDATE'], DeletionRecord:['INSERT','UPDATE'],
  Session:['DELETE'], AuthToken:['DELETE'], UserProfile:['DELETE'],ShareSetting:['DELETE'],PreferredGame:['DELETE'],KeepOverride:['DELETE'],VariantPolicy:['DELETE'],
  CounterpartAcquisition:['INSERT','DELETE'],CounterpartBusiness:['INSERT','DELETE'],CounterpartConversation:['INSERT','DELETE'],CounterpartMessage:['INSERT','DELETE'],CounterpartReadWatermark:['INSERT','UPDATE','DELETE'],
- DeletionEnvelope:['INSERT','DELETE'],FinalizationJournalEvent:['INSERT','UPDATE'],RetainedEvidence:['INSERT','DELETE'],PhysicalCleanupQueue:['INSERT','UPDATE'],
+ DeletionEnvelope:['INSERT','DELETE'],FinalizationJournalEvent:['INSERT','UPDATE'],RetainedEvidence:['INSERT','DELETE'],PhysicalCleanupQueue:['INSERT','UPDATE'],PhysicalCleanupReplayAudit:['INSERT'],
  RetentionReadAudit:['INSERT'],RetentionInventory:['INSERT','UPDATE'],RetentionInventorySeal:['INSERT','UPDATE','DELETE'],RestoreSuppression:['INSERT','UPDATE'],
  Listing:['DELETE'],ListingPhoto:['DELETE'],Lot:['UPDATE','DELETE'],CostCorrection:['DELETE'],FinancialCorrection:['DELETE'],LedgerEntry:['UPDATE','DELETE'],
  Reservation:['DELETE'],ReservationRevision:['DELETE'],ReservationAllocation:['DELETE'],Transfer:['DELETE'],SaleAllocation:['DELETE'],StockAdjustment:['DELETE'],StockAdjustmentAllocation:['DELETE'],StockVersion:['DELETE'],
