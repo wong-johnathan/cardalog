@@ -1,0 +1,32 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T11:58:56.196Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [32m✓[39m tests/unit/b8-retention-key-access.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [31m❯[39m tests/unit/b8-retention-orchestration.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 36[2mms[22m[39m
+   [32m✓[39m default launch, finalization, envelope and restore deny; doubles cannot pass launch[32m 11[2mms[22m[39m
+   [32m✓[39m microsecond deadline parsing does not round equality or accept normalized invalid dates[32m 2[2mms[22m[39m
+[31m   [31m×[31m fresh nonce-bound current attestation binds subject, key, exact deadline and signature[39m[32m 15[2mms[22m[39m
+   [32m✓[39m malformed authenticator results and empty key references never count as verification[32m 1[2mms[22m[39m
+   [32m✓[39m read checks authority before and after decrypt and wipes plaintext when cutoff crosses[32m 3[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-adapters.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-orchestration.test.ts[2m > [22mfresh nonce-bound current attestation binds subject, key, exact deadline and signature
+[31m[1mAssertionError[22m: expected [Function] to throw error including 'UNAVAILABLE' but got 'INVALID_AUTHORITY_CLOCK'[39m
+
+Expected: [32m"UNAVAILABLE"[39m
+Received: [31m"INVALID_AUTHORITY_CLOCK"[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m15 passed[39m[22m[90m (16)[39m
+[2m   Start at [22m 11:58:56
+[2m   Duration [22m 664ms[2m (transform 282ms, setup 0ms, import 430ms, tests 72ms, environment 1ms)[22m
+
+Suite gate released total_duration_ms=1180

@@ -1,0 +1,46 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T19:17:33.569Z waited_ms=5
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.start","ms":0.057730999999876076}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.kernel-seed-ready","ms":640.2877530000001}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.provisioned","ms":929.3704929999999}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.observer.start","ms":938.8192819999999}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.observer.end","ms":964.4230120000002}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.ready","ms":980.92274}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.close.start","ms":1471.0941200000002}
+
+[90mstdout[2m | tests/db/lifecycle/sharing-runtime.test.ts[2m > [22m[2mrestricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access
+[22m[39mruntime fixture stage {"stage":"fixture.close.end","ms":1703.5532469999998}
+
+ [32m✓[39m tests/db/lifecycle/sharing-runtime.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1709[2mms[22m[39m
+   [33m[2m✓[22m[39m restricted LOGIN guarded opt-ins enforce verification/CSRF and anonymous reads cannot reuse revoked access [33m 1707[2mms[22m[39m
+ [32m✓[39m tests/db/lifecycle/deletion-projections.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4096[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition validates owner independently, never using a neutral private-chain copy [33m 1170[2mms[22m[39m
+   [33m[2m✓[22m[39m compacted acquisition immutable original quantity is not current remaining quantity [33m 805[2mms[22m[39m
+   [33m[2m✓[22m[39m two simultaneous acquisition origins cannot be committed [33m 913[2mms[22m[39m
+   [33m[2m✓[22m[39m detached watermark may only belong to its conversation owner [33m 631[2mms[22m[39m
+   [33m[2m✓[22m[39m journal inventory deadline cannot drift from the committed purge deadline [33m 573[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m6 passed[39m[22m[90m (6)[39m
+[2m   Start at [22m 19:17:34
+[2m   Duration [22m 4.72s[2m (transform 911ms, setup 0ms, import 1.40s, tests 5.81s, environment 1ms)[22m
+
+Suite gate released total_duration_ms=6127

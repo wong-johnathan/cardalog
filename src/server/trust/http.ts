@@ -28,6 +28,7 @@ export async function handleTrustRequest(request: Request, action: TrustAction, 
     if (message === "NOT_FOUND") return failure(404, "NOT_FOUND");
     if (message === "VALIDATION") return failure(422, "VALIDATION");
     if (message === "IDEMPOTENCY_CONFLICT") return failure(409, "IDEMPOTENCY_CONFLICT");
+    if (message === "REVIEW_EXISTS") return failure(409, "REVIEW_EXISTS");
     return failure(503, "UNAVAILABLE");
   }
 }

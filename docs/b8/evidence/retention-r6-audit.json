@@ -1,0 +1,60 @@
+{
+  "head": "af0295ec7b576d4a43c324223ab27331c6f3e551",
+  "verified_source": "af0295ec7b576d4a43c324223ab27331c6f3e551",
+  "rejected_base": "f52f93f8ac331493a47449155319f20617a266fe",
+  "upstream": "3d25769bfc1d65d0c28d17aa7faf1cf18e5151dc",
+  "merge": "947aa43cef57f5800388f3209d2ff986243c9886",
+  "changed_source": [
+    "src/server/lifecycle/key-deadline.ts",
+    "src/server/lifecycle/retention.ts",
+    "tests/db/lifecycle/retention-orchestration.test.ts",
+    "tests/unit/b8-retention-key-access.test.ts",
+    "tests/unit/b8-retention-orchestration.test.ts"
+  ],
+  "historical_byte_identical": 24,
+  "migration_count": 25,
+  "shared_upstream_equal": true,
+  "verified_source_equal": true,
+  "hashes": {
+    "prisma/migrations/202610290025_deletion_compaction/migration.sql": "710eb814a55e153df202416caf40ffbd7a7d1b5938138e85c102d4ebda1adad0",
+    "prisma/function-body-contract-025.json": "83d6a49ee7623f5e37a9d711d21514be5a1d1addf54a5d504b7500510e43de44",
+    "prisma/protected-objects-025.json": "d9798fd1137b233fbf3ee80d65df1ea2ba22f7ff1cc637b63dfaa4192322c9b1",
+    "tests/lifecycle/key-deadline-checkpoint.mjs": "f14c1662f02c714dcd4873e1de086d325e994abb9a63b6bc9912a3e59d2f4c12",
+    "docs/b8/evidence/archive/deletion-cutoff-boundary.test.ts.txt": "ac04b8e58159318bbdb198a18443e7f84ab7d61b0a0b0b5a4982cff3bc7985c5",
+    "/opt/data/cardalog-team/workspace/b8/G02_KEY_ACCESS_CUTOFF_ADDENDUM.md": "33cc0d6f0b194e1960436c3cf2ea858636e9220510706a1169966d3b4289b3e4"
+  },
+  "focused_unit": {
+    "path": "docs/b8/evidence/retention-r6-final-unit.log",
+    "files": 3,
+    "passed": 35,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "c8f02d8ecd14f80c23d335a030c3fb2f69364f77390345c922fc4ba18c8058de"
+  },
+  "focused_postgres": {
+    "path": "docs/b8/evidence/retention-r6-focused-green-pg.log",
+    "files": 3,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "f89ac80c235afe56df9d3e0b6942683438561f54c5eb76d24ff537f3f0568826"
+  },
+  "postgres": {
+    "path": "docs/b8/evidence/retention-r6-candidate-pg.log",
+    "files": 46,
+    "passed": 273,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "037b32c1ed8d370479c94377a4d0632fc8e39272d46ba4bc79f42fc1283a3893"
+  },
+  "unit": {
+    "path": "docs/b8/evidence/retention-r6-candidate-gates.log",
+    "files": 45,
+    "passed": 359,
+    "failed": 0,
+    "skipped": 0,
+    "sha256": "fad7c78b8eceeae9054af45eb23fe8f8332449834fa1a4a03ff84cd3fd4cea51"
+  },
+  "child_gates_exit0": 8,
+  "status": "DEVELOPER_SOFTWARE_CANDIDATE_ONLY; INDEPENDENT_REVIEW_REQUIRED; INTEGRATION_HOLD_AND_KEY_AUTHORITY_X01_RELEASE_BLOCKED"
+}

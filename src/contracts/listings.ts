@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  ConditionSchema, IdSchema, IdempotencyKeySchema, MoneySchema,
+  ConditionSchema, GameSchema, IdSchema, IdempotencyKeySchema, MoneySchema,
   QuantitySchema, UtcInstantSchema, VersionSchema,
 } from "./common";
 
@@ -48,14 +48,50 @@ export const ListingCloseRequestSchema = z.strictObject({
   idempotency_key: IdempotencyKeySchema,
 });
 
-export const ListingPhotoSchema = z.strictObject({
+const OpaquePhotoFields = {
   photo_id: IdSchema,
-  object_key: z.string().min(1).max(1024),
+  image_url: z.string().regex(/^\/api\/photos\/[0-9a-f-]{36}$/),
   position: z.number().int().min(0).max(14),
   label: z.string().max(200),
+};
+export const ListingPhotoSchema = z.strictObject(OpaquePhotoFields);
+
+// Public photo projection: the storage key/bucket path is NEVER present. The
+// public surface references a photo only by its opaque photo id plus the
+// server-owned display position/label (a stranger can derive no storage key).
+export const PublicPhotoSchema = ListingPhotoSchema;
+
+export const MarketplaceQuerySchema = z.strictObject({
+  game: z.enum(["ALL", ...GameSchema.options]).default("ALL"),
+  q: z.string().trim().max(500).default(""),
+  sort: z.enum(["price", "price_desc", "name", "name_desc"]).default("price"),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  page_size: z.coerce.number().int().min(1).max(100).default(24),
+});
+export const MarketplaceSellerSchema = z.strictObject({
+  seller_id: IdSchema,
+  display_name: z.string().min(1).max(256),
+  verified: z.boolean(),
+  completed_review_count: z.number().int().min(0),
+  completed_rating_sum: z.number().int().min(0),
+  reference_count: z.number().int().min(0),
+});
+export const MarketplaceListingSchema = z.strictObject({
+  listing_id: IdSchema, variant_id: IdSchema, card_id: IdSchema, printing_id: IdSchema,
+  game: GameSchema, name: z.string().min(1).max(300), set_code: z.string().min(1).max(100),
+  collector_number: z.string().min(1).max(100), language: z.string().min(1).max(30), finish: z.string().min(1).max(80),
+  condition: ConditionSchema, quantity: z.number().int().min(1), unit_price: MoneySchema,
+  location: LocationSchema, note: NoteSchema, photos: z.array(PublicPhotoSchema),
+  seller: MarketplaceSellerSchema,
+  reference: z.strictObject({ amount_cents: z.string(), currency: z.literal("USD"), as_of: UtcInstantSchema }).nullable(),
+});
+export const MarketplacePageSchema = z.strictObject({
+  rows: z.array(MarketplaceListingSchema), page: z.number().int().min(1), page_size: z.number().int().min(1).max(100),
+  total: z.number().int().min(0),
 });
 
 // Public + owner listing projection. No seller cost/lot/history/finance fields.
+// Public photos carry an opaque listing-scoped reference only (no object_key).
 export const PublicListingSchema = z.strictObject({
   listing_id: IdSchema,
   seller_id: IdSchema,
@@ -67,16 +103,17 @@ export const PublicListingSchema = z.strictObject({
   note: z.string().nullable(),
   status: z.enum(["ACTIVE", "CLOSED"]),
   version: VersionSchema,
-  photos: z.array(ListingPhotoSchema),
+  photos: z.array(PublicPhotoSchema),
 });
 
-// Owner read model adds the exact commitment counts used to guard availability.
+// Owner read model adds the exact commitment counts used to guard availability,
+// and keeps the storage key the owner needs to manage their own uploads.
 export const SellerListingSchema = PublicListingSchema.extend({
   owned: z.number().int().min(0),
   reserved: z.number().int().min(0),
   offered: z.number().int().min(0),
   available: z.number().int().min(0),
-});
+}).extend({ photos: z.array(ListingPhotoSchema) });
 
 // --- Bulk (flat vs reference-adjusted pricing, per-row outcomes) --------------
 
@@ -132,7 +169,7 @@ export const BulkRowResultSchema = z.strictObject({
   row_index: z.number().int().min(0),
   variant_id: IdSchema,
   condition: ConditionSchema,
-  outcome: z.enum(["CREATED", "SKIPPED", "FAILED"]),
+  outcome: z.enum(["CREATED", "SKIPPED", "FAILED", "UNKNOWN"]),
   listing_id: IdSchema.nullable(),
   receipt_id: IdSchema.nullable(),
   error_code: z.string().nullable(),
@@ -151,20 +188,21 @@ export const BulkStatusResultSchema = z.strictObject({
   rows: z.array(BulkRowResultSchema),
 });
 
-// --- Photos (presign / finalize, S3-compatible) -------------------------------
-
+// Photos (presign / finalize, S3-compatible). Photo display order is
+// SERVER-OWNED: the client never supplies a position. The presign request only
+// declares the upload intent (listing, content type, byte size, label); the
+// server assigns the next free position and persists it.
 export const PhotoPresignRequestSchema = z.strictObject({
   listing_id: IdSchema,
   content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
   size_bytes: z.number().int().min(1).max(5 * 1024 * 1024),
-  position: z.number().int().min(0).max(14),
   label: z.string().max(200).optional(),
+  idempotency_key: IdempotencyKeySchema,
 });
 
 export const PhotoPresignSchema = z.strictObject({
   photo_id: IdSchema,
   listing_id: IdSchema,
-  object_key: z.string().min(1).max(1024),
   upload_url: z.string().url(),
   upload_method: z.literal("PUT"),
   content_type: z.enum(["image/jpeg", "image/png", "image/webp"]),
@@ -194,10 +232,23 @@ export const PhotoReloadResultSchema = z.strictObject({
   photos: z.array(ListingPhotoSchema),
 });
 
+export const PhotoSaveRequestSchema = z.strictObject({
+  expected_version: VersionSchema,
+  photos: z.array(z.strictObject({ photo_id: IdSchema, label: z.string().max(200) })).max(15)
+    .refine((photos) => new Set(photos.map((photo) => photo.photo_id)).size === photos.length, "duplicate photo id"),
+  idempotency_key: IdempotencyKeySchema,
+});
+export const PhotoSaveResultSchema = z.strictObject({
+  listing_id: IdSchema,
+  version: VersionSchema,
+  photos: z.array(ListingPhotoSchema),
+});
+
 export type ListingCreateRequest = Readonly<z.infer<typeof ListingCreateRequestSchema>>;
 export type ListingEditRequest = Readonly<z.infer<typeof ListingEditRequestSchema>>;
 export type ListingCloseRequest = Readonly<z.infer<typeof ListingCloseRequestSchema>>;
 export type ListingPhoto = Readonly<z.infer<typeof ListingPhotoSchema>>;
+export type PublicPhoto = Readonly<z.infer<typeof PublicPhotoSchema>>;
 export type PublicListing = Readonly<z.infer<typeof PublicListingSchema>>;
 export type SellerListing = Readonly<z.infer<typeof SellerListingSchema>>;
 export type BulkRowRequest = Readonly<z.infer<typeof BulkRowRequestSchema>>;
@@ -211,3 +262,8 @@ export type PhotoPresignRequest = Readonly<z.infer<typeof PhotoPresignRequestSch
 export type PhotoPresign = Readonly<z.infer<typeof PhotoPresignSchema>>;
 export type PhotoFinalizeRequest = Readonly<z.infer<typeof PhotoFinalizeRequestSchema>>;
 export type PhotoFinalizeResult = Readonly<z.infer<typeof PhotoFinalizeResultSchema>>;
+export type MarketplaceQuery = Readonly<z.infer<typeof MarketplaceQuerySchema>>;
+export type MarketplaceListing = Readonly<z.infer<typeof MarketplaceListingSchema>>;
+export type MarketplacePage = Readonly<z.infer<typeof MarketplacePageSchema>>;
+export type PhotoSaveRequest = Readonly<z.infer<typeof PhotoSaveRequestSchema>>;
+export type PhotoSaveResult = Readonly<z.infer<typeof PhotoSaveResultSchema>>;

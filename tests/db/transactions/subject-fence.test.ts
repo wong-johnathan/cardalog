@@ -57,7 +57,7 @@ it('SUBJECT_INIT and SUBJECT_EFFECT declared receipt and checkpoint operations d
 it('disabled User-first bootstrap commits only the exact default DeletionRecord with no effective deletion time',async()=>{
  const f=await fixture();try {
   await bootstrap(f);
-  expect((await f.a.query('SELECT * FROM "DeletionRecord"')).rows).toEqual([{subject_id:f.ids.seller,effective_deleted_at:null,purge_at:null,phase:'DISABLED',cursor:null,attempts:0,fence:'0',run_id:null,lease_until:null}]);
+  expect((await f.a.query('SELECT * FROM "DeletionRecord"')).rows).toEqual([{subject_id:f.ids.seller,effective_deleted_at:null,purge_at:null,phase:'DISABLED',cursor:null,attempts:0,fence:'0',run_id:null,lease_until:null,checkpoint_version:'0',reconciliation_digest:null,finalization_event_id:null,failure_status:null,last_error:null,next_attempt:null}]);
   await expect(f.a.query('SELECT * FROM claim_subject_v1($1,60)',[f.ids.buyer])).rejects.toMatchObject({code:'42501'});
  }finally{await f.close();}
 });
@@ -209,6 +209,6 @@ it('subject isolation, private helper/trigger grants and job-owner compartment r
   await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).rejects.toThrow('GUARD_PRIVATE_FUNCTION_DRIFT');
   await f.db.c.query(`REVOKE EXECUTE ON FUNCTION "${f.db.schema}_guard".subject_admit_v1() FROM "${f.role}"`);
   await provisionGuardOwner(f.db.c,f.db.schema,f.guard);await provisionJobOwner(f.db.c,f.db.schema,f.jobOwner,f.guard);
-  expect((await f.db.c.query('SELECT has_column_privilege($1,\'"User"\',\'id\',\'SELECT\') u,has_column_privilege($1,\'"RetainedEvidence"\',\'encrypted_payload\',\'SELECT\') e,has_column_privilege($2,\'"RetainedEvidence"\',\'encrypted_payload\',\'SELECT\') g',[f.jobOwner,f.guard])).rows).toEqual([{u:false,e:false,g:false}]);
+  expect((await f.db.c.query('SELECT has_column_privilege($1,\'"User"\',\'id\',\'SELECT\') u,has_column_privilege($1,\'"User"\',\'email_norm\',\'SELECT\') contact,has_column_privilege($1,\'"RetainedEvidence"\',\'encrypted_payload\',\'SELECT\') e,has_column_privilege($2,\'"RetainedEvidence"\',\'encrypted_payload\',\'SELECT\') g',[f.jobOwner,f.guard])).rows).toEqual([{u:true,contact:false,e:false,g:false}]);
  }finally{await f.a.query('ROLLBACK');await f.close();}
 });

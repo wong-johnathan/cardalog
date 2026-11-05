@@ -3,9 +3,10 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
 import { readSessionToken } from "../auth/cookie";
 import { hashOpaqueToken } from "../auth/token";
-import { PhotosService } from "./service";
+import { PhotosService, PHOTO_MAX_BYTES, type FetchedObject } from "./service";
 import { handlePhotosRequest, type PhotosAction } from "./http";
-import type { PresignConfig } from "./s3";
+import { presignConditionalCopy, type PresignConfig } from "./s3";
+import { handlePhotoRead } from "./read";
 
 let runtime: { db: PrismaClient; key: Buffer; s3: PresignConfig } | undefined;
 export function getRuntime() {
@@ -27,10 +28,55 @@ export function getRuntime() {
   return runtime;
 }
 
-async function fetchObject(endpoint: string, bucket: string, key: string): Promise<Uint8Array | null> {
+// Bounded streaming fetch: the object is read as a stream with a hard byte cap
+// (never a fully-buffered unbounded arrayBuffer). Returns the bytes, the
+// content-derived ETag (the storage-layer version binding), and the exact size.
+export async function fetchObject(endpoint: string, bucket: string, key: string): Promise<FetchedObject | null> {
   const res = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${key}`);
   if (!res.ok) return null;
-  return new Uint8Array(await res.arrayBuffer());
+  const etag = res.headers.get("etag") ?? "";
+  if (!res.body) {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return { bytes, etag, size: bytes.byteLength };
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > PHOTO_MAX_BYTES) { await reader.cancel(); throw new Error("PHOTO_SIZE"); }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return { bytes, etag, size: total };
+}
+
+async function deleteObject(endpoint: string, bucket: string, key: string): Promise<void> {
+  const res = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${key}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new Error("DELETE_FAILED");
+}
+
+async function promoteObject(cfg: PresignConfig, sourceKey: string, finalKey: string, expectedEtag: string, expectedSize: number): Promise<FetchedObject | null> {
+  const copy = presignConditionalCopy(cfg, sourceKey, finalKey, expectedEtag);
+  const copied = await fetch(copy.url, { method: "PUT", headers: copy.headers });
+  if (!copied.ok) return null;
+  try {
+    const frozen = await fetchObject(cfg.endpoint, cfg.bucket, finalKey);
+    if (frozen && frozen.etag === expectedEtag && frozen.size === expectedSize) return frozen;
+  } catch {
+    // Fall through to cleanup: a copied destination is never published unless
+    // its provider facts can be verified against the conditionally read source.
+  }
+  await deleteObject(cfg.endpoint, cfg.bucket, finalKey).catch(() => {});
+  return null;
 }
 
 export async function resolvePhotosActor(db: PrismaClient, request: Request) {
@@ -47,6 +93,22 @@ export function photosRoute(request: Request, action: PhotosAction) {
     if (!readSessionToken(req.headers.get("cookie"))) return null;
     const { db, key, s3 } = getRuntime();
     const actor = await resolvePhotosActor(db, req);
-    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k)) : null;
+    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k), (source, final, etag, size) => promoteObject(s3, source, final, etag, size), (k) => deleteObject(s3.endpoint, s3.bucket, k)) : null;
   } });
+}
+
+export function photoReadRoute(request: Request, photoId: string) {
+  const { db, s3 } = getRuntime();
+  return handlePhotoRead(request, photoId, {
+    resolve: async (req, id) => {
+      const actor = await resolvePhotosActor(db, req);
+      const [row] = await db.$queryRawUnsafe<{ object_key: string; is_public: boolean; is_owner: boolean }[]>(
+        `SELECT p.object_key,(l.status='ACTIVE') is_public,(l.seller_id=$2::uuid) is_owner
+         FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id
+         WHERE p.id=$1::uuid AND p.finalized_at IS NOT NULL`, id, actor?.user_id ?? null,
+      );
+      return row ? { key: row.object_key, public: row.is_public, owner: row.is_owner } : null;
+    },
+    fetch: async (objectKey) => (await fetchObject(s3.endpoint, s3.bucket, objectKey))?.bytes ?? null,
+  });
 }

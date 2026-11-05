@@ -2,6 +2,7 @@ import type pg from "pg";
 import { entrySignatures, guardHelperSignatures } from "./provision-guard-owner";
 import { jobSignatures } from "./provision-job-owner";
 import { assertFunctionBodies } from './function-body-contract';
+import { deletionEntries, deletionInternals, deletionPredicate } from './deletion-contract';
 
 export type ValidatorOwners = Readonly<{ domain: string; catalogue: string; retention: string }>;
 const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
@@ -15,7 +16,7 @@ export const validatorColumns = {
     ReservationRevision: ["id", "reservation_id", "prior_revision_id", "revision_no", "quantity", "agreed_unit_price_cents", "effective_cost_total_cents", "recorded_quantity", "defaulted_quantity"],
     ReservationAllocation: ["id", "reservation_id", "revision_id", "lot_id", "quantity", "effective_unit_cost_cents", "defaulted", "ordinal", "lot_cost_version", "source_unit_cost_cents", "cost_provenance", "variant_id", "condition"],
     Reservation: ["id", "seller_id", "buyer_id", "variant_id", "condition", "quantity", "status", "current_revision_id", "original_revision_id", "agreed_unit_price_cents", "completed_cause"],
-    Lot: ["id", "user_id", "variant_id", "condition", "quantity", "cost_version", "unit_cost_cents", "cost_provenance", "source_tx_id"],
+    Lot: ["id", "user_id", "variant_id", "condition", "quantity", "cost_version", "unit_cost_cents", "cost_provenance", "source_tx_id", "acquired_at", "fifo_tie_id"],
     Listing: ["seller_id", "variant_id", "condition", "quantity", "status"],
     Transfer: ["id", "reservation_id", "reservation_revision_id", "from_user_id", "to_user_id", "variant_id", "condition", "quantity", "buyer_cost_cents", "completed_cause"],
     LedgerEntry: ["id", "transfer_id", "user_id", "kind", "reservation_id", "variant_id", "condition", "quantity", "proceeds_cents", "cost_cents", "gross_cents"],
@@ -23,6 +24,10 @@ export const validatorColumns = {
     StockAdjustmentAllocation: ["adjustment_id", "lot_id", "variant_id", "condition"],
     StockAdjustment: ["id", "user_id"],
     CostCorrection: ["lot_id", "before_cents", "after_cents", "before_provenance", "after_provenance", "prior_cost_version", "actor_id"],
+    CounterpartAcquisition: ["id","owner_id","lot_id","variant_id","condition","acquired_at","fifo_tie_id","original_quantity","agreed_unit_cost_cents","terminal_effect_id"],
+    CounterpartBusiness: ["owner_id","role","outcome","variant_id","condition","agreed_quantity","agreed_unit_price_cents","terminal_effect_id","acquisition_id","ledger_entry_id"],
+    CounterpartConversation: ["id","owner_id"], CounterpartReadWatermark: ["owner_id","conversation_id"],
+    RetentionInventory: ["subject_id","kind","expires_at"], DeletionRecord: ["subject_id","purge_at"],
   },
   catalogue: {
     SourceIdentity: ["game_code", "target_kind", "target_id"],
@@ -36,7 +41,7 @@ export const validatorColumns = {
   },
 } as const;
 export const validatorFunctions = {
-  domain: ["stable_reservation", "stable_lot", "validate_domain_final", "validate_lot_cost_audit"],
+  domain: ["stable_reservation", "stable_lot", "validate_domain_final", "validate_lot_cost_audit", "validate_compacted_final", "immutable_evidence"],
   catalogue: ["validate_source_identity", "validate_source_targets_final"],
   retention: ["validate_retention_final"],
 } as const;
@@ -71,13 +76,13 @@ export async function provisionValidatorOwners(client: pg.Client, schema: string
         AND p.prorettype='pg_catalog.bool'::pg_catalog.regtype
       ELSE p.pronargs=0 AND p.prorettype=CASE WHEN p.proname='require_read_committed_v1' THEN 'pg_catalog.void'::pg_catalog.regtype ELSE 'pg_catalog.trigger'::pg_catalog.regtype END END
       AND p.provolatile=CASE WHEN p.proname='valid_cost' THEN 'i'::"char" ELSE 'v'::"char" END
-      AND (p.proname NOT IN ('valid_cost','immutable_evidence','require_read_committed_v1') OR NOT p.prosecdef)
+      AND (p.proname NOT IN ('valid_cost','require_read_committed_v1') OR NOT p.prosecdef)
       AND p.proconfig=ARRAY[CASE WHEN p.proname='require_read_committed_v1' THEN 'search_path=pg_catalog'
         ELSE pg_catalog.format('search_path=pg_catalog, %I, pg_temp',$1) END]
       AND NOT EXISTS(SELECT 1 FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE')) signature_ok
       FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$1
-      AND NOT (p.proname=ANY($2::text[]))`, [schema,[...entrySignatures,...guardHelperSignatures,...jobSignatures].map(s=>s.split('(')[0])]);
-    const expectedFunctions = [...Object.values(validatorFunctions).flat(), "immutable_evidence", "valid_cost", "require_read_committed_v1"].sort();
+      AND NOT (p.proname=ANY($2::text[]))`, [schema,[...entrySignatures,...guardHelperSignatures,...jobSignatures,...deletionEntries,...deletionInternals,deletionPredicate].map(s=>s.split('(')[0])]);
+    const expectedFunctions = [...Object.values(validatorFunctions).flat(), "valid_cost", "require_read_committed_v1"].sort();
     if (functions.rows.some((f) => !f.signature_ok) || JSON.stringify(functions.rows.map((f) => f.name).sort()) !== JSON.stringify(expectedFunctions)) {
       throw new Error("VALIDATOR_FUNCTION_INVENTORY_DRIFT");
     }
@@ -95,6 +100,7 @@ export async function provisionValidatorOwners(client: pg.Client, schema: string
     for (const category of ["domain", "catalogue", "retention"] as const) {
       const role = identifier(owners[category]);
       await client.query(`GRANT USAGE ON SCHEMA ${identifier(schema)} TO ${role}`);
+      if(category==='domain') await client.query(`GRANT EXECUTE ON FUNCTION ${identifier(schema)}.${deletionPredicate} TO ${role}`);
       for (const [table, columns] of Object.entries(validatorColumns[category])) {
         await client.query(`GRANT SELECT (${columns.map(identifier).join(",")}) ON ${identifier(schema)}.${identifier(table)} TO ${role}`);
       }

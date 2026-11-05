@@ -1,0 +1,42 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T23:38:30.941Z waited_ms=27
+Quiet suite window verified waited_ms=8 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-compatibility.test.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 1618[2mms[22m[39m
+[31m   [31m×[31m survivor status and detached thread contain no deleted linkage; detached send denied[39m[33m 1616[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compatibility.test.ts[2m > [22msurvivor status and detached thread contain no deleted linkage; detached send denied
+[31m[1mPrismaClientKnownRequestError[22m: 
+Invalid `prisma.$queryRawUnsafe()` invocation:
+
+
+Raw query failed. Code: `42501`. Message: `permission denied for function require_read_committed_v1`[39m
+[90m [2m❯[22m vn.handleRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:8640[22m[39m
+[90m [2m❯[22m vn.handleAndLogRequestError node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7929[22m[39m
+[90m [2m❯[22m vn.request node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m65:7636[22m[39m
+[90m [2m❯[22m a node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m99:6921[22m[39m
+[36m [2m❯[22m db.$transaction.maxWait src/server/transactions/kernel.ts:[2m51:5[22m[39m
+    [90m 49| [39m    // A pool default or the Prisma option below cannot attest actual …
+    [90m 50| [39m    // Missing/old schema fails closed; never fall back to cooperative…
+    [90m 51| [39m    await tx.$queryRawUnsafe('SELECT require_read_committed_v1()::text…
+    [90m   | [39m    [31m^[39m
+    [90m 52| [39m    [35mawait[39m tx[33m.[39m[34m$executeRawUnsafe[39m([32m"SET LOCAL lock_timeout='3s'"[39m)[33m;[39m
+    [90m 53| [39m    [35mawait[39m tx[33m.[39m[34m$executeRawUnsafe[39m([32m"SET LOCAL statement_timeout='10s'"[39m)[33m;[39m
+[90m [2m❯[22m Proxy._transactionWithCallback node_modules/.pnpm/@prisma+client@7.10.1_prisma@7.10.1_@types+node@26.6.5_@types+react-dom@19.3.0_@types+r_9f59e3e3f8ef27ef24ba8ef39dcd6be7/node_modules/@prisma/client/runtime/client.js:[2m99:4854[22m[39m
+[90m [2m❯[22m executeGuarded src/server/transactions/kernel.ts:[2m151:18[22m[39m
+[90m [2m❯[22m tests/db/lifecycle/deletion-compatibility.test.ts:[2m26:22[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m   Start at [22m 23:38:32
+[2m   Duration [22m 2.69s[2m (transform 621ms, setup 0ms, import 898ms, tests 1.62s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=4168

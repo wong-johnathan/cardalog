@@ -1,0 +1,39 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T12:01:18.927Z waited_ms=15
+Quiet suite window verified waited_ms=66 foreign_work_seen=false
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [31m❯[39m tests/unit/b8-retention-key-access.test.ts [2m([22m[2m8 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 37[2mms[22m[39m
+   [32m✓[39m G02-K01/K02/K07 pre-cutoff positive, equality and later replay deny without new decrypt[32m 10[2mms[22m[39m
+   [32m✓[39m G02-K03/K07 clock rollback across authority wait fails closed before decrypt[32m 2[2mms[22m[39m
+   [32m✓[39m G02-K07 no caller clock override on an externally labelled backend[32m 1[2mms[22m[39m
+   [32m✓[39m G02-K07 evidence binding is immutable across authority waits and foreign result denies[32m 3[2mms[22m[39m
+   [32m✓[39m G02-K03 waits crossing cutoff and lost/uncertain decrypt deny, wipe bytes, redact errors[32m 2[2mms[22m[39m
+   [32m✓[39m G02-K03 authority verification crossing cutoff cannot start decrypt; retry uses a fresh challenge[32m 2[2mms[22m[39m
+   [32m✓[39m G02-K07 clock outage and substituted bindings fail without decrypt; key_ref is not permission[32m 6[2mms[22m[39m
+[31m   [31m×[31m G02-K07 a cutoff observed during decrypt cannot be rewound on retry[39m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-orchestration.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-adapters.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K07 a cutoff observed during decrypt cannot be rewound on retry
+[31m[1mAssertionError[22m: expected "vi.fn()" to be called 1 times, but got 2 times[39m
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m85:26[22m[39m
+    [90m 83| [39m f[33m.[39m[34msetTime[39m(before)[33m;[39m
+    [90m 84| [39m await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ…
+    [90m 85| [39m [34mexpect[39m(f[33m.[39menvelope[33m.[39mopen)[33m.[39m[34mtoHaveBeenCalledTimes[39m([34m1[39m)[33m;[39m
+    [90m   | [39m                         [31m^[39m
+    [90m 86| [39m})[33m;[39m
+    [90m 87| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m18 passed[39m[22m[90m (19)[39m
+[2m   Start at [22m 12:01:19
+[2m   Duration [22m 703ms[2m (transform 325ms, setup 0ms, import 454ms, tests 85ms, environment 1ms)[22m
+
+Suite gate released total_duration_ms=1327

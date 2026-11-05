@@ -21,7 +21,7 @@ export async function database() {
   await c.query("COMMIT");
   return { c, schema, close: async () => { await c.query("ROLLBACK"); await c.query(`DROP SCHEMA "${schema}" CASCADE`); await c.query(`DROP SCHEMA "${schema}_guard" CASCADE`); await c.query(`DROP SCHEMA "${schema}_jobs" CASCADE`); await c.end(); } };
 }
-export async function seed(c: pg.Client, shared?: {seller:ReturnType<typeof randomUUID>;principal:ReturnType<typeof randomUUID>;name:string}) {
+export async function seed(c: pg.Client, shared?: {seller:ReturnType<typeof randomUUID>;principal:ReturnType<typeof randomUUID>;name:string}, cost: {cents:string|null;provenance:'UNKNOWN'|'RECORDED_ZERO'|'RECORDED'}={cents:'100',provenance:'RECORDED'}) {
   const ids = { seller: randomUUID(), buyer: randomUUID(), variant: randomUUID(), card: randomUUID(), printing: randomUUID(),
     lot: randomUUID(), listing: randomUUID(), reservation: randomUUID(), revision: randomUUID(), allocation: randomUUID(),
     principal: randomUUID(), receipt: randomUUID() };
@@ -49,11 +49,11 @@ export async function seed(c: pg.Client, shared?: {seller:ReturnType<typeof rand
   await c.query('INSERT INTO "Printing"(id,card_id,set_code,collector_number,language) VALUES ($1,$2,\'SET\',\'01a\',\'en\')', [ids.printing,ids.card]);
   await c.query('INSERT INTO "Variant" VALUES ($1,$2,\'NORMAL\',\'en\')', [ids.variant,ids.printing]);
   await c.query('INSERT INTO "StockVersion" VALUES ($1,$3,0),($2,$3,0)', [ids.seller,ids.buyer,ids.variant]);
-  await c.query('INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) VALUES ($1,$2,$3,\'NM\',5,100,\'RECORDED\',now(),$1)', [ids.lot,ids.seller,ids.variant]);
+  await c.query('INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) VALUES ($1,$2,$3,\'NM\',5,$4,$5,now(),$1)', [ids.lot,ids.seller,ids.variant,cost.cents,cost.provenance]);
   await c.query('INSERT INTO "Listing"(id,seller_id,variant_id,condition,quantity,unit_price_cents,status) VALUES ($1,$2,$3,\'NM\',0,150,\'ACTIVE\')', [ids.listing,ids.seller,ids.variant]);
   await c.query('INSERT INTO "Reservation"(id,listing_id,buyer_id,seller_id,variant_id,condition,quantity,agreed_unit_price_cents,status,sold_at,due_at,original_revision_id,current_revision_id,created_receipt_id) VALUES ($1,$2,$3,$4,$5,\'NM\',2,150,\'PENDING\',now(),now()+interval \'720 hours\',$6,$6,$7)', [ids.reservation,ids.listing,ids.buyer,ids.seller,ids.variant,ids.revision,ids.receipt]);
-  await c.query('INSERT INTO "ReservationRevision"(id,reservation_id,revision_no,quantity,agreed_unit_price_cents,effective_cost_total_cents,recorded_quantity,defaulted_quantity,actor_id,cause) VALUES ($1,$2,1,2,150,200,2,0,$3,\'RESERVE\')', [ids.revision,ids.reservation,ids.seller]);
-  await c.query('INSERT INTO "ReservationAllocation" VALUES ($1,$2,$3,$4,$5,$6,\'NM\',1,2,100,\'RECORDED\',100,false,0,0)', [ids.allocation,ids.reservation,ids.revision,ids.lot,ids.seller,ids.variant]);
+  await c.query('INSERT INTO "ReservationRevision"(id,reservation_id,revision_no,quantity,agreed_unit_price_cents,effective_cost_total_cents,recorded_quantity,defaulted_quantity,actor_id,cause) VALUES ($1,$2,1,2,150,2*coalesce($4::bigint,0),CASE WHEN $4::bigint IS NULL THEN 0 ELSE 2 END,CASE WHEN $4::bigint IS NULL THEN 2 ELSE 0 END,$3,\'RESERVE\')', [ids.revision,ids.reservation,ids.seller,cost.cents]);
+  await c.query('INSERT INTO "ReservationAllocation" VALUES ($1,$2,$3,$4,$5,$6,\'NM\',1,2,$7,$8,coalesce($7::bigint,0),$7::bigint IS NULL,0,0)', [ids.allocation,ids.reservation,ids.revision,ids.lot,ids.seller,ids.variant,cost.cents,cost.provenance]);
     await c.query("COMMIT"); return ids;
   } catch (error) { await c.query("ROLLBACK"); throw error; }
   finally {

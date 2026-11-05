@@ -1,0 +1,29 @@
+{
+  "app.deletion_ticket_v1(text,text,jsonb,jsonb)": {
+    "result": "boolean",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "1c39f49c76b4a777e5b4dc93fd21f4b0b4431982f82b3364db74dacc38fce8eb"
+  },
+  "app.listing_photo_remove_enqueue_v1(uuid,uuid[])": {
+    "result": "integer",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "176f8e8c21da7091c605350f821184e2d4963b0543f893a0d307a197a4a8267c"
+  },
+  "app.retention_authorize_object_cleanup_v1(uuid,uuid,bigint)": {
+    "result": "text",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "4df47173183e74f2d813f3a3e83b927e0325495ff2d42809818ffbfcd960caf5"
+  }
+}

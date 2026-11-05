@@ -1,0 +1,111 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T12:35:58.940Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [32m✓[39m tests/unit/b8-retention-orchestration.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [31m❯[39m tests/unit/b8-retention-key-access.test.ts [2m([22m[2m13 tests[22m[2m | [22m[31m6 failed[39m[2m)[22m[32m 64[2mms[22m[39m
+   [32m✓[39m G02-K01/K02/K07 pre-cutoff positive, equality and later replay deny without new decrypt[32m 11[2mms[22m[39m
+   [32m✓[39m G02-K03/K07 clock rollback across authority wait fails closed before decrypt[32m 3[2mms[22m[39m
+   [32m✓[39m G02-K07 no caller clock override on an externally labelled backend[32m 1[2mms[22m[39m
+   [32m✓[39m G02-K07 evidence binding is immutable across authority waits and foreign result denies[32m 5[2mms[22m[39m
+   [32m✓[39m G02-K03 waits crossing cutoff and lost/uncertain decrypt deny, wipe bytes, redact errors[32m 3[2mms[22m[39m
+   [32m✓[39m G02-K03 authority verification crossing cutoff cannot start decrypt; retry uses a fresh challenge[32m 3[2mms[22m[39m
+[31m   [31m×[31m G02-K07 clock outage and substituted bindings fail without decrypt; key_ref is not permission[39m[32m 17[2mms[22m[39m
+   [32m✓[39m G02-K07 a cutoff observed during decrypt cannot be rewound on retry[32m 2[2mms[22m[39m
+[31m   [31m×[31m G02-K07 complete read boundary redacts six dependency failures (NON_SECURITY_TEST_DOUBLE label is NON-SECURITY)[39m[32m 4[2mms[22m[39m
+[31m   [31m×[31m G02-K07 complete read boundary redacts six dependency failures (EXTERNAL_VERIFIED label is NON-SECURITY)[39m[32m 2[2mms[22m[39m
+[31m   [31m×[31m G02-K03/K07 denied equality after current wait persists across same-instance rewind and retry[39m[32m 7[2mms[22m[39m
+[31m   [31m×[31m G02-K03/K07 denied equality after verify wait persists across same-instance rewind and retry[39m[32m 2[2mms[22m[39m
+[31m   [31m×[31m G02-K07 failed authority wait also records current cutoff before denial[39m[32m 2[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-adapters.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 6 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K07 clock outage and substituted bindings fail without decrypt; key_ref is not permission
+[31m[1mAssertionError[22m: expected [Function] to throw error including 'RETAINED_READ_DENIED' but got 'INVALID_AUTHORITY_TIME'[39m
+
+Expected: [32m"RETAINED_READ_DENIED"[39m
+Received: [31m"INVALID_AUTHORITY_TIME"[39m
+
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m76:2[22m[39m
+    [90m 74| [39m }
+    [90m 75| [39m [35mconst[39m f[33m=[39m[34mfixture[39m()[33m;[39mf[33m.[39m[34msetTime[39m([32m'unknown-clock'[39m)[33m;[39m
+    [90m 76| [39m await expect(new RetentionService(f.repository,f.key,f.envelope,f.opt…
+    [90m   | [39m [31m^[39m
+    [90m 77| [39m [34mexpect[39m(f[33m.[39menvelope[33m.[39mopen)[33m.[39mnot[33m.[39m[34mtoHaveBeenCalled[39m()[33m;[39m
+    [90m 78| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K07 complete read boundary redacts six dependency failures (NON_SECURITY_TEST_DOUBLE label is NON-SECURITY)
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K07 complete read boundary redacts six dependency failures (EXTERNAL_VERIFIED label is NON-SECURITY)
+[31m[1mAssertionError[22m: key readiness: expected [Function] to throw error matching /^RETAINED_READ_DENIED$/ but got 'private dependency payload: key readi…'[39m
+
+[32m- Expected:[39m 
+/^RETAINED_READ_DENIED$/
+
+[31m+ Received:[39m 
+"private dependency payload: key readiness"
+
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m103:3[22m[39m
+    [90m101| [39m  // No fixture clock, including for EXTERNAL_VERIFIED-labelled fake r…
+    [90m102| [39m  const service=new RetentionService(repository,key,envelope,{allowNon…
+    [90m103| [39m  await expect(service.read(subject,id),source).rejects.toThrow(/^RETA…
+    [90m   | [39m  [31m^[39m
+    [90m104| [39m  if(source!=='open') expect(envelope.open,source).not.toHaveBeenCalle…
+    [90m105| [39m }
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K03/K07 denied equality after current wait persists across same-instance rewind and retry
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K03/K07 denied equality after verify wait persists across same-instance rewind and retry
+[31m[1mAssertionError[22m: promise resolved "Uint8Array[ 7 ]" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[32m- }[39m
+[31m+ Uint8Array [[39m
+[31m+   7,[39m
+[31m+ ][39m
+
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m114:39[22m[39m
+    [90m112| [39m await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ…
+    [90m113| [39m f[33m.[39mkey[33m.[39mcurrent[33m=[39mcurrent[33m;[39mf[33m.[39mkey[33m.[39mverify[33m=[39mverify[33m;[39mf[33m.[39m[34msetTime[39m(before)[33m;[39m
+    [90m114| [39m await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ…
+    [90m   | [39m                                      [31m^[39m
+    [90m115| [39m [34mexpect[39m(f[33m.[39menvelope[33m.[39mopen)[33m.[39mnot[33m.[39m[34mtoHaveBeenCalled[39m()[33m;[39m
+    [90m116| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K07 failed authority wait also records current cutoff before denial
+[31m[1mAssertionError[22m: expected [Function] to throw error matching /^RETAINED_READ_DENIED$/ but got 'private failed authority wait'[39m
+
+[32m- Expected:[39m 
+/^RETAINED_READ_DENIED$/
+
+[31m+ Received:[39m 
+"private failed authority wait"
+
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m121:2[22m[39m
+    [90m119| [39m f.key.current=async()=>{f.setTime(cutoff);throw new Error('private fa…
+    [90m120| [39m const service=new RetentionService(f.repository,f.key,f.envelope,f.op…
+    [90m121| [39m await expect(service.read(subject,id)).rejects.toThrow(/^RETAINED_REA…
+    [90m   | [39m [31m^[39m
+    [90m122| [39m f[33m.[39mkey[33m.[39mcurrent[33m=[39mcurrent[33m;[39mf[33m.[39m[34msetTime[39m(before)[33m;[39m
+    [90m123| [39m await expect(service.read(subject,id)).rejects.toThrow('RETAINED_READ…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[31m6 failed[39m[22m[2m | [22m[1m[32m18 passed[39m[22m[90m (24)[39m
+[2m   Start at [22m 12:35:59
+[2m   Duration [22m 774ms[2m (transform 337ms, setup 0ms, import 476ms, tests 109ms, environment 1ms)[22m
+
+Suite gate released total_duration_ms=1306

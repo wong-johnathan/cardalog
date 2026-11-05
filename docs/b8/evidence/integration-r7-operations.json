@@ -1,0 +1,40 @@
+{
+  "probes": [
+    {
+      "command": "node",
+      "args": [
+        "--version"
+      ],
+      "exit": 0,
+      "stdout": "v26.5.1\n",
+      "stderr": ""
+    },
+    {
+      "command": "docker",
+      "args": [
+        "version",
+        "--format",
+        "{{.Server.Version}}"
+      ],
+      "exit": 1,
+      "stdout": "\n",
+      "stderr": "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n"
+    },
+    {
+      "command": "/opt/data/home/.local/bin/docker-compose",
+      "args": [
+        "--file",
+        "compose.yaml",
+        "config",
+        "--quiet"
+      ],
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "worker_entry": "src/worker/index.ts is an unchanged no-op stub, not daemon/SLA evidence",
+  "standalone_emitted": true,
+  "image": "BLOCKED/NOT TESTED: no reachable Docker daemon; no install/start attempted",
+  "ci": "Partial local equivalent only; probe:db/browser/load/frozen install/image/remote exact-head CI NOT TESTED"
+}

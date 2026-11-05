@@ -1,0 +1,43 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-30T10:37:50.545Z waited_ms=23
+Quiet suite window verified waited_ms=164 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+{
+  "check": "001-024 populated upgrade versus fresh 001-025 catalogue",
+  "steps": [
+    {
+      "catalogue_parity": true,
+      "preserved_user_rows": 1,
+      "surfaces": [
+        "columns",
+        "constraints",
+        "functions",
+        "indexes",
+        "triggers",
+        "relations",
+        "namespaces",
+        "types",
+        "enums",
+        "default_acls"
+      ],
+      "counts": {
+        "columns": 557,
+        "constraints": 411,
+        "functions": 126,
+        "indexes": 147,
+        "triggers": 137,
+        "relations": 224,
+        "namespaces": 3,
+        "types": 166,
+        "enums": 21,
+        "default_acls": 0
+      }
+    },
+    {
+      "sensitivity_controls": 5,
+      "passed": true
+    }
+  ],
+  "exit": 0
+}
+Suite gate released total_duration_ms=3557

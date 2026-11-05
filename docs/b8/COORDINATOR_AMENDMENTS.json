@@ -1,0 +1,70 @@
+{
+  "revision": "b8-contract-r1",
+  "board": "cardalog",
+  "lead_task": "t_e91dc8aa",
+  "preserved_checkpoint": "b39c6483b9700faa7f28ae92fcd52d06e8f3f792",
+  "prerequisite_commit_source": "Exact docs/b8 contract commit recorded on lead task; verify each preallocated worktree HEAD equals that SHA before dispatch.",
+  "application_rule": "Coordinator-only updates, preserve original body/history and append authoritative addendum. Apply workspace+contract+edge changes before completing lead task or keep every affected card gated on an independent coordinator prerequisite. No new implementation cards. Read back exact targets and edges; do not rely on comments alone for dispatcher workspace safety.",
+  "common_addendum": "AUTHORITATIVE b8-contract-r1 / t_e91dc8aa: supersedes stale66e532f, shared b8-lifecycle workspace and missing representation clauses. Reuse preserved b39c6483b9700faa7f28ae92fcd52d06e8f3f792 sharing/export/key work. Start at exact contract commit in allocated isolated worktree. Read docs/b8/TASK_PLAN.md and IMPLEMENTATION_CONTRACT.md; original source documents are absolute /opt/data/cardalog-team/workspace/contracts/B8.md and handoffs/B8.md. Approved line221 optionA split/compaction is mandatory, not a new product choice. Only t_a2d9fb0f owns025/schema/shared SQL contracts; historical001-024 unchanged. No duplicate migration, neutral-party full private chain, local key backend, fake encryption, UI/config/remote/main changes.7200s/max2 deliberate local attempts. Handoff exact SHA, commands/exits/counts and implemented vs NON-SECURITY vs BLOCKED matrix. No B8/release acceptance from slice completion.",
+  "task_updates": [
+    {
+      "task_id": "t_aaa2b12f",
+      "assignee": "devbackend",
+      "workspace_kind": "dir",
+      "workspace_path": "/opt/data/cardalog-team/implementation/worktrees/b8-sharing-export",
+      "branch": "cardalog/b8-sharing-export",
+      "max_runtime_seconds": 7200,
+      "body_addendum": "RECOVERY/regression of existing b39 sharing/export, not reimplementation. Exact ownership/ACs/tests/DoD are docs/b8/TASK_PLAN.md t_aaa2b12f section. No lifecycle shared DTO/calendar/key or schema edits; new sharing tests separate from mixed lifecycle-boundaries suite. If no changes needed, return exact base SHA plus actual rerun evidence. No production UI work."
+    },
+    {
+      "task_id": "t_a2d9fb0f",
+      "assignee": "devbackend",
+      "workspace_kind": "dir",
+      "workspace_path": "/opt/data/cardalog-team/implementation/worktrees/b8-deletion",
+      "branch": "cardalog/b8-deletion",
+      "max_runtime_seconds": 7200,
+      "body_addendum": "SOLE025 schema/migration/shared contract owner under lead b8-contract-r1, including narrow B4/kernel/provisioner/body/ACL compatibility and retention bookkeeping table definitions. Implement guarded CounterpartAcquisition+CounterpartBusiness split, encrypted staging/final compartment, state machine and committed UTC deadline per IMPLEMENTATION_CONTRACT.md; no full-chain neutral copy or authority bypass. Reuse fence/run_id/lease_until. Publish exact repository method/table/interface contract and025-bearing clean SHA before dependent retention. Default unavailable authority/envelope cannot finalize real deletion."
+    },
+    {
+      "task_id": "t_718224c3",
+      "assignee": "devbackend",
+      "workspace_kind": "dir",
+      "workspace_path": "/opt/data/cardalog-team/implementation/worktrees/b8-retention",
+      "branch": "cardalog/b8-retention",
+      "max_runtime_seconds": 7200,
+      "body_addendum": "SERIAL AFTER t_a2d9fb0f: explicitly merge its exact025-bearing clean head. Own only key-deadline/envelope/retention/restore+retention workers/tests listed in TASK_PLAN.md. No migration/schema/provisioner/kernel/B4/shared DTO edits: route SQL defects to025 owner. Reuse existing unavailable backend and negative filesystem test; external journal/encryption/destruction remain unavailable unless actually authorized/tested. Test doubles NON-SECURITY only; final-launch/readiness must fail by default."
+    },
+    {
+      "task_id": "t_7cca9506",
+      "assignee": "techlead",
+      "workspace_kind": "dir",
+      "workspace_path": "/opt/data/cardalog-team/implementation/worktrees/b8-slice-integration",
+      "branch": "cardalog/b8-slice-integration",
+      "max_runtime_seconds": 7200,
+      "body_addendum": "Integrate exact B7 accepted test-only8aae5dbc5709bdbfcc4847853ffdc9ef562336e3 (not yet ancestor), then exact sharing, deletion025, retention heads in stated order with ancestry evidence.025 corrections return to sole owner, no second migration author. Own combined one-lock quiet-window gates, relevant worker/Docker/CI parity/backup-restore/rollback disposition and exact SHA handoff. No infra install/deploy. Details/commands/ACs in TASK_PLAN.md."
+    },
+    {
+      "task_id": "t_bcf7ecbc",
+      "assignee": "qa",
+      "workspace_kind": "dir",
+      "workspace_path": "/opt/data/cardalog-team/implementation/worktrees/b8-slice-qa",
+      "branch": "cardalog/b8-slice-qa",
+      "max_runtime_seconds": 7200,
+      "body_addendum": "Detach own worktree to exact integration SHA, independent verification only. Write /opt/data/cardalog-team/workspace/qa-r4/B8/TEST_REPORT.md or own attachment, NOT developer B8-INDEPENDENT-SLICES.md. No implementation/test/verify/generated repairs/deletions/commits. Verify contract matrix including both deletion directions, long-transaction cutoff, split raw privacy, final-launch unavailable denial. Original external key P1 and human gate remain blocked."
+    },
+    {
+      "task_id": "t_9ddc78e8",
+      "workspace_kind": "dir",
+      "workspace_path": "/opt/data/cardalog-team/implementation/worktrees/b8-lifecycle",
+      "branch": "cardalog/b8-lifecycle",
+      "body_addendum": "Root is continuation handoff, not another concurrent implementation writer. Preserve b39 and contract commit; after integration+QA explicitly merge exact accepted integrated continuation SHA, verify025 checksum/ancestry, update original B8-INDEPENDENT-SLICES.md with QA report reference/status matrix. Do not release F3 on partial b39/no025 and do not mark original B8/release accepted. All schema implementation belongs to t_a2d9fb0f."
+    }
+  ],
+  "add_edges": [
+    { "parent_id": "t_a2d9fb0f", "child_id": "t_718224c3" },
+    { "parent_id": "t_bcf7ecbc", "child_id": "t_e66cb97e" }
+  ],
+  "preserve_edges": "All existing implementation->integration->QA->root edges and original external-key/F3 gates. Never add root as parent of its own implementation ancestors.",
+  "human_gate": { "task_id": "t_e66cb97e", "status": "blocked", "assignee": null, "action": "LINK ONLY; never approve/complete/unblock or duplicate" },
+  "verification_required": ["Exact workspace/kind/assignee/body readback for all six cards", "Every allocated worktree real git worktree, clean, exact contract commit before first dispatch", "Deletion->retention dependency exists", "Existing blocked/unassigned release gate reused", "No implementation writer dispatched on b8-lifecycle during planning/amendments", "Native notification subscriptions not claimed configured by lead"]
+}

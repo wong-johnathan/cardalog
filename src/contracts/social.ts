@@ -25,7 +25,7 @@ export const SendMessageRequestSchema = z.strictObject({
   conversation_id: IdSchema, body: TextBodySchema, idempotency_key: IdempotencyKeySchema,
 });
 export const MarkReadRequestSchema = z.strictObject({
-  conversation_id: IdSchema, last_read_message_id: IdSchema, idempotency_key: IdempotencyKeySchema,
+  conversation_id: IdSchema, last_read_message_id: RawUuidSchema, idempotency_key: IdempotencyKeySchema,
 });
 
 export const MessageSchema = z.strictObject({
@@ -40,6 +40,37 @@ export const ThreadSchema = z.strictObject({
   conversation_id: IdSchema, listing_id: IdSchema, buyer_id: IdSchema, seller_id: IdSchema,
   unread_count: z.number().int().min(0), messages: z.array(MessageSchema),
 });
+
+// A detached owner projection is NOT an active Conversation with nullable
+// parties. It contains no deleted identity/listing join and cannot be sent to.
+export const DetachedMessageSchema = z.discriminatedUnion("author_kind", [
+  z.strictObject({
+    message_id: RawUuidSchema, conversation_id: IdSchema,
+    author_kind: z.literal("OWNER"), kind: MessageKindSchema,
+    body: TextBodySchema.nullable(), created_at: UtcInstantSchema,
+  }).refine((row) => row.kind === "SYSTEM" ? row.body === null : row.body !== null,
+    "Owner text requires a body; system events have no body"),
+  z.strictObject({
+    message_id: RawUuidSchema, conversation_id: IdSchema,
+    author_kind: z.literal("DELETED_COUNTERPARTY"), kind: z.literal("NEUTRAL"),
+    body: z.null(), created_at: UtcInstantSchema,
+  }),
+]);
+const DetachedThreadFields = {
+  state: z.literal("DETACHED_DELETED_COUNTERPARTY"), conversation_id: IdSchema,
+  owner_id: IdSchema, owner_role: z.enum(["BUYER", "SELLER"]), variant_id: IdSchema,
+  unread_count: z.number().int().min(0),
+};
+export const DetachedThreadSummarySchema = z.strictObject({
+  ...DetachedThreadFields, last_message_at: UtcInstantSchema.nullable(),
+});
+export const DetachedThreadSchema = z.strictObject({
+  ...DetachedThreadFields, messages: z.array(DetachedMessageSchema),
+}).refine((row) => row.messages.every((message) => message.conversation_id === row.conversation_id),
+  "Displayed messages must belong to this detached conversation");
+export type DetachedMessage = Readonly<z.infer<typeof DetachedMessageSchema>>;
+export type DetachedThreadSummary = Readonly<z.infer<typeof DetachedThreadSummarySchema>>;
+export type DetachedThread = Readonly<z.infer<typeof DetachedThreadSchema>>;
 
 // --- Trust: reviews / references ---------------------------------------------
 
@@ -77,6 +108,26 @@ export const ModerationActionSchema = z.strictObject({
   action: ModerationActionKindSchema, effect: z.string(), reason: z.string(),
   created_at: UtcInstantSchema,
 });
+export const ReportTargetSchema = z.discriminatedUnion("target_kind", [
+  z.strictObject({
+    target_kind: z.literal("MESSAGE"), message_id: RawUuidSchema, conversation_id: IdSchema,
+    listing_id: IdSchema, kind: MessageKindSchema, body: z.string().nullable(), created_at: UtcInstantSchema,
+  }),
+  z.strictObject({
+    target_kind: z.literal("LISTING"), listing_id: IdSchema, seller_id: IdSchema, variant_id: IdSchema,
+    condition: z.string(), quantity: z.number().int().min(0), unit_price_cents: z.string(), status: z.enum(["ACTIVE", "CLOSED"]),
+    photos: z.array(z.strictObject({ photo_id: IdSchema, image_url: z.string(), position: z.number().int().min(0).max(14), label: z.string() })),
+  }),
+  z.strictObject({
+    target_kind: z.literal("USER"), seller_id: IdSchema, display_name: z.string().min(1).max(256), verified: z.boolean(),
+    completed_review_count: z.number().int().min(0), completed_rating_sum: z.number().int().min(0), reference_count: z.number().int().min(0),
+  }),
+]);
+export const ReportDetailSchema = z.strictObject({
+  report: ReportSchema,
+  target: ReportTargetSchema,
+  actions: z.array(ModerationActionSchema),
+});
 
 export type EnquireRequest = Readonly<z.infer<typeof EnquireRequestSchema>>;
 export type SendMessageRequest = Readonly<z.infer<typeof SendMessageRequestSchema>>;
@@ -92,3 +143,5 @@ export type ReportRequest = Readonly<z.infer<typeof ReportRequestSchema>>;
 export type Report = Readonly<z.infer<typeof ReportSchema>>;
 export type ModerationActionRequest = Readonly<z.infer<typeof ModerationActionRequestSchema>>;
 export type ModerationAction = Readonly<z.infer<typeof ModerationActionSchema>>;
+export type ReportTarget = Readonly<z.infer<typeof ReportTargetSchema>>;
+export type ReportDetail = Readonly<z.infer<typeof ReportDetailSchema>>;

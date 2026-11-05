@@ -1,6 +1,7 @@
 import "server-only";
 import { ZodError } from "zod";
 import { ModerationActionRequestSchema, ReportRequestSchema } from "../../contracts/social";
+import { IdSchema } from "../../contracts/common";
 import type { ModerationService } from "./service";
 
 export type ModerationAction = "REPORT" | "REPORTS" | "ACT";
@@ -15,7 +16,14 @@ export async function handleModerationRequest(request: Request, action: Moderati
     if (request.method !== "GET" && (!origin || origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site")) return failure(403, "FORBIDDEN");
     const service = await deps.resolve(request);
     if (!service) return failure(401, "UNAUTHENTICATED");
-    if (action === "REPORTS") return response(200, { ok: true, data: await service.listReports() });
+    if (action === "REPORTS") {
+      const params = new URL(request.url).searchParams;
+      // Preserve the accepted B6 queue behavior for ignored expansion hints:
+      // only report_id selects the new bounded detail projection.
+      if (params.getAll("report_id").length > 1) return failure(422, "VALIDATION");
+      const reportId = params.get("report_id");
+      return response(200, { ok: true, data: reportId ? await service.listReports(IdSchema.parse(reportId)) : await service.listReports() });
+    }
     if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return failure(422, "VALIDATION");
     const body: unknown = await request.json().catch(() => null);
     const result = action === "REPORT"

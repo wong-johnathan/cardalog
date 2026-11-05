@@ -1,0 +1,353 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T18:53:42.519Z waited_ms=4
+Quiet suite window verified waited_ms=6 foreign_work_seen=false
+STEP node docs/b8/verify-prerequisites.mjs
+{
+  "head": "1528f2fe9fac8df49679bada925a828894837dcd",
+  "checkpoint": "b39c6483b9700faa7f28ae92fcd52d06e8f3f792",
+  "sources": {
+    "historical": "99f986d07e939eff966acfece0536dbc80310f1f",
+    "b7": "8aae5dbc5709bdbfcc4847853ffdc9ef562336e3",
+    "b5": "1eacf06d6c14fd541f66a334f4654e91b6039657",
+    "b6": "1edd058a2181e0e659cd5b485dfc7c3fa8deaebf"
+  },
+  "migrations": [
+    {
+      "ordinal": 1,
+      "path": "prisma/migrations/202610250001_initial/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "70acc37abaf39dc65a8869154a8f77abd1a0ff8d77959a845a9b03ee63cc9248",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 2,
+      "path": "prisma/migrations/202610250002_invariants/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "82a0cd5e9a3e809aa8f346793202e7db3fa5505bffb68af12186142f75dab70a",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 3,
+      "path": "prisma/migrations/202610250003_orm_composite_keys/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "1025892801d457f245f2d3d977083d95a00818b8029e8e76d17068232060a402",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 4,
+      "path": "prisma/migrations/202610250004_receipt_and_dependency_guards/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "dadaaef6df54a38dc79577b7e21454e9b9229b791fd85a09afac78a9bdbe71e7",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 5,
+      "path": "prisma/migrations/202610260005_writer_function_contract/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "3233924881e2fa0b63506ad550b653c2a8fd4e40c6a606c7d981eb541de510cd",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 6,
+      "path": "prisma/migrations/202610260006_transaction_admission/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "8ba86cf0b027f48063c546a7662e9229f10a6007ea8251c4dbd83086a2ff42d1",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 7,
+      "path": "prisma/migrations/202610260007_complete_admission/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "690a903df00ccf0e0ae90b39e2ccd4505b343628d0325e562f9fd31ea484f8b1",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 8,
+      "path": "prisma/migrations/202610260008_worker_fences/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "5f5a2e16a64c32df0cc832cf6bc24c0f0a9acafb07f929f7f8da1a12c4b966f3",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 9,
+      "path": "prisma/migrations/202610260009_review_corrections/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "0f550b75fd207153b77d905ce107ea23e6e31854b8785b9611d6992162837bfa",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 10,
+      "path": "prisma/migrations/202610260010_identity_bootstrap/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "aab7341c3f74d5f9362a47b03add4ee74c95d106ba62cfc8524a053118ecaf57",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 11,
+      "path": "prisma/migrations/202610260011_subject_bootstrap/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "c13c65e844dc3972f9b58020af260b5828f4a9b2ae4a7fab8915d1e98167a437",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 12,
+      "path": "prisma/migrations/202610260012_terminal_version_stages/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "6767adfa2d532b323425e45a31bdb5b6b2d23e44c8191a09c82fd944184e10b6",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 13,
+      "path": "prisma/migrations/202610260013_deal_foundation/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "17b44e38d0f41cfd927eaaf414a7b2cf2d19d9b9a7564b3abcb62521a6e0e70e",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 14,
+      "path": "prisma/migrations/202610260014_cost_foundation/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "04af3db420855fe8d0fa41092d30fbf73e14ef8f89d2829bef5507d5bdcab45e",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 15,
+      "path": "prisma/migrations/202610260015_cleanup_foundation/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "32d5183d159c99e1ab637b83312e2f9685d58fd64af1d2b022b5edda28d4be07",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 16,
+      "path": "prisma/migrations/202610260016_inventory_admission/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "2f0fd6c66e74c075dbdf4ab046d993b5baaf67975ac02bea20792780628d5115",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 17,
+      "path": "prisma/migrations/202610270017_deals_admission/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "6b00b49533194b18373f5952d5e06f1d3de3544d00a81583b5f6c6e346b617e5",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 18,
+      "path": "prisma/migrations/202610270018_auth_lifecycle/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "67051bc267a05065e3cbe6740aa066a74be415582ac71fbdd739e822a1a8824e",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 19,
+      "path": "prisma/migrations/202610270019_adjust_capacity_repair/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "cfbb0fab646712c45b2804e2a03e01852888eb1ecd0c6f8eb9b3ebb282478114",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 20,
+      "path": "prisma/migrations/202610270020_listingphoto_admission/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "5796415e634c1c9f5a385b4c7bba2b4073f74c47d8e0f65f3f04b6e538b01c8a",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 21,
+      "path": "prisma/migrations/202610270021_social_admission/migration.sql",
+      "source": "99f986d07e939eff966acfece0536dbc80310f1f",
+      "sha256": "07caf0fe162db06a18271867366e3842451600ea52154880388b34a95fc31623",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 22,
+      "path": "prisma/migrations/202610270022_ingestion_admission/migration.sql",
+      "source": "8aae5dbc5709bdbfcc4847853ffdc9ef562336e3",
+      "sha256": "28512f093ace048641285eb62347779b5f086e332a8e327b9071dcfc53bba1b4",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 23,
+      "path": "prisma/migrations/202610270023_photoupload_lifecycle/migration.sql",
+      "source": "1eacf06d6c14fd541f66a334f4654e91b6039657",
+      "sha256": "517b14733a8c83b3628754a806c8b6efd9064d8578d82d8bae8cd38a4d4453a8",
+      "byte_identical": true
+    },
+    {
+      "ordinal": 24,
+      "path": "prisma/migrations/202610280024_disable_cleanup_handover/migration.sql",
+      "source": "1edd058a2181e0e659cd5b485dfc7c3fa8deaebf",
+      "sha256": "f40e178b6fa9e31b46ea15b9162a6dce70cc12ca70e855996f14fa542b285ca9",
+      "byte_identical": true
+    }
+  ],
+  "status": "PASS",
+  "limitation": "Static ancestry and byte identity only; not migration/database/security execution. Accepted B7 test-only correction 8aae5db is a byte-source for 022, NOT an ancestor; original B7 f536fc8 is integrated."
+}
+RESULT exit=0
+STEP node_modules/.bin/prisma generate
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+
+✔ Generated Prisma Client (7.10.1) to ./src/server/generated/prisma in 839ms
+
+RESULT exit=0
+STEP node_modules/.bin/eslint . --max-warnings 0
+RESULT exit=0
+STEP node_modules/.bin/tsc --noEmit
+RESULT exit=0
+STEP node_modules/.bin/tsc -p tsconfig.worker.json
+RESULT exit=0
+STEP node_modules/.bin/vitest run --config vitest.config.ts
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [32m✓[39m tests/unit/auth/password.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 454[2mms[22m[39m
+ [32m✓[39m tests/unit/harness.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 375[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/suite-gate.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1229[2mms[22m[39m
+     [33m[2m✓[22m[39m detects real foreign heavy processes without classifying its own test ancestors [33m 364[2mms[22m[39m
+     [33m[2m✓[22m[39m holds an exclusive kernel lock, fails closed on bounded contention, and releases after failure [33m 432[2mms[22m[39m
+[90mstderr[2m | tests/unit/run-child.test.ts[2m > [22m[2masynchronous suite child lifecycle[2m > [22m[2mfails closed on spawn errors
+[22m[39mBLOCKED: child could not execute (ENOENT)
+
+ [32m✓[39m tests/unit/run-child.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 359[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/social-egress.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 196[2mms[22m[39m
+ [32m✓[39m tests/unit/listings/http.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 79[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/social-errors.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m tests/unit/catalogue/http.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 83[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/http.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 65[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/valuation-reference.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 60[2mms[22m[39m
+ [32m✓[39m tests/unit/sharing-export-http.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 70[2mms[22m[39m
+ [32m✓[39m tests/unit/social/guard-denial.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-deletion-projections.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 57[2mms[22m[39m
+ [32m✓[39m tests/unit/social/contracts.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 43[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/contracts.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/valuation.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m tests/unit/photos/s3.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/unit/catalogue/catalogue.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 53[2mms[22m[39m
+ [32m✓[39m tests/unit/common.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 83[2mms[22m[39m
+ [32m✓[39m tests/unit/catalogue/ingestion.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/unit/pg-frames.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m tests/unit/lifecycle-boundaries.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/unit/deals/contracts.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/social-boundary.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/logger.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m tests/unit/social/read-contract.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/unit/deals/accounting.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/service.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/redact.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/authorize.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/unit/inventory/mutations.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/oidc.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/email.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/config.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/cookie.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/listings/pricing.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/privacy/cache.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m tests/unit/auth/token.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32m✓[39m tests/unit/db.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/unit/disposable-postgres.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 7[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m40 passed[39m[22m[90m (40)[39m
+[2m      Tests [22m [1m[32m292 passed[39m[22m[90m (292)[39m
+[2m   Start at [22m 18:54:18
+[2m   Duration [22m 9.68s[2m (transform 2.06s, setup 0ms, import 6.46s, tests 3.75s, environment 11ms)[22m
+
+RESULT exit=0
+STEP node_modules/.bin/next build --webpack
+▲ Next.js 16.4.3 (webpack)
+✓ Running next.config.ts took 32ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 11.0s
+  Running TypeScript ...
+  Finished TypeScript in 4.8s ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/43) ...
+  Generating static pages using 2 workers (10/43) 
+  Generating static pages using 2 workers (21/43) 
+  Generating static pages using 2 workers (32/43) 
+✓ Generating static pages using 2 workers (43/43) in 579ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/account/preferences
+├ ƒ /api/analysis
+├ ƒ /api/auth/google/callback
+├ ƒ /api/auth/google/start
+├ ƒ /api/auth/logout
+├ ƒ /api/auth/password/change
+├ ƒ /api/auth/password/login
+├ ƒ /api/auth/password/register
+├ ƒ /api/auth/password/reset-confirm
+├ ƒ /api/auth/password/reset-request
+├ ƒ /api/auth/password/verify
+├ ƒ /api/auth/session
+├ ƒ /api/catalogue
+├ ƒ /api/catalogue/cards/[id]
+├ ƒ /api/catalogue/cards/[id]/history
+├ ƒ /api/catalogue/movers
+├ ƒ /api/catalogue/sets/[identity]
+├ ƒ /api/collection/keep
+├ ƒ /api/collection/lots
+├ ƒ /api/collection/lots/cost-preview
+├ ƒ /api/collection/preview
+├ ƒ /api/collection/reclassify
+├ ƒ /api/collection/remove
+├ ƒ /api/collection/trim
+├ ƒ /api/collection/valuation
+├ ƒ /api/export/csv
+├ ƒ /api/export/decklist
+├ ƒ /api/listings
+├ ƒ /api/listings/[id]
+├ ƒ /api/listings/bulk/commit
+├ ƒ /api/listings/bulk/preview
+├ ƒ /api/listings/bulk/status
+├ ƒ /api/messages/enquire
+├ ƒ /api/messages/read
+├ ƒ /api/messages/send
+├ ƒ /api/messages/thread
+├ ƒ /api/messages/threads
+├ ƒ /api/moderation/act
+├ ƒ /api/photos/finalize
+├ ƒ /api/photos/presign
+├ ƒ /api/references
+├ ƒ /api/reports
+├ ƒ /api/reviews
+├ ƒ /api/sharing
+├ ƒ /api/transactions/[id]/adjust
+├ ƒ /api/transactions/[id]/cancel
+├ ƒ /api/transactions/[id]/confirm
+├ ƒ /api/transactions/[id]/cost-correction
+├ ƒ /api/transactions/[id]/financial-correction
+├ ƒ /api/transactions/[id]/preview
+├ ƒ /api/transactions/preview
+├ ƒ /api/transactions/reserve
+└ ƒ /api/transactions/status
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+RESULT exit=0
+STEP node --test tests/lifecycle/key-deadline-checkpoint.mjs
+UNSAFE CANDIDATE CONFIRMED: backup key decrypted ciphertext after active key unlink. Irreversible expiry NOT PROVEN.
+✔ NEGATIVE EVIDENCE: unlink of active key does not destroy a backup copy (11.094468ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 88.868343
+RESULT exit=0
+STEP git diff --check
+RESULT exit=0
+Suite gate released total_duration_ms=100705

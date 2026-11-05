@@ -1,0 +1,73 @@
+import "server-only";
+import type { PrismaClient } from "../generated/prisma/client";
+import {
+  MarketplaceListingSchema, MarketplacePageSchema, MarketplaceQuerySchema,
+  type MarketplaceListing, type MarketplacePage,
+} from "../../contracts/listings";
+import { IdSchema } from "../../contracts/common";
+
+const ORDERS = {
+  price: 'l.unit_price_cents ASC,l.id ASC',
+  price_desc: 'l.unit_price_cents DESC,l.id ASC',
+  name: 'c.name ASC,l.id ASC',
+  name_desc: 'c.name DESC,l.id ASC',
+} as const;
+
+type MarketplaceRow = Omit<MarketplaceListing, "unit_price" | "seller" | "reference"> & {
+  seller_id: string;
+  unit_price_cents: string;
+  display_name: string; verified: boolean; completed_review_count: number; completed_rating_sum: number; reference_count: number;
+  reference_cents: string | null; reference_as_of: string | null; total_count: number;
+};
+
+export class MarketplaceReader {
+  constructor(private readonly db: Pick<PrismaClient, "$queryRawUnsafe">) {}
+
+  async browse(raw: unknown): Promise<MarketplacePage> {
+    return this.page(raw, null);
+  }
+
+  private async page(raw: unknown, listingId: string | null): Promise<MarketplacePage> {
+    const query = MarketplaceQuerySchema.parse(raw);
+    const offset = (query.page - 1) * query.page_size;
+    const rows = await this.db.$queryRawUnsafe<MarketplaceRow[]>(`
+      SELECT l.id listing_id,l.seller_id,l.variant_id,p.card_id,p.id printing_id,c.game_code::text game,c.name,p.set_code,p.collector_number,
+        v.language,v.finish,l.condition,l.quantity,l.unit_price_cents::text,l.location,l.note,
+        coalesce((SELECT jsonb_agg(jsonb_build_object('photo_id',lp.id,'image_url','/api/photos/'||lp.id::text,'position',lp.position,'label',lp.label) ORDER BY lp.position,lp.id)
+          FROM "ListingPhoto" lp WHERE lp.listing_id=l.id AND lp.finalized_at IS NOT NULL),'[]'::jsonb) photos,
+        up.display_name,
+        (u.google_sub IS NOT NULL OR EXISTS(SELECT 1 FROM "AuthToken" at WHERE at.user_id=u.id AND at.kind='VERIFY' AND at.consumed_at IS NOT NULL)) verified,
+        coalesce(tr.review_count,0)::int completed_review_count,coalesce(tr.rating_sum,0)::int completed_rating_sum,
+        (SELECT count(*)::int FROM "Reference" rf WHERE rf.subject_id=l.seller_id) reference_count,
+        pp.value_cents::text reference_cents,to_char(pp.as_of AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') reference_as_of,
+        count(*) OVER()::int total_count
+      FROM "Listing" l JOIN "Variant" v ON v.id=l.variant_id JOIN "Printing" p ON p.id=v.printing_id
+      JOIN "Card" c ON c.id=p.card_id JOIN "User" u ON u.id=l.seller_id JOIN "UserProfile" up ON up.user_id=u.id
+      LEFT JOIN LATERAL (SELECT count(rv.id)::int review_count,coalesce(sum(rv.rating),0)::int rating_sum FROM "Review" rv
+        JOIN "Reservation" rr ON rr.id=rv.reservation_id WHERE rr.seller_id=l.seller_id AND rr.status='COMPLETED') tr ON true
+      LEFT JOIN LATERAL (SELECT value_cents,as_of FROM "PricePoint" x WHERE x.variant_id=l.variant_id AND x.currency='USD' AND x.value_cents IS NOT NULL ORDER BY x.as_of DESC,x.source LIMIT 1) pp ON true
+      WHERE l.status='ACTIVE' AND l.quantity>0 AND ($1='ALL' OR c.game_code::text=$1) AND ($2='' OR c.name ILIKE '%'||$2||'%')
+        AND ($5::uuid IS NULL OR l.id=$5::uuid)
+      ORDER BY ${ORDERS[query.sort]} LIMIT $3::int OFFSET $4::int`, query.game, query.q, query.page_size, offset, listingId);
+    const projected = rows.map((row) => ({
+      listing_id: row.listing_id, variant_id: row.variant_id, card_id: row.card_id, printing_id: row.printing_id,
+      game: row.game, name: row.name, set_code: row.set_code, collector_number: row.collector_number,
+      language: row.language, finish: row.finish, condition: row.condition, quantity: row.quantity,
+      unit_price: { amount_cents: row.unit_price_cents, currency: "USD" as const }, location: row.location, note: row.note,
+      photos: row.photos,
+      seller: { seller_id: row.seller_id, display_name: row.display_name, verified: row.verified,
+        completed_review_count: row.completed_review_count, completed_rating_sum: row.completed_rating_sum, reference_count: row.reference_count },
+      reference: row.reference_cents && row.reference_as_of
+        ? { amount_cents: row.reference_cents, currency: "USD" as const, as_of: row.reference_as_of } : null,
+    }));
+    return MarketplacePageSchema.parse({ rows: projected, page: query.page, page_size: query.page_size, total: rows[0]?.total_count ?? 0 });
+  }
+
+  async read(rawListingId: string): Promise<MarketplaceListing> {
+    const listingId = IdSchema.parse(rawListingId);
+    const page = await this.page({ q: "", page: 1, page_size: 1, sort: "price" }, listingId);
+    const listing = page.rows[0];
+    if (!listing) throw new Error("NOT_FOUND");
+    return MarketplaceListingSchema.parse(listing);
+  }
+}

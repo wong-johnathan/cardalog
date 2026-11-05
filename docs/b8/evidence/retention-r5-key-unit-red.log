@@ -1,0 +1,100 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-11-04T11:56:53.059Z waited_ms=5
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-retention[39m
+
+ [32m✓[39m tests/unit/b8-retention-adapters.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/unit/b8-retention-orchestration.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [31m❯[39m tests/unit/b8-retention-key-access.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m4 failed[39m[2m)[22m[32m 31[2mms[22m[39m
+   [32m✓[39m G02-K01/K02/K07 pre-cutoff positive, equality and later replay deny without new decrypt[32m 11[2mms[22m[39m
+[31m   [31m×[31m G02-K03/K07 clock rollback across authority wait fails closed before decrypt[39m[32m 10[2mms[22m[39m
+[31m   [31m×[31m G02-K07 no caller clock override on an externally labelled backend[39m[32m 3[2mms[22m[39m
+[31m   [31m×[31m G02-K07 evidence binding is immutable across authority waits and foreign result denies[39m[32m 2[2mms[22m[39m
+[31m   [31m×[31m G02-K03 waits crossing cutoff and lost/uncertain decrypt deny, wipe bytes, redact errors[39m[32m 3[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 4 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K03/K07 clock rollback across authority wait fails closed before decrypt
+[31m[1mAssertionError[22m: promise resolved "Uint8Array[ 7 ]" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[32m- }[39m
+[31m+ Uint8Array [[39m
+[31m+   7,[39m
+[31m+ ][39m
+
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m34:93[22m[39m
+
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K07 no caller clock override on an externally labelled backend
+[31m[1mAssertionError[22m: promise resolved "{ …(8) }" instead of rejecting[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- Error {[39m
+[32m-   "message": "rejected promise",[39m
+[31m+ {[39m
+[31m+   "authority": "NON-SECURITY",[39m
+[31m+   "key_ref": "NON_SECURITY_TEST_DOUBLE",[39m
+[31m+   "nonce": "9daf11e8-700c-4c87-98c6-c394e2e9ca39",[39m
+[31m+   "observed_at": "2026-11-04T00:00:00.123455Z",[39m
+[31m+   "purge_at": "2026-11-04T00:00:00.123456Z",[39m
+[31m+   "signed_attestation": "NON-SECURITY",[39m
+[31m+   "status": "SCHEDULED_IRREVERSIBLE",[39m
+[31m+   "subject_id": "00000000-0000-4000-8000-000000000001",[39m
+[2m  }[22m
+
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m39:61[22m[39m
+    [90m 37| [39mtest('G02-K07 no caller clock override on an externally labelled backe…
+    [90m 38| [39m const f=fixture();const key={...f.key,evidence:'EXTERNAL_VERIFIED' as…
+    [90m 39| [39m await expect(requireCurrentDeadline(key,evidence,f.options)).rejects.…
+    [90m   | [39m                                                            [31m^[39m
+    [90m 40| [39m [34mexpect[39m(key[33m.[39mcurrent)[33m.[39mnot[33m.[39m[34mtoHaveBeenCalled[39m()[33m;[39m
+    [90m 41| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K07 evidence binding is immutable across authority waits and foreign result denies
+[31m[1mError[22m: RETAINED_READ_DENIED[39m
+[36m [2m❯[22m RetentionService.read src/server/lifecycle/retention.ts:[2m75:35[22m[39m
+    [90m 73| [39m   [35mawait[39m [34mrequireCurrentDeadline[39m([35mthis[39m[33m.[39mkey[33m,[39mevidence[33m,[39m[35mthis[39m[33m.[39moptions)[33m;[39m
+    [90m 74| [39m   [35mreturn[39m plaintext[33m;[39m
+    [90m 75| [39m  }[35mcatch[39m {plaintext[33m.[39m[34mfill[39m([34m0[39m)[33m;[39m[35mthrow[39m [35mnew[39m [33mError[39m([32m'RETAINED_READ_DENIED'[39m)[33m;[39m}
+    [90m   | [39m                                  [31m^[39m
+    [90m 76| [39m }
+    [90m 77| [39m}
+[90m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m45:2[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/unit/b8-retention-key-access.test.ts[2m > [22mG02-K03 waits crossing cutoff and lost/uncertain decrypt deny, wipe bytes, redact errors
+[31m[1mAssertionError[22m: expected [Function] to throw error including 'RETAINED_READ_DENIED' but got 'private backend payload'[39m
+
+Expected: [32m"RETAINED_READ_DENIED"[39m
+Received: [31m"private backend payload"[39m
+
+[36m [2m❯[22m tests/unit/b8-retention-key-access.test.ts:[2m56:2[22m[39m
+    [90m 54| [39m [34mexpect[39m(f[33m.[39mbytes)[33m.[39m[34mtoEqual[39m([35mnew[39m [33mUint8Array[39m([[34m0[39m]))[33m;[39m
+    [90m 55| [39m const fault=fixture();fault.envelope.open=async()=>{throw new Error('…
+    [90m 56| [39m await expect(new RetentionService(fault.repository,fault.key,fault.en…
+    [90m   | [39m [31m^[39m
+    [90m 57| [39m})[33m;[39m
+    [90m 58| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m2 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[31m4 failed[39m[22m[2m | [22m[1m[32m12 passed[39m[22m[90m (16)[39m
+[2m   Start at [22m 11:56:54
+[2m   Duration [22m 913ms[2m (transform 293ms, setup 0ms, import 423ms, tests 76ms, environment 1ms)[22m
+
+Suite gate released total_duration_ms=2884

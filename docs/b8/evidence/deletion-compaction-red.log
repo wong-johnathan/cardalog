@@ -1,0 +1,50 @@
+Waiting for exclusive suite gate (bounded 120s)
+Exclusive suite gate acquired at=2026-10-29T23:22:49.253Z waited_ms=4
+Quiet suite window verified waited_ms=7 foreign_work_seen=false
+Disposable PostgreSQL server_version_num=170006; loopback driver probe PASS
+
+[1m[46m RUN [49m[22m [36mv4.0.18 [39m[90m/opt/data/cardalog-team/implementation/worktrees/b8-deletion[39m
+
+ [31m❯[39m tests/db/lifecycle/deletion-compaction.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m3 failed[39m[2m)[22m[33m 1887[2mms[22m[39m
+[31m   [31m×[31m closed terminal compaction preserves independent seller counterpart truth[39m[33m 664[2mms[22m[39m
+[31m   [31m×[31m closed terminal compaction preserves independent buyer counterpart truth[39m[33m 611[2mms[22m[39m
+[31m   [31m×[31m missing envelope rolls back projection and checkpoint atomically[39m[33m 609[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 3 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compaction.test.ts[2m > [22mclosed terminal compaction preserves independent seller counterpart truth
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compaction.test.ts[2m > [22mclosed terminal compaction preserves independent buyer counterpart truth
+[31m[1merror[22m: subject ticket not consumed[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m fixture tests/db/lifecycle/deletion-compaction.test.ts:[2m14:15[22m[39m
+    [90m 12| [39m await db.c.query('INSERT INTO "Session" VALUES($1,$2,$3,clock_timesta…
+    [90m 13| [39m [35mawait[39m db[33m.[39mc[33m.[39m[34mquery[39m([32m'SELECT request_deletion_v1($1,$2)'[39m[33m,[39m[subject[33m,[39msid])[33m;[39m
+    [90m 14| [39m const lease=(await db.c.query('SELECT * FROM claim_subject_v1($1,60)'…
+    [90m   | [39m              [31m^[39m
+    [90m 15| [39m await db.c.query('SELECT deletion_disable_v1($1,$2,$3,0)',[subject,le…
+    [90m 16| [39m [35mreturn[39m {db[33m,[39mids[33m,[39msubject[33m,[39mlease}[33m;[39m
+[90m [2m❯[22m tests/db/lifecycle/deletion-compaction.test.ts:[2m19:10[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m tests/db/lifecycle/deletion-compaction.test.ts[2m > [22mmissing envelope rolls back projection and checkpoint atomically
+[31m[1merror[22m: subject ticket not consumed[39m
+[90m [2m❯[22m node_modules/.pnpm/pg@8.23.1/node_modules/pg/lib/client.js:[2m694:17[22m[39m
+[36m [2m❯[22m fixture tests/db/lifecycle/deletion-compaction.test.ts:[2m14:15[22m[39m
+    [90m 12| [39m await db.c.query('INSERT INTO "Session" VALUES($1,$2,$3,clock_timesta…
+    [90m 13| [39m [35mawait[39m db[33m.[39mc[33m.[39m[34mquery[39m([32m'SELECT request_deletion_v1($1,$2)'[39m[33m,[39m[subject[33m,[39msid])[33m;[39m
+    [90m 14| [39m const lease=(await db.c.query('SELECT * FROM claim_subject_v1($1,60)'…
+    [90m   | [39m              [31m^[39m
+    [90m 15| [39m await db.c.query('SELECT deletion_disable_v1($1,$2,$3,0)',[subject,le…
+    [90m 16| [39m [35mreturn[39m {db[33m,[39mids[33m,[39msubject[33m,[39mlease}[33m;[39m
+[90m [2m❯[22m tests/db/lifecycle/deletion-compaction.test.ts:[2m35:27[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m3 failed[39m[22m[90m (3)[39m
+[2m   Start at [22m 23:22:50
+[2m   Duration [22m 2.32s[2m (transform 125ms, setup 0ms, import 218ms, tests 1.89s, environment 0ms)[22m
+
+Suite gate released total_duration_ms=3707
