@@ -15,12 +15,15 @@ export interface PhysicalCleanupBackend extends AuthorityDependency {
 }
 const unavailable=async():Promise<never>=>{throw new Error('PHYSICAL_CLEANUP_UNAVAILABLE');};
 export const unavailablePhysicalCleanupBackend:PhysicalCleanupBackend=Object.freeze({evidence:'UNAVAILABLE',readiness:unavailable,remove:unavailable,verify:unavailable});
-export async function runPhysicalCleanupBatch(repository:Pick<PgRetentionRepository,'claimCleanup'|'finishCleanup'>,
+export async function runPhysicalCleanupBatch(repository:Pick<PgRetentionRepository,'claimCleanup'|'finishCleanup'> & Partial<Pick<PgRetentionRepository,'authorizeObjectCleanup'>>,
  backend:PhysicalCleanupBackend=unavailablePhysicalCleanupBackend,limit=100,options:AuthorityOptions={}) {
  batchLimit(limit);await requireAuthorityDependency(backend,options);
  const jobs=await repository.claimCleanup(limit);let completed=0,failed=0;
  for(const job of jobs) {
   try {
+   if(job.kind==='OBJECT') {
+    if(!repository.authorizeObjectCleanup || await repository.authorizeObjectCleanup(job)!==job.opaque_ref) throw new Error('INVALID_CLEANUP_AUTHORIZATION');
+   }
    const nonce=randomUUID();const receipt=await backend.remove(job,nonce);
    if(receipt.id!==job.id || receipt.kind!==job.kind || receipt.opaque_ref!==job.opaque_ref || receipt.nonce!==nonce || receipt.deleted!==true || typeof receipt.proof!=='string' || !receipt.proof || (await backend.verify(receipt,job,nonce))!==true) throw new Error('INVALID_CLEANUP_RECEIPT');
    const now=deadlineMicros(authorityNow(options)),observed=deadlineMicros(receipt.observed_at);
@@ -29,7 +32,7 @@ export async function runPhysicalCleanupBatch(repository:Pick<PgRetentionReposit
   } catch(error) {
    // Lost ACK recovery is idempotent same-job redelivery after SQL lease expiry.
    // Never infer physical deletion from expiry or include transport errors/PII.
-   await repository.finishCleanup(job,false,error instanceof Error && error.message==='INVALID_CLEANUP_RECEIPT'?'INVARIANT_FAILURE':'TRANSIENT');failed++;
+   await repository.finishCleanup(job,false,error instanceof Error && ['INVALID_CLEANUP_RECEIPT','INVALID_CLEANUP_AUTHORIZATION'].includes(error.message)?'INVARIANT_FAILURE':'TRANSIENT');failed++;
   }
  }
  return {claimed:jobs.length,completed,failed,evidence:backend.evidence};

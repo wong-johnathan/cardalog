@@ -9,8 +9,9 @@ test('seeded 001-024 upgrade to 025 preserves terminal business bytes and instal
  const c=new pg.Client({connectionString:process.env.TEST_DATABASE_URL});await c.connect();const schema=`test_${randomUUID().replaceAll('-','')}`;
  try {
   await c.query(`CREATE SCHEMA "${schema}"`);await c.query(`SET search_path="${schema}"`);
-  const migrations=(await readdir('prisma/migrations')).filter(n=>!n.includes('.')).sort();expect(migrations).toHaveLength(25);
-  for(const name of migrations.slice(0,24)) await c.query(await readFile(`prisma/migrations/${name}/migration.sql`,'utf8'));
+  const migrations=(await readdir('prisma/migrations')).filter(n=>!n.includes('.')).sort();
+  const through025=migrations.filter(n=>n.slice(8,12)<='0025');expect(through025).toHaveLength(25);
+  for(const name of through025.slice(0,24)) await c.query(await readFile(`prisma/migrations/${name}/migration.sql`,'utf8'));
   const ids=await seed(c);
   // Migrator-only synthetic history, never runtime authority. Restore all
   // admission gates before the upgrade, just like the shared schema fixture.
@@ -22,9 +23,9 @@ test('seeded 001-024 upgrade to 025 preserves terminal business bytes and instal
   const snapshot=async()=>{
    const result:Record<string,unknown>={};for(const table of ['User','Lot','Reservation','ReservationRevision','ReservationAllocation','Transfer','SaleAllocation','LedgerEntry','MutationReceipt']) result[table]=(await c.query(`SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text) rows FROM "${table}" t`)).rows[0].rows;return result;
   };
-  const before=await snapshot();await c.query(await readFile(`prisma/migrations/${migrations[24]}/migration.sql`,'utf8'));expect(await snapshot()).toEqual(before);
+  const before=await snapshot();await c.query(await readFile(`prisma/migrations/${through025[24]}/migration.sql`,'utf8'));expect(await snapshot()).toEqual(before);
   expect((await c.query(`SELECT to_regprocedure('deletion_project_v1(uuid,uuid,bigint,bigint,integer,jsonb)') IS NOT NULL installed`)).rows[0].installed).toBe(true);
-  for(const signature of [...deletionEntries,...deletionInternals]) {
+  for(const signature of [...deletionEntries.filter((signature)=>!signature.startsWith('listing_photo_remove_enqueue_v1')&&!signature.startsWith('retention_authorize_object_cleanup_v1')),...deletionInternals]) {
    expect((await c.query('SELECT to_regprocedure($1) IS NOT NULL installed',[signature])).rows[0].installed,signature).toBe(true);
   }
   for(const table of ['RetentionReadAudit','RetentionInventorySeal','RestoreSuppression']) {

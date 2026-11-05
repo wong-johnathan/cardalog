@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
-import { photosFixture } from "./fixture";
+import { historicalPhotosFixture } from "./historical-fixture";
 import { executeGuarded } from "../../../src/server/transactions/kernel";
 import type { Tx } from "../../../src/server/transactions/locks";
 
@@ -11,7 +11,7 @@ vi.mock("server-only", () => ({}));
 // All mutation attempts use the restricted LOGIN and installed LISTING recipe.
 test("001-024 full-capacity photo permutation has no legal temporary slot or identity-preserving reinsertion", async () => {
   const photoIds = Array.from({ length: 15 }, () => randomUUID());
-  const f = await photosFixture({ seed: async (c, ids) => {
+  const f = await historicalPhotosFixture({ seed: async (c, ids) => {
     for (const [position, id] of photoIds.entries()) {
       await c.query('INSERT INTO "ListingPhoto"(id,listing_id,object_key,position,label,finalized_at) VALUES ($1,$2,$3,$4,$5,now())',
         [id, ids.listing, `fixture-final-${id}`, position, `photo-${position}`]);

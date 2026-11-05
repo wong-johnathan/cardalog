@@ -35,7 +35,7 @@ export async function provisionDeletionOwner(c:pg.Client,schema:string,owner:str
   await c.query(`REVOKE CREATE ON SCHEMA ${a} FROM ${r}`);
   await c.query(`GRANT USAGE ON SCHEMA ${g},${j} TO ${r}`);
   await c.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON ${g}.deletion_context TO ${r}`);
-  await c.query(`GRANT SELECT ON ${g}.context,${g}.command,${j}.context TO ${r}`);
+  await c.query(`GRANT SELECT ON ${g}.context,${g}.command,${g}.member_row,${j}.context TO ${r}`);
   await c.query(`GRANT SELECT,INSERT ON ${j}.subject_capability TO ${r}`);
   await c.query(`GRANT EXECUTE ON FUNCTION ${a}.${deletionPredicate} TO ${r}`);
   await c.query(`GRANT EXECUTE ON FUNCTION ${a}.valid_cost(bigint,${a}."CostProvenance") TO ${r}`);
@@ -46,11 +46,11 @@ export async function provisionDeletionOwner(c:pg.Client,schema:string,owner:str
    for(const op of ops) await c.query(`GRANT ${op}${op==='DELETE'?'':`(${cols})`} ON ${a}.${q(table)} TO ${r}`);
   }
   // Lock acquisition needs UPDATE privilege, not broad UPDATE of business truth.
-  for(const table of ['Listing','Reservation','StockVersion','CounterpartConversation']) await c.query(`GRANT UPDATE(${q(table==='StockVersion'?'version':'id')}) ON ${a}.${q(table)} TO ${r}`);
+  for(const table of ['Listing','ListingPhoto','Reservation','StockVersion','CounterpartConversation']) await c.query(`GRANT UPDATE(${q(table==='StockVersion'?'version':'id')}) ON ${a}.${q(table)} TO ${r}`);
   const acl=await c.query<{rel:string;col:string;read:boolean;insert:boolean;update:boolean;del:boolean;broad:boolean}>(`SELECT cl.relname rel,att.attname col,has_column_privilege($1,cl.oid,att.attnum,'SELECT') read,has_column_privilege($1,cl.oid,att.attnum,'INSERT') insert,has_column_privilege($1,cl.oid,att.attnum,'UPDATE') update,has_table_privilege($1,cl.oid,'DELETE') del,has_table_privilege($1,cl.oid,'SELECT,INSERT,UPDATE,TRUNCATE,REFERENCES,TRIGGER') broad FROM pg_class cl JOIN pg_namespace n ON n.oid=cl.relnamespace JOIN pg_attribute att ON att.attrelid=cl.oid AND att.attnum>0 AND NOT att.attisdropped WHERE n.nspname=$2 AND cl.relkind IN ('r','v')`,[owner,schema]);
   for(const row of acl.rows) {
    const ops=deletionWrites[row.rel]??[];
-   const lockColumn=['Listing','Reservation','CounterpartConversation'].includes(row.rel)?'id':row.rel==='StockVersion'?'version':null;
+   const lockColumn=['Listing','ListingPhoto','Reservation','CounterpartConversation'].includes(row.rel)?'id':row.rel==='StockVersion'?'version':null;
    if(row.broad || row.read!==(row.rel in deletionWrites) || row.insert!==ops.includes('INSERT') || row.update!==(ops.includes('UPDATE')||row.col===lockColumn) || row.del!==ops.includes('DELETE')) throw new Error('DELETION_ACL_DRIFT');
   }
   await c.query('COMMIT');

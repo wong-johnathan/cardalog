@@ -118,4 +118,31 @@ describe("B6 social (MESSAGE/TRUST/REPORT/MODERATION recipes)", () => {
       expect(sessions.rows[0].n).toBe(0);
     } finally { await f.close(); }
   });
+
+  test("operator report detail returns only the selected message", async () => {
+    const f = await socialFixture();
+    try {
+      const conversation = await f.buyerMessages.enquire({ listing_id: f.ids.listing, idempotency_key: "detail-thread" });
+      const selected = await f.buyerMessages.send({ conversation_id: conversation.current.conversation_id, body: "selected body", idempotency_key: "detail-selected" });
+      await f.sellerMessages.send({ conversation_id: conversation.current.conversation_id, body: "neighbor body", idempotency_key: "detail-neighbor" });
+      const report = await f.buyerModeration.createReport({ target_kind: "MESSAGE", target_id: selected.accepted.resource_id, reason: "selected report", idempotency_key: "detail-report" });
+      const detail = await f.operatorModeration.listReports(report.current.report_id);
+      expect(detail.target).toMatchObject({ target_kind: "MESSAGE", message_id: selected.accepted.resource_id, body: "selected body" });
+      expect(JSON.stringify(detail)).not.toContain("neighbor body");
+      expect(detail.actions).toEqual([]);
+      await expect(f.buyerModeration.listReports(report.current.report_id)).rejects.toThrow("FORBIDDEN");
+    } finally { await f.close(); }
+  });
+
+  test("operator listing report detail reloads persisted report-scoped audit", async () => {
+    const f = await socialFixture();
+    try {
+      const report = await f.buyerModeration.createReport({ target_kind: "LISTING", target_id: f.ids.listing, reason: "listing report", idempotency_key: "audit-report" });
+      const action = await f.operatorModeration.act({ report_id: report.current.report_id, action: "HIDE_LISTING", reason: "hide", idempotency_key: "audit-action" });
+      const detail = await f.operatorModeration.listReports(report.current.report_id);
+      expect(detail.target).toMatchObject({ target_kind: "LISTING", listing_id: f.ids.listing, seller_id: f.ids.seller });
+      expect(detail.actions).toEqual([action.current]);
+      for (const forbidden of ["unit_cost", "lot", "contact", "email", "token", "message"]) expect(JSON.stringify(detail)).not.toContain(forbidden);
+    } finally { await f.close(); }
+  });
 });

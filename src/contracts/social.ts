@@ -108,6 +108,26 @@ export const ModerationActionSchema = z.strictObject({
   action: ModerationActionKindSchema, effect: z.string(), reason: z.string(),
   created_at: UtcInstantSchema,
 });
+export const ReportTargetSchema = z.discriminatedUnion("target_kind", [
+  z.strictObject({
+    target_kind: z.literal("MESSAGE"), message_id: RawUuidSchema, conversation_id: IdSchema,
+    listing_id: IdSchema, kind: MessageKindSchema, body: z.string().nullable(), created_at: UtcInstantSchema,
+  }),
+  z.strictObject({
+    target_kind: z.literal("LISTING"), listing_id: IdSchema, seller_id: IdSchema, variant_id: IdSchema,
+    condition: z.string(), quantity: z.number().int().min(0), unit_price_cents: z.string(), status: z.enum(["ACTIVE", "CLOSED"]),
+    photos: z.array(z.strictObject({ photo_id: IdSchema, image_url: z.string(), position: z.number().int().min(0).max(14), label: z.string() })),
+  }),
+  z.strictObject({
+    target_kind: z.literal("USER"), seller_id: IdSchema, display_name: z.string().min(1).max(256), verified: z.boolean(),
+    completed_review_count: z.number().int().min(0), completed_rating_sum: z.number().int().min(0), reference_count: z.number().int().min(0),
+  }),
+]);
+export const ReportDetailSchema = z.strictObject({
+  report: ReportSchema,
+  target: ReportTargetSchema,
+  actions: z.array(ModerationActionSchema),
+});
 
 export type EnquireRequest = Readonly<z.infer<typeof EnquireRequestSchema>>;
 export type SendMessageRequest = Readonly<z.infer<typeof SendMessageRequestSchema>>;
@@ -123,3 +143,5 @@ export type ReportRequest = Readonly<z.infer<typeof ReportRequestSchema>>;
 export type Report = Readonly<z.infer<typeof ReportSchema>>;
 export type ModerationActionRequest = Readonly<z.infer<typeof ModerationActionRequestSchema>>;
 export type ModerationAction = Readonly<z.infer<typeof ModerationActionSchema>>;
+export type ReportTarget = Readonly<z.infer<typeof ReportTargetSchema>>;
+export type ReportDetail = Readonly<z.infer<typeof ReportDetailSchema>>;

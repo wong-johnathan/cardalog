@@ -6,6 +6,7 @@ import { hashOpaqueToken } from "../auth/token";
 import { PhotosService, PHOTO_MAX_BYTES, type FetchedObject } from "./service";
 import { handlePhotosRequest, type PhotosAction } from "./http";
 import { presignConditionalCopy, type PresignConfig } from "./s3";
+import { handlePhotoRead } from "./read";
 
 let runtime: { db: PrismaClient; key: Buffer; s3: PresignConfig } | undefined;
 export function getRuntime() {
@@ -30,7 +31,7 @@ export function getRuntime() {
 // Bounded streaming fetch: the object is read as a stream with a hard byte cap
 // (never a fully-buffered unbounded arrayBuffer). Returns the bytes, the
 // content-derived ETag (the storage-layer version binding), and the exact size.
-async function fetchObject(endpoint: string, bucket: string, key: string): Promise<FetchedObject | null> {
+export async function fetchObject(endpoint: string, bucket: string, key: string): Promise<FetchedObject | null> {
   const res = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${key}`);
   if (!res.ok) return null;
   const etag = res.headers.get("etag") ?? "";
@@ -94,4 +95,20 @@ export function photosRoute(request: Request, action: PhotosAction) {
     const actor = await resolvePhotosActor(db, req);
     return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k), (source, final, etag, size) => promoteObject(s3, source, final, etag, size), (k) => deleteObject(s3.endpoint, s3.bucket, k)) : null;
   } });
+}
+
+export function photoReadRoute(request: Request, photoId: string) {
+  const { db, s3 } = getRuntime();
+  return handlePhotoRead(request, photoId, {
+    resolve: async (req, id) => {
+      const actor = await resolvePhotosActor(db, req);
+      const [row] = await db.$queryRawUnsafe<{ object_key: string; is_public: boolean; is_owner: boolean }[]>(
+        `SELECT p.object_key,(l.status='ACTIVE') is_public,(l.seller_id=$2::uuid) is_owner
+         FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id
+         WHERE p.id=$1::uuid AND p.finalized_at IS NOT NULL`, id, actor?.user_id ?? null,
+      );
+      return row ? { key: row.object_key, public: row.is_public, owner: row.is_owner } : null;
+    },
+    fetch: async (objectKey) => (await fetchObject(s3.endpoint, s3.bucket, objectKey))?.bytes ?? null,
+  });
 }

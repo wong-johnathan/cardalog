@@ -4,15 +4,16 @@ import type { PrismaClient } from "../generated/prisma/client";
 import { executeGuarded } from "../transactions/kernel";
 import type { LockPlan, Tx } from "../transactions/locks";
 import {
-  PhotoFinalizeRequestSchema, PhotoPresignRequestSchema,
+  PhotoFinalizeRequestSchema, PhotoPresignRequestSchema, PhotoSaveRequestSchema,
   type PhotoFinalizeRequest, type PhotoFinalizeResult, type PhotoPresign,
-  type PhotoPresignRequest, type ListingPhoto,
+  type PhotoPresignRequest, type ListingPhoto, type PhotoSaveRequest, type PhotoSaveResult,
 } from "../../contracts/listings";
 import { sniffImageMime } from "../listings/pricing";
 import { presignPut, PRESIGN_TTL_SECONDS, type PresignConfig } from "./s3";
 
 export const PHOTO_PRESIGN_COMMAND = "ListingPhotoPresign.v1";
 export const PHOTO_FINALIZE_COMMAND = "ListingPhotoFinalize.v1";
+export const PHOTO_SAVE_COMMAND = "ListingPhotosSave.v1";
 const MAX_PHOTOS = 15;
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 // Short-lived upload capability TTL (named constant, not scattered). A presigned
@@ -102,10 +103,10 @@ export class PhotosService {
     return MAX_PHOTOS; // unreachable: count check runs first
   }
   private async photosOf(tx: Tx, listingId: string): Promise<ListingPhoto[]> {
-    const rows = await tx.$queryRawUnsafe<{ id: string; object_key: string; position: number; label: string }[]>(
-      'SELECT id,object_key,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY position', listingId,
+    const rows = await tx.$queryRawUnsafe<{ id: string; position: number; label: string }[]>(
+      'SELECT id,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY position', listingId,
     );
-    return rows.map((r) => ({ photo_id: r.id, object_key: r.object_key, position: r.position, label: r.label }));
+    return rows.map((r) => ({ photo_id: r.id, image_url: `/api/photos/${r.id}`, position: r.position, label: r.label }));
   }
 
   // presign creates the photo row (pending capability) under the guarded kernel.
@@ -160,7 +161,7 @@ export class PhotosService {
         const finalizeToken = this.sign(token);
         const put = presignPut(this.s3, token.object_key, input.content_type, input.size_bytes, Date.now(), PRESIGN_TTL_SECONDS);
         return {
-          photo_id: row.id, listing_id: row.listing_id, object_key: token.object_key,
+          photo_id: row.id, listing_id: row.listing_id,
           upload_url: put.url, upload_method: "PUT" as const, content_type: input.content_type,
           position: row.position, label: row.label,
           finalize_token: finalizeToken, expires_at: row.upload_token_expires_at!.toISOString(),
@@ -282,6 +283,53 @@ export class PhotosService {
     if (!frozen || frozen.etag !== row.etag || frozen.size !== Number(row.byte_size)) throw new Error("PHOTO_OVERWRITE");
     const photos = await this.db.$transaction((tx) => this.photosOf(tx, token.listing_id), { isolationLevel: "RepeatableRead" });
     return { listing_id: token.listing_id, photos };
+  }
+
+  async save(listingId: string, raw: PhotoSaveRequest): Promise<PhotoSaveResult> {
+    const input = PhotoSaveRequestSchema.parse(raw);
+    const result = await executeGuarded(this.db, {
+      command: PHOTO_SAVE_COMMAND,
+      schema: PhotoSaveRequestSchema,
+      identity: { kind: "USER", ...this.actor },
+      discover: () => this.plan(listingId),
+      authorize: (tx) => this.authorize(tx),
+      validateNew: async (tx) => {
+        await this.requireVerifiedSeller(tx);
+        const [listing] = await tx.$queryRawUnsafe<{ version: number; status: string }[]>(
+          'SELECT version,status FROM "Listing" WHERE id=$1::uuid AND seller_id=$2::uuid', listingId, this.actor.user_id);
+        if (!listing || listing.status !== "ACTIVE") throw new Error("NOT_FOUND");
+        if (listing.version !== input.expected_version) throw new Error("PREVIEW_STALE");
+        const [pending] = await tx.$queryRawUnsafe<{ n: number }[]>('SELECT count(*)::int n FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NULL', listingId);
+        if ((pending?.n ?? 0) !== 0) throw new Error("PHOTO_PENDING");
+        const rows = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY id', listingId);
+        const current = new Set(rows.map((row) => row.id));
+        if (input.photos.some((photo) => !current.has(photo.photo_id))) throw new Error("PHOTO_SET_MISMATCH");
+      },
+      mutate: async (tx) => {
+        const desiredIds = input.photos.map((photo) => photo.photo_id);
+        const labels = input.photos.map((photo) => photo.label);
+        const removed = await tx.$queryRawUnsafe<{ id: string }[]>(
+          'SELECT id FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL AND NOT (id=ANY($2::uuid[])) ORDER BY id', listingId, desiredIds);
+        if (removed.length) {
+          const [count] = await tx.$queryRawUnsafe<{ n: number }[]>('SELECT listing_photo_remove_enqueue_v1($1::uuid,$2::uuid[]) n', listingId, removed.map((row) => row.id));
+          if (count?.n !== removed.length) throw new Error("PHOTO_REMOVE_FAILED");
+        }
+        if (desiredIds.length) {
+          const changed = await tx.$executeRawUnsafe(`UPDATE "ListingPhoto" p SET position=m.ordinal::int-1,label=m.label
+            FROM unnest($1::uuid[],$2::text[]) WITH ORDINALITY m(id,label,ordinal)
+            WHERE p.id=m.id AND p.listing_id=$3::uuid AND p.finalized_at IS NOT NULL`, desiredIds, labels, listingId);
+          if (changed !== desiredIds.length) throw new Error("PHOTO_SET_MISMATCH");
+        }
+        const rows = await tx.$queryRawUnsafe<{ version: number; variant_id: string }[]>(
+          'UPDATE "Listing" SET version=version+1 WHERE id=$1::uuid AND seller_id=$2::uuid AND version=$3::bigint AND status=\'ACTIVE\' RETURNING version,variant_id',
+          listingId, this.actor.user_id, input.expected_version);
+        if (!rows.length) throw new Error("PREVIEW_STALE");
+        await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, rows[0]!.variant_id);
+        return { resource_kind: "Listing", resource_id: listingId, result_version: rows[0]!.version, outcome: "ACCEPTED" };
+      },
+      project: async (tx, accepted) => ({ listing_id: listingId, version: accepted.result_version, photos: await this.photosOf(tx, listingId) }),
+    }, input.idempotency_key, input);
+    return result.current;
   }
 
   async sweepStaging(limit = 100): Promise<{ inspected: number; deleted: number }> {

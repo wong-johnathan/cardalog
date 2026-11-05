@@ -9,6 +9,7 @@ import { verifyPresignedPut, type PresignConfig } from "../../../src/server/phot
 import { provisionValidatorOwners } from "../../../prisma/provision-validator-owners";
 import { entrySignatures, provisionGuardOwner } from "../../../prisma/provision-guard-owner";
 import { provisionJobOwner } from "../../../prisma/provision-job-owner";
+import { provisionDeletionOwner } from "../../../prisma/provision-deletion-owner";
 import { kernelFixture } from "../transactions/kernel-fixture";
 
 // Disposable S3-compatible object store: verifies SigV4 presigned PUTs against
@@ -93,9 +94,9 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
   await f.db.c.query('UPDATE "User" SET google_sub=$1 WHERE id=$2', [`google-${f.ids.seller}`, f.ids.seller]);
   await options.seed?.(f.db.c, f.ids);
   const suffix = randomUUID().replaceAll("-", "");
-  const role = `pr_${suffix}`, guard = `gu_${suffix}`, job = `pj_${suffix}`;
+  const role = `pr_${suffix}`, guard = `gu_${suffix}`, job = `pj_${suffix}`, deletion = `px_${suffix}`;
   const validators = { domain: `pd_${suffix}`, catalogue: `pc_${suffix}`, retention: `pt_${suffix}` };
-  const roles = [role, guard, job, ...Object.values(validators)];
+  const roles = [role, guard, job, deletion, ...Object.values(validators)];
   const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
   const password = randomBytes(24).toString("hex");
   for (const r of roles) await admin.query(`CREATE ROLE "${r}" ${r === role ? `LOGIN PASSWORD '${password}'` : "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
@@ -121,10 +122,12 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     await provisionValidatorOwners(f.db.c, f.db.schema, validators);
     await provisionGuardOwner(f.db.c, f.db.schema, guard);
     await provisionJobOwner(f.db.c, f.db.schema, job, guard);
+    await provisionDeletionOwner(f.db.c, f.db.schema, deletion);
     await f.db.c.query("BEGIN");
-    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingPhotoPresign.v1','ListingPhotoFinalize.v1','ListingClose.v1']) cmd`, [role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingPhotoPresign.v1','ListingPhotoFinalize.v1','ListingPhotosSave.v1','ListingClose.v1']) cmd`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),${entrySignatures.join(",")} TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION listing_photo_remove_enqueue_v1(uuid,uuid[]) TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "Session","User","AuthToken","Variant","Printing","Card","VariantPolicy","KeepOverride","Listing","ListingPhoto","StockVersion","MutationPrincipal","MutationReceipt","Reservation","ReservationAllocation","Lot","PricePoint" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","ListingPhoto" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "Listing","StockVersion","ListingPhoto" TO "${role}"`);
@@ -144,7 +147,7 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     const promoteObject = async (source: string, final: string, expectedEtag: string, expectedSize: number) => store.promote(source, final, expectedEtag, expectedSize);
     const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject, promoteObject, deleteObject);
     const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject, promoteObject, deleteObject);
-    return { ...f, runtime, role, guard, job, key, service, buyerService, s3: s3Config, store, close };
+    return { ...f, runtime, role, guard, job, deletion, key, service, buyerService, s3: s3Config, store, close };
   } catch (error) { await close(); throw error; }
 }
 

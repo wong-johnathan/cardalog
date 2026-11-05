@@ -238,7 +238,7 @@ describe("B5 listings service (LISTING recipe)", () => {
     } finally { await f.close(); }
   });
 
-  test("bulk status reports a terminal failure for a row not committed", async () => {
+  test("bulk status reports UNKNOWN when no authoritative receipt exists", async () => {
     const f = await listingsFixture();
     try {
       const preview = await f.service.bulkPreview({
@@ -246,8 +246,8 @@ describe("B5 listings service (LISTING recipe)", () => {
         expected_stock_versions: { [f.ids.variant]: 0 },
       });
       const status = await f.service.bulkStatus({ preview_token: preview.preview_token, idempotency_key: "status-key" });
-      expect(status.rows[0]!.outcome).toBe("FAILED");
-      expect(status.rows[0]!.error_code).toBe("NOT_COMMITTED");
+      expect(status.rows[0]!.outcome).toBe("UNKNOWN");
+      expect(status.rows[0]!.error_code).toBe("NOT_COMMITTED_YET");
     } finally { await f.close(); }
   });
 
@@ -275,7 +275,7 @@ describe("B5 listings service (LISTING recipe)", () => {
     } finally { await f.close(); }
   });
 
-  test("bulk transport failure returns terminal per-row partial results and retry is duplicate-safe", async () => {
+  test("bulk transport ambiguity returns UNKNOWN per-row and retry is duplicate-safe", async () => {
     const f = await listingsFixture({ seed: async (c, ids) => {
       await c.query('INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) VALUES ($1,$2,$3,\'LP\',1,100,\'RECORDED\',now(),$1)', [randomUUID(), ids.seller, ids.variant]);
     }});
@@ -296,9 +296,9 @@ describe("B5 listings service (LISTING recipe)", () => {
         return original(...args);
       };
       const first = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "partial-transport" });
-      expect(first.rows.map((row) => [row.outcome, row.error_code])).toEqual([["CREATED", null], ["FAILED", "TRANSPORT_FAILURE"]]);
+      expect(first.rows.map((row) => [row.outcome, row.error_code])).toEqual([["CREATED", null], ["UNKNOWN", "NOT_COMMITTED_YET"]]);
       const status = await f.service.bulkStatus({ preview_token: preview.preview_token, idempotency_key: "partial-transport" });
-      expect(status.rows.map((row) => row.outcome)).toEqual(["CREATED", "FAILED"]);
+      expect(status.rows.map((row) => row.outcome)).toEqual(["CREATED", "UNKNOWN"]);
       const retry = await f.service.bulkCommit({ preview_token: preview.preview_token, idempotency_key: "partial-transport" });
       expect(retry.rows.map((row) => row.outcome)).toEqual(["CREATED", "CREATED"]);
       const count = await f.db.c.query('SELECT count(*)::int n FROM "Listing" WHERE seller_id=$1 AND variant_id=$2 AND quantity=1', [f.ids.seller, f.ids.variant]);

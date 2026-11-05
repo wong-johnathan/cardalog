@@ -69,7 +69,7 @@ export async function socialFixture(pending = false) {
     // retention/private-chain rights or direct detached-message DML are granted.
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION detached_ack_v1(uuid,uuid,uuid,uuid,text) TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "CounterpartConversation","CounterpartMessage","CounterpartReadWatermark" TO "${role}"`);
-    await f.db.c.query(`GRANT SELECT ON "Session","User","Variant","Listing","Reservation","MutationPrincipal","MutationReceipt","Conversation","Message","ReadWatermark","Review","Reference","Report","ModerationAction" TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "Session","User","Variant","Listing","ListingPhoto","Reservation","MutationPrincipal","MutationReceipt","Conversation","Message","ReadWatermark","Review","Reference","Report","ModerationAction" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","Conversation","Message","ReadWatermark","Review","Reference","Report","ModerationAction" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "ReadWatermark","Report","Listing","User","Session" TO "${role}"`);
     await f.db.c.query("COMMIT");

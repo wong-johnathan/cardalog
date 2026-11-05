@@ -3,8 +3,8 @@ import type { PrismaClient } from "../generated/prisma/client";
 import { executeGuarded } from "../transactions/kernel";
 import type { LockPlan, Tx } from "../transactions/locks";
 import {
-  ModerationActionRequestSchema, ModerationActionSchema, ReportRequestSchema, ReportSchema,
-  type ModerationAction, type ModerationActionRequest, type Report, type ReportRequest,
+  ModerationActionRequestSchema, ModerationActionSchema, ReportDetailSchema, ReportRequestSchema, ReportSchema, ReportTargetSchema,
+  type ModerationAction, type ModerationActionRequest, type Report, type ReportDetail, type ReportRequest, type ReportTarget,
 } from "../../contracts/social";
 
 export type ModerationActor = Readonly<{ user_id: string; session_id: string; operator: boolean }>;
@@ -90,11 +90,48 @@ export class ModerationService {
     }, input.idempotency_key, input);
   }
 
-  async listReports(): Promise<Report[]> {
+  async listReports(): Promise<Report[]>;
+  async listReports(reportId: string): Promise<ReportDetail>;
+  async listReports(reportId?: string): Promise<Report[] | ReportDetail> {
     if (!this.actor.operator) throw new Error("FORBIDDEN");
+    if (reportId) {
+      const report = await this.projectReport(this.db, reportId);
+      const target = await this.projectTarget(report);
+      const rows = await this.db.$queryRawUnsafe<{ id: string; report_id: string; operator_id: string | null; action: string; effect: string; reason: string; created_at: Date }[]>(
+        'SELECT id,report_id,operator_id,action,effect,reason,created_at FROM "ModerationAction" WHERE report_id=$1::uuid ORDER BY created_at,id', reportId);
+      const actions = rows.map((a) => ModerationActionSchema.parse({ action_id: a.id, report_id: a.report_id, operator_id: a.operator_id, action: a.action, effect: a.effect, reason: a.reason, created_at: a.created_at.toISOString() }));
+      return ReportDetailSchema.parse({ report, target, actions });
+    }
     const rows = await this.db.$queryRawUnsafe<{ id: string; reporter_id: string | null; target_kind: string; target_id: string; reason: string; status: string }[]>(
       'SELECT id, reporter_id, target_kind, target_id, reason, status FROM "Report" ORDER BY status, id');
     return rows.map((r) => ReportSchema.parse({ report_id: r.id, reporter_id: r.reporter_id, target_kind: r.target_kind, target_id: r.target_id, reason: r.reason, status: r.status }));
+  }
+
+  private async projectTarget(report: Report): Promise<ReportTarget> {
+    if (report.target_kind === "MESSAGE") {
+      const [row] = await this.db.$queryRawUnsafe<{ message_id: string; conversation_id: string; listing_id: string; kind: string; body: string | null; created_at: Date }[]>(
+        `SELECT m.id message_id,m.conversation_id,c.listing_id,m.kind,m.body,m.created_at FROM "Message" m
+         JOIN "Conversation" c ON c.id=m.conversation_id WHERE m.id=$1::uuid`, report.target_id);
+      if (!row) throw new Error("NOT_FOUND");
+      return ReportTargetSchema.parse({ target_kind: "MESSAGE", ...row, created_at: row.created_at.toISOString() });
+    }
+    if (report.target_kind === "LISTING") {
+      const [row] = await this.db.$queryRawUnsafe<{ listing_id: string; seller_id: string; variant_id: string; condition: string; quantity: number; unit_price_cents: string; status: string; photos: unknown }[]>(
+        `SELECT l.id listing_id,l.seller_id,l.variant_id,l.condition,l.quantity,l.unit_price_cents::text,l.status,
+         coalesce((SELECT jsonb_agg(jsonb_build_object('photo_id',p.id,'image_url','/api/photos/'||p.id::text,'position',p.position,'label',p.label) ORDER BY p.position,p.id)
+          FROM "ListingPhoto" p WHERE p.listing_id=l.id AND p.finalized_at IS NOT NULL),'[]'::jsonb) photos
+         FROM "Listing" l WHERE l.id=$1::uuid`, report.target_id);
+      if (!row) throw new Error("NOT_FOUND");
+      return ReportTargetSchema.parse({ target_kind: "LISTING", ...row });
+    }
+    const [row] = await this.db.$queryRawUnsafe<{ seller_id: string; display_name: string; verified: boolean; completed_review_count: number; completed_rating_sum: number; reference_count: number }[]>(
+      `SELECT u.id seller_id,up.display_name,(u.google_sub IS NOT NULL OR EXISTS(SELECT 1 FROM "AuthToken" t WHERE t.user_id=u.id AND t.kind='VERIFY' AND t.consumed_at IS NOT NULL)) verified,
+       (SELECT count(rv.id)::int FROM "Review" rv JOIN "Reservation" r ON r.id=rv.reservation_id WHERE r.seller_id=u.id AND r.status='COMPLETED') completed_review_count,
+       (SELECT coalesce(sum(rv.rating),0)::int FROM "Review" rv JOIN "Reservation" r ON r.id=rv.reservation_id WHERE r.seller_id=u.id AND r.status='COMPLETED') completed_rating_sum,
+       (SELECT count(*)::int FROM "Reference" rf WHERE rf.subject_id=u.id) reference_count
+       FROM "User" u JOIN "UserProfile" up ON up.user_id=u.id WHERE u.id=$1::uuid`, report.target_id);
+    if (!row) throw new Error("NOT_FOUND");
+    return ReportTargetSchema.parse({ target_kind: "USER", ...row });
   }
 
   private async assertTarget(tx: Tx, kind: string, id: string) {
@@ -111,7 +148,8 @@ export class ModerationService {
   private async projectReport(tx: Tx, id: string): Promise<Report> {
     const rows = await tx.$queryRawUnsafe<{ id: string; reporter_id: string | null; target_kind: string; target_id: string; reason: string; status: string }[]>(
       'SELECT id, reporter_id, target_kind, target_id, reason, status FROM "Report" WHERE id = $1::uuid', id);
-    const r = rows[0]!;
+    const r = rows[0];
+    if (!r) throw new Error("NOT_FOUND");
     return ReportSchema.parse({ report_id: r.id, reporter_id: r.reporter_id, target_kind: r.target_kind, target_id: r.target_id, reason: r.reason, status: r.status });
   }
 

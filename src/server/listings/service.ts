@@ -269,10 +269,10 @@ export class ListingsService {
   }
 
   private async photosOf(tx: Tx, listingId: string): Promise<ListingPhoto[]> {
-    const rows = await tx.$queryRawUnsafe<{ id: string; object_key: string; position: number; label: string }[]>(
-      'SELECT id,object_key,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY position', listingId,
+    const rows = await tx.$queryRawUnsafe<{ id: string; position: number; label: string }[]>(
+      'SELECT id,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY position', listingId,
     );
-    return rows.map((r) => ({ photo_id: r.id, object_key: r.object_key, position: r.position, label: r.label }));
+    return rows.map((r) => ({ photo_id: r.id, image_url: `/api/photos/${r.id}`, position: r.position, label: r.label }));
   }
 
   // Public photo projection: never exposes the storage key. Only finalized rows.
@@ -280,7 +280,7 @@ export class ListingsService {
     const rows = await tx.$queryRawUnsafe<{ id: string; position: number; label: string }[]>(
       'SELECT id,position,label FROM "ListingPhoto" WHERE listing_id=$1::uuid AND finalized_at IS NOT NULL ORDER BY position', listingId,
     );
-    return rows.map((r) => ({ photo_id: r.id, position: r.position, label: r.label }));
+    return rows.map((r) => ({ photo_id: r.id, image_url: `/api/photos/${r.id}`, position: r.position, label: r.label }));
   }
 
   private async projectSeller(tx: Tx, listingId: string): Promise<SellerListing> {
@@ -394,7 +394,7 @@ export class ListingsService {
           const receipt = await this.findBulkReceipt(rowKey).catch(() => null);
           rows.push(receipt
             ? { row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "CREATED", listing_id: receipt.resource_id, receipt_id: receipt.id, error_code: null }
-            : { row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: "TRANSPORT_FAILURE" });
+            : { row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "UNKNOWN", listing_id: null, receipt_id: null, error_code: "NOT_COMMITTED_YET" });
         }
       }
     }
@@ -473,7 +473,7 @@ export class ListingsService {
         if (receipt) {
           rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "CREATED", listing_id: receipt.resource_id, receipt_id: receipt.id, error_code: null });
         } else {
-          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: "NOT_COMMITTED" });
+          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "UNKNOWN", listing_id: null, receipt_id: null, error_code: "NOT_COMMITTED_YET" });
         }
       }
       return { rows };
