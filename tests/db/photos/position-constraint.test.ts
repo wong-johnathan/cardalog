@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "vitest";
-import { database } from "../schema/fixtures";
+import { database, seed } from "../schema/fixtures";
 
 // New 026 behavior; historical 001-024 characterization remains separate.
 test("photo position uniqueness is statement-immediate and deferrable after 026", async () => {
@@ -14,4 +15,30 @@ test("photo position uniqueness is statement-immediate and deferrable after 026"
       definition: 'UNIQUE (listing_id, "position") DEFERRABLE',
     }]);
   } finally { await db.close(); }
+});
+
+test("explicitly deferred duplicate positions are rejected at seal before commit", async () => {
+  const db = await database();
+  const photoIds = [randomUUID(), randomUUID()];
+  try {
+    const ids = await seed(db.c);
+    await db.c.query("BEGIN");
+    await db.c.query('ALTER TABLE "ListingPhoto" DISABLE TRIGGER guard_admit');
+    for (const [position, id] of photoIds.entries()) await db.c.query(
+      'INSERT INTO "ListingPhoto"(id,listing_id,object_key,position,label,finalized_at) VALUES($1,$2,$3,$4,$5,clock_timestamp())',
+      [id, ids.listing, `fixture-${id}`, position, `photo-${position}`],
+    );
+    await db.c.query('ALTER TABLE "ListingPhoto" ENABLE TRIGGER guard_admit');
+    await db.c.query("COMMIT");
+
+    await db.c.query("BEGIN");
+    await db.c.query('ALTER TABLE "ListingPhoto" DISABLE TRIGGER guard_admit');
+    await db.c.query('ALTER TABLE "ListingPhoto" DISABLE TRIGGER guard_effect');
+    await db.c.query('SET CONSTRAINTS "ListingPhoto_listing_id_position_key" DEFERRED');
+    await db.c.query('UPDATE "ListingPhoto" SET position=0 WHERE id=ANY($1::uuid[])', [photoIds]);
+    await expect(db.c.query('SET CONSTRAINTS "ListingPhoto_listing_id_position_key" IMMEDIATE')).rejects.toMatchObject({ code: "23505" });
+    await db.c.query("ROLLBACK");
+    expect((await db.c.query('SELECT id,position FROM "ListingPhoto" WHERE id=ANY($1::uuid[]) ORDER BY position', [photoIds])).rows)
+      .toEqual([{ id: photoIds[0], position: 0 }, { id: photoIds[1], position: 1 }]);
+  } finally { await db.c.query("ROLLBACK"); await db.close(); }
 });

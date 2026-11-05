@@ -79,6 +79,38 @@ test("save refuses a pending upload without deleting or moving it", async () => 
   } finally { await f.close(); }
 });
 
+test("saved PATCH refuses disabled, expired and unverified sellers with zero effects", async () => {
+  const { f, ids } = await fullFixture();
+  try {
+    const attempt = () => f.service.save(f.ids.listing, {
+      expected_version: 0, photos: ids.map((photo_id) => ({ photo_id, label: "unchanged" })), idempotency_key: randomUUID(),
+    });
+    const assertNoEffects = async () => {
+      expect((await f.db.c.query('SELECT version FROM "Listing" WHERE id=$1', [f.ids.listing])).rows).toEqual([{ version: 0 }]);
+      expect((await f.db.c.query(`SELECT count(*)::int n FROM "MutationReceipt" WHERE command='ListingPhotosSave.v1'`)).rows[0].n).toBe(0);
+      expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue"')).rows[0].n).toBe(0);
+    };
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1', [f.ids.seller]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    await expect(attempt()).rejects.toThrow("FORBIDDEN");
+    await assertNoEffects();
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET disabled_at=NULL,google_sub=NULL WHERE id=$1', [f.ids.seller]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    await expect(attempt()).rejects.toThrow("VERIFICATION_REQUIRED");
+    await assertNoEffects();
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET google_sub=$1 WHERE id=$2', [`google-${f.ids.seller}`, f.ids.seller]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
+    await f.db.c.query("UPDATE \"Session\" SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1", [f.session]);
+    await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
+    await expect(attempt()).rejects.toThrow("FORBIDDEN");
+    await assertNoEffects();
+  } finally { await f.close(); }
+});
+
 test("real restricted service discovery never escapes to the root Prisma client", async () => {
   const f = await photosFixture();
   try {

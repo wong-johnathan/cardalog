@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
+import { z } from "zod";
 import { PgRetentionRepository } from "../../../src/server/lifecycle/projection";
+import { executeGuarded } from "../../../src/server/transactions/kernel";
 import { photosFixture } from "./fixture";
 
 vi.mock("server-only", () => ({}));
@@ -48,5 +50,36 @@ test("opaque object cleanup authorization requires the exact live claim and no e
     await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
 
     expect(await retention.authorizeObjectCleanup(claim!)).toBe(photoId);
+  } finally { await f.close(); }
+});
+
+test("closed removal entry rejects malformed, duplicate, oversized and cross-listing sets with zero effects", async () => {
+  const photoId = randomUUID();
+  const f = await photosFixture({ seed: async (c, listing) => {
+    await c.query(`INSERT INTO "ListingPhoto"(id,listing_id,object_key,position,label,etag,byte_size,finalized_at)
+      VALUES($1,$2,$3,0,'retire','fixture-etag',4,'2026-01-01')`, [photoId, listing.listing, `fixture-final-${photoId}`]);
+  } });
+  try {
+    const invoke = (ids: (string | null)[]) => executeGuarded(f.runtime, {
+      command: "ListingPhotosSave.v1",
+      schema: z.strictObject({ ids: z.array(z.string().nullable()) }),
+      identity: { kind: "USER" as const, user_id: f.ids.seller, session_id: f.session },
+      discover: async () => ({ kind: "OWNER" as const, owner: f.ids.seller, variant: f.ids.variant, listing_ids: [f.ids.listing], reservation_ids: [], lot_ids: [] }),
+      authorize: async () => {}, validateNew: async () => {},
+      mutate: async (tx) => {
+        await tx.$queryRawUnsafe('SELECT listing_photo_remove_enqueue_v1($1::uuid,$2::uuid[])', f.ids.listing, ids);
+        return { resource_kind: "Listing", resource_id: f.ids.listing, result_version: 1, outcome: "ACCEPTED" };
+      },
+      project: async () => ({}),
+    }, randomUUID(), { ids });
+    for (const ids of [
+      [photoId, photoId],
+      [null],
+      Array.from({ length: 16 }, () => randomUUID()),
+      [randomUUID()],
+    ]) await expect(invoke(ids)).rejects.toThrow();
+    expect((await f.db.c.query('SELECT id FROM "ListingPhoto" WHERE id=$1', [photoId])).rowCount).toBe(1);
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue"')).rows[0].n).toBe(0);
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "MutationReceipt" WHERE command='ListingPhotosSave.v1'`)).rows[0].n).toBe(0);
   } finally { await f.close(); }
 });

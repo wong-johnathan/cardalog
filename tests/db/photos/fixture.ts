@@ -149,7 +149,7 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     const promoteObject = async (source: string, final: string, expectedEtag: string, expectedSize: number) => store.promote(source, final, expectedEtag, expectedSize);
     const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject, promoteObject, deleteObject);
     const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject, promoteObject, deleteObject);
-    return { ...f, runtime, pool, role, guard, job, deletion, key, service, buyerService, s3: s3Config, store, close };
+    return { ...f, runtime, runtimeConnectionString: url.toString(), pool, role, guard, job, deletion, key, service, buyerService, s3: s3Config, store, close };
   } catch (error) { await close(); throw error; }
 }
 
