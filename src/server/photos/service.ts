@@ -81,11 +81,11 @@ export class PhotosService {
     if (!row || !row.verified) throw new Error("VERIFICATION_REQUIRED");
   }
 
-  private async plan(listingId: string): Promise<LockPlan> {
-    return { kind: "OWNER", owner: this.actor.user_id, variant: await this.listingVariant(listingId), listing_ids: [listingId], reservation_ids: [], lot_ids: [] };
+  private async plan(tx: Tx, listingId: string): Promise<LockPlan> {
+    return { kind: "OWNER", owner: this.actor.user_id, variant: await this.listingVariant(tx, listingId), listing_ids: [listingId], reservation_ids: [], lot_ids: [] };
   }
-  private async listingVariant(listingId: string): Promise<string> {
-    const [row] = await this.db.$queryRawUnsafe<{ variant_id: string }[]>(
+  private async listingVariant(tx: Tx, listingId: string): Promise<string> {
+    const [row] = await tx.$queryRawUnsafe<{ variant_id: string }[]>(
       'SELECT variant_id FROM "Listing" WHERE id=$1::uuid AND seller_id=$2::uuid', listingId, this.actor.user_id,
     );
     if (!row) throw new Error("NOT_FOUND");
@@ -118,7 +118,7 @@ export class PhotosService {
       command: PHOTO_PRESIGN_COMMAND,
       schema: PhotoPresignRequestSchema,
       identity: { kind: "USER", ...this.actor },
-      discover: () => this.plan(input.listing_id),
+      discover: (tx) => this.plan(tx, input.listing_id),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
         const [l] = await tx.$queryRawUnsafe<{ status: string }[]>(
@@ -203,7 +203,7 @@ export class PhotosService {
       command: PHOTO_FINALIZE_COMMAND,
       schema: PhotoFinalizeRequestSchema,
       identity: { kind: "USER", ...this.actor },
-      discover: () => this.plan(token.listing_id),
+      discover: (tx) => this.plan(tx, token.listing_id),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
         // Revocation is checked before the listing-status gate: a close/withdraw
@@ -291,7 +291,7 @@ export class PhotosService {
       command: PHOTO_SAVE_COMMAND,
       schema: PhotoSaveRequestSchema,
       identity: { kind: "USER", ...this.actor },
-      discover: () => this.plan(listingId),
+      discover: (tx) => this.plan(tx, listingId),
       authorize: (tx) => this.authorize(tx),
       validateNew: async (tx) => {
         await this.requireVerifiedSeller(tx);

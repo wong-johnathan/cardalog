@@ -25,6 +25,7 @@ describe("opaque finalized photo read", () => {
     const response = await handlePhotoRead(new Request(`http://localhost/api/photos/${id}`), id, { resolve: async () => row, fetch });
     expect(response.status).toBe(status);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("vary")?.toLowerCase().split(",").map((value) => value.trim())).toContain("cookie");
     expect(await response.text()).not.toContain("private/key");
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -35,5 +36,20 @@ describe("opaque finalized photo read", () => {
     });
     expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("vary")?.toLowerCase().split(",").map((value) => value.trim())).toContain("cookie");
+  });
+
+  test("varies owner-only bytes on Cookie without making public bytes private", async () => {
+    const owner = await handlePhotoRead(new Request(`http://localhost/api/photos/${id}`), id, {
+      resolve: async () => ({ key: "private/key", public: false, owner: true }), fetch: async () => jpeg,
+    });
+    expect(owner.headers.get("cache-control")).toBe("private, no-store");
+    expect(owner.headers.get("vary")?.toLowerCase().split(",").map((value) => value.trim())).toContain("cookie");
+
+    const publicResponse = await handlePhotoRead(new Request(`http://localhost/api/photos/${id}`), id, {
+      resolve: async () => ({ key: "private/key", public: true, owner: false }), fetch: async () => jpeg,
+    });
+    expect(publicResponse.headers.get("cache-control")).toBe("public, max-age=300");
+    expect(publicResponse.headers.get("vary")).toBeNull();
   });
 });

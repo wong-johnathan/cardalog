@@ -3,6 +3,9 @@
 BEGIN;
 SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='30s';
+-- Install the enqueue/delete and authorization boundary against one stable
+-- photo/queue catalogue. A timeout aborts the whole transactional migration.
+LOCK TABLE "ListingPhoto", "PhysicalCleanupQueue" IN ACCESS EXCLUSIVE MODE;
 DO $install$
 DECLARE a text:=pg_catalog.quote_ident(current_schema());g text:=pg_catalog.quote_ident(current_schema()||'_guard');installed integer;
 BEGIN

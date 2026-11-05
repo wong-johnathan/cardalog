@@ -10,7 +10,7 @@ export type PhotoReadDependencies = Readonly<{
 
 const privateMiss = () => new Response(null, {
   status: 404,
-  headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+  headers: { "Cache-Control": "private, no-store", "Vary": "Cookie", "X-Content-Type-Options": "nosniff" },
 });
 
 export async function handlePhotoRead(request: Request, rawPhotoId: string, deps: PhotoReadDependencies): Promise<Response> {
@@ -29,6 +29,7 @@ export async function handlePhotoRead(request: Request, rawPhotoId: string, deps
         "Content-Type": mime,
         "Content-Length": String(bytes.byteLength),
         "Cache-Control": row.public ? "public, max-age=300" : "private, no-store",
+        ...(row.public ? {} : { "Vary": "Cookie" }),
         "X-Content-Type-Options": "nosniff",
       },
     });
