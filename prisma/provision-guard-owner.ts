@@ -84,6 +84,56 @@ async function assertTriggerInventory(c: pg.Client, schema: string, priv: string
   if (rows.length!==inventory.length || rows.some((r)=>!r.safe || !inventory.some((e)=>e.schema===r.schema && e.table===r.table && e.name===r.name && e.fn===r.fn && e.type===r.type && e.deferred===r.deferred))) throw new Error("GUARD_TRIGGER_DRIFT");
 }
 
+async function assertPhotoSchemaReadiness(c: pg.Client, schema: string) {
+  const constraints = (await c.query<{
+    name: string; type: string; deferrable: boolean; deferred: boolean; validated: boolean;
+    index_immediate: boolean | null; index_valid: boolean | null; index_ready: boolean | null;
+    index_unique: boolean | null; access_method: string | null; columns: string[];
+  }>(`SELECT con.conname name,con.contype::text type,con.condeferrable deferrable,
+      con.condeferred deferred,con.convalidated validated,i.indimmediate index_immediate,
+      i.indisvalid index_valid,i.indisready index_ready,i.indisunique index_unique,
+      am.amname access_method,ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY k(attnum,ordinal)
+        JOIN pg_attribute a ON a.attrelid=con.conrelid AND a.attnum=k.attnum ORDER BY k.ordinal) columns
+    FROM pg_constraint con JOIN pg_class rel ON rel.oid=con.conrelid JOIN pg_namespace n ON n.oid=rel.relnamespace
+    LEFT JOIN pg_index i ON i.indexrelid=con.conindid LEFT JOIN pg_class ir ON ir.oid=i.indexrelid
+    LEFT JOIN pg_am am ON am.oid=ir.relam
+    WHERE n.nspname=$1 AND rel.relname='ListingPhoto' AND con.conname='ListingPhoto_listing_id_position_key'`, [schema])).rows;
+  const positionKey = constraints[0];
+  if (constraints.length !== 1 || !positionKey || positionKey.type !== "u" || !positionKey.deferrable || positionKey.deferred
+    || !positionKey.validated || positionKey.index_immediate !== false || !positionKey.index_valid || !positionKey.index_ready
+    || !positionKey.index_unique || positionKey.access_method !== "btree"
+    || JSON.stringify(positionKey.columns) !== JSON.stringify(["listing_id", "position"])) throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
+
+  const matchingIndexes = (await c.query<{ name: string; immediate: boolean; columns: string[] }>(`SELECT ir.relname name,i.indimmediate immediate,
+      ARRAY(SELECT a.attname::text FROM unnest(i.indkey::smallint[]) WITH ORDINALITY k(attnum,ordinal)
+        JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum WHERE k.ordinal<=i.indnkeyatts ORDER BY k.ordinal) columns
+    FROM pg_index i JOIN pg_class rel ON rel.oid=i.indrelid JOIN pg_namespace n ON n.oid=rel.relnamespace
+    JOIN pg_class ir ON ir.oid=i.indexrelid
+    WHERE n.nspname=$1 AND rel.relname='ListingPhoto' AND i.indisunique AND i.indisvalid AND i.indisready
+      AND i.indnkeyatts=2 AND i.indnatts=2 AND i.indexprs IS NULL AND i.indpred IS NULL`, [schema])).rows
+    .filter((row) => JSON.stringify(row.columns) === JSON.stringify(["listing_id", "position"]));
+  if (matchingIndexes.length !== 1 || matchingIndexes[0]!.name !== positionKey.name || matchingIndexes[0]!.immediate) throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
+
+  const columns = (await c.query<{ name: string; type: string; not_null: boolean }>(`SELECT a.attname name,format_type(a.atttypid,a.atttypmod) type,a.attnotnull not_null
+    FROM pg_attribute a JOIN pg_class rel ON rel.oid=a.attrelid JOIN pg_namespace n ON n.oid=rel.relnamespace
+    WHERE n.nspname=$1 AND rel.relname='ListingPhoto' AND a.attname=ANY(ARRAY['listing_id','position','label']) AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attname`, [schema])).rows;
+  if (JSON.stringify(columns) !== JSON.stringify([
+    { name: "label", type: "text", not_null: true },
+    { name: "listing_id", type: "uuid", not_null: true },
+    { name: "position", type: "integer", not_null: true },
+  ])) throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
+
+  const checks = (await c.query<{ validated: boolean; deferrable: boolean; deferred: boolean; definition: string }>(`SELECT convalidated validated,condeferrable deferrable,condeferred deferred,pg_get_constraintdef(con.oid) definition
+    FROM pg_constraint con JOIN pg_class rel ON rel.oid=con.conrelid JOIN pg_namespace n ON n.oid=rel.relnamespace
+    WHERE n.nspname=$1 AND rel.relname='ListingPhoto' AND con.contype='c'`, [schema])).rows;
+  const acceptedChecks = new Set([
+    'CHECK ((("position" >= 0) AND ("position" <= 14)))',
+    'CHECK (((position >= 0) AND (position <= 14)))',
+  ]);
+  if (checks.length !== 1 || !checks[0]!.validated || checks[0]!.deferrable || checks[0]!.deferred
+    || !acceptedChecks.has(checks[0]!.definition)) throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
+}
+
 // Migrator-only installation, no login/credential creation, command registration
 // or runtime grants. Distinct preexisting NOLOGIN identity is mandatory. This is
 // a local provisioning contract, not evidence of production cutover (B9).
@@ -101,6 +151,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
       WHERE n.nspname=$1 AND r.relkind IN ('r','p','v','m','f','S') AND r.relname<>'_prisma_migrations' ORDER BY r.relname`,[schema])).rows;
     const frozen = Object.entries({...protectedObjects,...deletionObjects}).map(([name,value])=>({name,kind:value.kind,columns:[...value.columns].sort()})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
     if (JSON.stringify(objects)!==JSON.stringify(frozen)) throw new Error("GUARD_OBJECT_DRIFT");
+    await assertPhotoSchemaReadiness(c, schema);
     const roles = await c.query<{ unsafe: boolean }>(`SELECT (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
       OR EXISTS(SELECT 1 FROM pg_auth_members WHERE member=r.oid OR roleid=r.oid)
       OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname<>$3 AND has_schema_privilege(r.oid,n.oid,'CREATE'))

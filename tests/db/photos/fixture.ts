@@ -103,12 +103,14 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
   const url = new URL(process.env.TEST_DATABASE_URL!); url.username = role; url.password = password;
   const settings = { connectionString: url.toString(), options: `-c search_path=${f.db.schema}` };
   const runtime = new PrismaClient({ adapter: new PrismaPg(settings, { schema: f.db.schema }) });
+  const pool = new pg.Pool(settings);
   const s3Config = {
     endpoint: "http://127.0.0.1:1", region: "us-east-1", bucket: "photos",
     accessKeyId: "AKIDTEST", secretAccessKey: "secretsecretsecretsecretsecretsecret",
   } satisfies PresignConfig;
   const close = async () => {
     await runtime.$disconnect();
+    await pool.end();
     await store.server.close();
     await f.db.c.query("ROLLBACK"); await f.close();
     try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
@@ -147,7 +149,7 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     const promoteObject = async (source: string, final: string, expectedEtag: string, expectedSize: number) => store.promote(source, final, expectedEtag, expectedSize);
     const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject, promoteObject, deleteObject);
     const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject, promoteObject, deleteObject);
-    return { ...f, runtime, role, guard, job, deletion, key, service, buyerService, s3: s3Config, store, close };
+    return { ...f, runtime, pool, role, guard, job, deletion, key, service, buyerService, s3: s3Config, store, close };
   } catch (error) { await close(); throw error; }
 }
 
