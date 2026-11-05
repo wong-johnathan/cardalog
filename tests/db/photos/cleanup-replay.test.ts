@@ -28,9 +28,14 @@ test("operator-only quarantine replay preserves identity and attempts with one a
     await f.db.c.query("UPDATE \"PhysicalCleanupQueue\" SET state='QUARANTINED',attempts=5,fence=5,run_id=NULL,lease_until=NULL,last_error='UNAVAILABLE' WHERE id=$1", [queue.id]);
     await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
 
+    await expect(f.pool.query('SELECT retention_replay_object_cleanup_v1($1,$2,$3,$4)', [queue.id, "5", randomUUID(), "ADAPTER_RECOVERED"])).rejects.toThrow();
+    await expect(f.pool.query('UPDATE "PhysicalCleanupQueue" SET state=\'PENDING\' WHERE id=$1', [queue.id])).rejects.toThrow();
+
     const url = new URL(process.env.TEST_DATABASE_URL!); url.username = operator; url.password = password;
     pool = new pg.Pool({ connectionString: url.toString(), options: `-c search_path=${f.db.schema}` });
     const repository = new PgRetentionRepository(pool);
+    await expect(pool.query('SELECT retention_replay_object_cleanup_v1($1,$2,$3,$4)', [queue.id, "5", randomUUID(), "free text"])).rejects.toThrow();
+    await expect(pool.query('UPDATE "PhysicalCleanupQueue" SET state=\'PENDING\' WHERE id=$1', [queue.id])).rejects.toThrow();
     const requestId = randomUUID();
     const first = await repository.replayObjectCleanup({ id: queue.id, expected_fence: "5", request_id: requestId, reason: "ADAPTER_RECOVERED" });
     const recovered = await repository.replayObjectCleanup({ id: queue.id, expected_fence: "5", request_id: requestId, reason: "ADAPTER_RECOVERED" });
@@ -50,6 +55,10 @@ test("operator-only quarantine replay preserves identity and attempts with one a
     expect((await f.db.c.query('SELECT state,attempts,fence::text,opaque_ref FROM "PhysicalCleanupQueue" WHERE id=$1', [queue.id])).rows)
       .toEqual([{ state: "DONE", attempts: 5, fence: "6", opaque_ref: photoId }]);
     expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupReplayAudit"')).rows[0].n).toBe(1);
+    await expect(pool.query('UPDATE "PhysicalCleanupReplayAudit" SET reason=\'INVENTORY_RECONCILED\' WHERE request_id=$1', [requestId])).rejects.toThrow();
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'RetentionSweep.v1','SUBJECT_EFFECT',1)`, [f.role]);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer) TO "${f.role}"`);
+    expect(await new PgRetentionRepository(f.pool).claimCleanup(1)).toEqual([]);
   } finally {
     await pool?.end();
     await f.db.c.query(`DROP OWNED BY "${operator}"`).catch(() => {});
