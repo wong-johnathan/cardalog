@@ -104,15 +104,26 @@ async function assertPhotoSchemaReadiness(c: pg.Client, schema: string) {
     || !positionKey.index_unique || positionKey.access_method !== "btree"
     || JSON.stringify(positionKey.columns) !== JSON.stringify(["listing_id", "position"])) throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
 
-  const matchingIndexes = (await c.query<{ name: string; immediate: boolean; columns: string[] }>(`SELECT ir.relname name,i.indimmediate immediate,
+  const uniqueIndexes = (await c.query<{
+    name: string; immediate: boolean; key_columns: string[]; included_columns: string[];
+    expression: boolean; predicate: boolean;
+  }>(`SELECT ir.relname name,i.indimmediate immediate,
       ARRAY(SELECT a.attname::text FROM unnest(i.indkey::smallint[]) WITH ORDINALITY k(attnum,ordinal)
-        JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum WHERE k.ordinal<=i.indnkeyatts ORDER BY k.ordinal) columns
+        JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum WHERE k.ordinal<=i.indnkeyatts ORDER BY k.ordinal) key_columns,
+      ARRAY(SELECT a.attname::text FROM unnest(i.indkey::smallint[]) WITH ORDINALITY k(attnum,ordinal)
+        JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum WHERE k.ordinal>i.indnkeyatts ORDER BY k.ordinal) included_columns,
+      i.indexprs IS NOT NULL expression,i.indpred IS NOT NULL predicate
     FROM pg_index i JOIN pg_class rel ON rel.oid=i.indrelid JOIN pg_namespace n ON n.oid=rel.relnamespace
     JOIN pg_class ir ON ir.oid=i.indexrelid
     WHERE n.nspname=$1 AND rel.relname='ListingPhoto' AND i.indisunique AND i.indisvalid AND i.indisready
-      AND i.indnkeyatts=2 AND i.indnatts=2 AND i.indexprs IS NULL AND i.indpred IS NULL`, [schema])).rows
-    .filter((row) => JSON.stringify(row.columns) === JSON.stringify(["listing_id", "position"]));
-  if (matchingIndexes.length !== 1 || matchingIndexes[0]!.name !== positionKey.name || matchingIndexes[0]!.immediate) throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
+    ORDER BY ir.relname`, [schema])).rows;
+  const positionIndexes = uniqueIndexes.filter((row) => row.key_columns.includes("listing_id") || row.key_columns.includes("position"));
+  if (positionIndexes.length !== 1 || positionIndexes[0]!.name !== positionKey.name || positionIndexes[0]!.immediate
+    || positionIndexes[0]!.expression || positionIndexes[0]!.predicate || positionIndexes[0]!.included_columns.length !== 0
+    || JSON.stringify(positionIndexes[0]!.key_columns) !== JSON.stringify(["listing_id", "position"])
+    || uniqueIndexes.some((row) => row.name !== positionKey.name && (row.expression || row.predicate))) {
+    throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
+  }
 
   const columns = (await c.query<{ name: string; type: string; not_null: boolean }>(`SELECT a.attname name,format_type(a.atttypid,a.atttypmod) type,a.attnotnull not_null
     FROM pg_attribute a JOIN pg_class rel ON rel.oid=a.attrelid JOIN pg_namespace n ON n.oid=rel.relnamespace

@@ -19,6 +19,26 @@ test("guard readiness rejects wrong photo-position timing and an extra immediate
   } finally { await f.close(); }
 });
 
+test("guard readiness rejects every ambiguous or equivalent immediate unique index", async () => {
+  const f = await photosFixture();
+  try {
+    const rejected = [
+      ['listingphoto_reverse_probe', 'CREATE UNIQUE INDEX listingphoto_reverse_probe ON "ListingPhoto"(position,listing_id)'],
+      ['listingphoto_include_probe', 'CREATE UNIQUE INDEX listingphoto_include_probe ON "ListingPhoto"(listing_id,position) INCLUDE(label)'],
+      ['listingphoto_partial_probe', 'CREATE UNIQUE INDEX listingphoto_partial_probe ON "ListingPhoto"(listing_id,position) WHERE finalized_at IS NOT NULL'],
+      ['listingphoto_expression_probe', 'CREATE UNIQUE INDEX listingphoto_expression_probe ON "ListingPhoto"(listing_id,(position + 0))'],
+    ] as const;
+    for (const [name, sql] of rejected) {
+      await f.db.c.query(sql);
+      await expect(provisionGuardOwner(f.db.c, f.db.schema, f.guard)).rejects.toThrow("GUARD_PHOTO_SCHEMA_DRIFT");
+      await f.db.c.query(`DROP INDEX "${name}"`);
+    }
+
+    await f.db.c.query('CREATE UNIQUE INDEX listingphoto_unrelated_probe ON "ListingPhoto"(object_key)');
+    await expect(provisionGuardOwner(f.db.c, f.db.schema, f.guard)).resolves.toBeUndefined();
+  } finally { await f.close(); }
+});
+
 test("guard readiness rejects a missing or changed photo-position CHECK", async () => {
   const f = await photosFixture();
   try {

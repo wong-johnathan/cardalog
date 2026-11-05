@@ -1,0 +1,73 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, vi } from "vitest";
+import { jpeg, photosFixture } from "./fixture";
+
+vi.mock("server-only", () => ({}));
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function tableBarrier(f: Awaited<ReturnType<typeof photosFixture>>, first: () => Promise<unknown>, second: () => Promise<unknown>) {
+  await f.db.c.query("BEGIN");
+  await f.db.c.query('LOCK TABLE "Listing","ListingPhoto" IN ACCESS EXCLUSIVE MODE');
+  const a = first();
+  await pause(40);
+  const b = second();
+  await pause(40);
+  await f.db.c.query("COMMIT");
+  return Promise.allSettled([a, b]);
+}
+
+async function pendingUpload(f: Awaited<ReturnType<typeof photosFixture>>) {
+  const bytes = jpeg(8);
+  const pre = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: bytes.byteLength, label: "race", idempotency_key: randomUUID() });
+  expect((await fetch(pre.upload_url, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: Buffer.from(bytes) })).status).toBe(200);
+  return pre;
+}
+
+test("independently synchronized save/finalize races preserve both serial winner dispositions", async () => {
+  for (const finalizeFirst of [true, false]) {
+    const f = await photosFixture();
+    try {
+      const pre = await pendingUpload(f);
+      const finalize = () => f.service.finalize({ listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: randomUUID() });
+      const save = () => f.service.save(f.ids.listing, { expected_version: 0, photos: [{ photo_id: pre.photo_id, label: "saved" }], idempotency_key: randomUUID() });
+      const outcomes = await tableBarrier(f, finalizeFirst ? finalize : save, finalizeFirst ? save : finalize);
+      expect(outcomes.some((outcome) => outcome.status === "fulfilled")).toBe(true);
+      expect((await f.db.c.query('SELECT finalized_at IS NOT NULL finalized FROM "ListingPhoto" WHERE id=$1', [pre.photo_id])).rows)
+        .toEqual([{ finalized: true }]);
+      const finalizeOutcome = outcomes[finalizeFirst ? 0 : 1]!;
+      const saveOutcome = outcomes[finalizeFirst ? 1 : 0]!;
+      expect(finalizeOutcome).toMatchObject({ status: "fulfilled" });
+      if (saveOutcome.status === "rejected") expect(String(saveOutcome.reason)).toContain("PHOTO_PENDING");
+      expect((await f.db.c.query('SELECT version FROM "Listing" WHERE id=$1', [f.ids.listing])).rows)
+        .toEqual([{ version: saveOutcome.status === "fulfilled" ? 1 : 0 }]);
+      expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue"')).rows[0].n).toBe(0);
+    } finally { await f.close(); }
+  }
+}, 30000);
+
+test("independently synchronized save/presign races never silently delete a pending upload", async () => {
+  for (const presignFirst of [true, false]) {
+    const removed = randomUUID();
+    const f = await photosFixture({ seed: async (c, ids) => {
+      await c.query(`INSERT INTO "ListingPhoto"(id,listing_id,object_key,position,label,etag,byte_size,finalized_at)
+        VALUES($1,$2,$3,0,'old','fixture-etag',4,'2026-01-01')`, [removed, ids.listing, `fixture-final-${removed}`]);
+    } });
+    try {
+      const presign = () => f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(8).byteLength, label: "pending", idempotency_key: randomUUID() });
+      const save = () => f.service.save(f.ids.listing, { expected_version: 0, photos: [], idempotency_key: randomUUID() });
+      const outcomes = await tableBarrier(f, presignFirst ? presign : save, presignFirst ? save : presign);
+      const presignOutcome = outcomes[presignFirst ? 0 : 1]!;
+      const saveOutcome = outcomes[presignFirst ? 1 : 0]!;
+      expect(presignOutcome).toMatchObject({ status: "fulfilled" });
+      if (saveOutcome.status === "rejected") {
+        expect(String(saveOutcome.reason)).toContain("PHOTO_PENDING");
+        expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue"')).rows[0].n).toBe(0);
+        expect((await f.db.c.query('SELECT count(*)::int n FROM "ListingPhoto" WHERE finalized_at IS NULL')).rows[0].n).toBe(1);
+      } else {
+        expect((await f.db.c.query('SELECT opaque_ref FROM "PhysicalCleanupQueue"')).rows).toEqual([{ opaque_ref: removed }]);
+        expect((await f.db.c.query('SELECT count(*)::int n FROM "ListingPhoto" WHERE finalized_at IS NULL')).rows[0].n).toBe(1);
+      }
+    } finally { await f.close(); }
+  }
+}, 30000);
