@@ -215,6 +215,7 @@ BEGIN
   INSERT INTO @g@.deletion_context(xid,backend,login,subject_id,run_id,fence,phase)
    VALUES(pg_catalog.pg_current_xact_id(),pg_catalog.pg_backend_pid(),session_user,pg_catalog.gen_random_uuid(),run,f,'CLEANUP_QUEUE');
   row:=pg_catalog.to_jsonb(v)||pg_catalog.jsonb_build_object('state',CASE WHEN success THEN 'DONE' WHEN code='INVARIANT_FAILURE' OR v.attempts>=5 THEN 'QUARANTINED' ELSE 'PENDING' END,
+   'run_id',CASE WHEN NOT success AND (code='INVARIANT_FAILURE' OR v.attempts>=5) THEN NULL::uuid ELSE v.run_id END,
    'last_error',CASE WHEN success THEN NULL ELSE code END,'lease_until',NULL,'next_attempt',pg_catalog.clock_timestamp()+pg_catalog.make_interval(secs=>least(3600,30*power(2,v.attempts)*(0.5+random()))));
   PERFORM @a@.deletion_write_v1('PhysicalCleanupQueue',pg_catalog.to_jsonb(v),row);
   DELETE FROM @g@.deletion_context WHERE xid=pg_catalog.pg_current_xact_id();
