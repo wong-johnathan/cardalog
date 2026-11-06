@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
+import { PhotosService } from "../../../src/server/photos/service";
 import { jpeg, photosFixture } from "./fixture";
 
 vi.mock("server-only", () => ({}));
@@ -43,10 +44,18 @@ test("save fault windows roll back queue, delete, CAS and receipt without deleti
   try {
     const photo = await finalized(f);
     const retained = await finalized(f);
+    const lifecycle = await f.db.c.query(`SELECT id,listing_id,object_key,position,label,etag,byte_size::text,finalized_at,
+      upload_token_hash,upload_token_expires_at,upload_token_consumed_at,upload_revoked_at
+      FROM "ListingPhoto" WHERE id=ANY($1::uuid[]) ORDER BY id`, [[photo.id, retained.id]]);
+    const stock = await f.db.c.query('SELECT user_id,variant_id,version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2', [f.ids.seller, f.ids.variant]);
     const assertUnchanged = async () => {
       expect((await f.db.c.query('SELECT id,position,label FROM "ListingPhoto" WHERE id=ANY($1::uuid[]) ORDER BY position', [[photo.id, retained.id]])).rows)
         .toEqual([{ id: photo.id, position: 0, label: "rollback" }, { id: retained.id, position: 1, label: "rollback" }]);
       expect((await f.db.c.query('SELECT version FROM "Listing" WHERE id=$1', [f.ids.listing])).rows).toEqual([{ version: 0 }]);
+      expect((await f.db.c.query('SELECT user_id,variant_id,version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2', [f.ids.seller, f.ids.variant])).rows).toEqual(stock.rows);
+      expect((await f.db.c.query(`SELECT id,listing_id,object_key,position,label,etag,byte_size::text,finalized_at,
+        upload_token_hash,upload_token_expires_at,upload_token_consumed_at,upload_revoked_at
+        FROM "ListingPhoto" WHERE id=ANY($1::uuid[]) ORDER BY id`, [[photo.id, retained.id]])).rows).toEqual(lifecycle.rows);
       expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue"')).rows[0].n).toBe(0);
       expect((await f.db.c.query(`SELECT count(*)::int n FROM "MutationReceipt" WHERE command='ListingPhotosSave.v1'`)).rows[0].n).toBe(0);
       expect(f.store.bytes(photo.key)).toEqual(Buffer.from(photo.bytes));
@@ -85,5 +94,47 @@ test("save fault windows roll back queue, delete, CAS and receipt without deleti
       .toEqual([{ opaque_ref: photo.id, state: "PENDING" }]);
     expect(f.store.bytes(photo.key)).toEqual(Buffer.from(photo.bytes));
     expect(f.store.deletes()).not.toContain(photo.key);
+  } finally { await f.close(); }
+});
+
+test("a fault after the real saved-command seal but before commit rolls back queue, CAS, stock and lifecycle facts", async () => {
+  const f = await photosFixture();
+  try {
+    const removed = await finalized(f);
+    const retained = await finalized(f);
+    const before = {
+      listing: (await f.db.c.query('SELECT version,status FROM "Listing" WHERE id=$1', [f.ids.listing])).rows,
+      stock: (await f.db.c.query('SELECT version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2', [f.ids.seller, f.ids.variant])).rows,
+      photos: (await f.db.c.query(`SELECT id,listing_id,object_key,position,label,etag,byte_size::text,finalized_at,
+        upload_token_hash,upload_token_expires_at,upload_token_consumed_at,upload_revoked_at
+        FROM "ListingPhoto" WHERE listing_id=$1 ORDER BY id`, [f.ids.listing])).rows,
+    };
+    let sealed = false;
+    const instrumented = {
+      $transaction: (callback: (tx: unknown) => Promise<unknown>, transactionOptions: unknown) => f.runtime.$transaction(async (tx) => {
+        const result = await callback(tx);
+        sealed = true;
+        throw new Error("INJECTED_AFTER_SEAL_BEFORE_COMMIT", { cause: result });
+      }, transactionOptions as never),
+    };
+    const service = new PhotosService(
+      instrumented as never, { user_id: f.ids.seller, session_id: f.session }, f.key, f.s3,
+      async () => null, async () => null, async () => {},
+    );
+    await expect(service.save(f.ids.listing, {
+      expected_version: 0,
+      photos: [{ photo_id: retained.id, label: "precommit" }],
+      idempotency_key: randomUUID(),
+    })).rejects.toThrow();
+    expect(sealed).toBe(true);
+    expect((await f.db.c.query('SELECT version,status FROM "Listing" WHERE id=$1', [f.ids.listing])).rows).toEqual(before.listing);
+    expect((await f.db.c.query('SELECT version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2', [f.ids.seller, f.ids.variant])).rows).toEqual(before.stock);
+    expect((await f.db.c.query(`SELECT id,listing_id,object_key,position,label,etag,byte_size::text,finalized_at,
+      upload_token_hash,upload_token_expires_at,upload_token_consumed_at,upload_revoked_at
+      FROM "ListingPhoto" WHERE listing_id=$1 ORDER BY id`, [f.ids.listing])).rows).toEqual(before.photos);
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue"')).rows[0].n).toBe(0);
+    expect((await f.db.c.query(`SELECT count(*)::int n FROM "MutationReceipt" WHERE command='ListingPhotosSave.v1'`)).rows[0].n).toBe(0);
+    expect(f.store.bytes(removed.key)).toEqual(Buffer.from(removed.bytes));
+    expect(f.store.deletes()).not.toContain(removed.key);
   } finally { await f.close(); }
 });
