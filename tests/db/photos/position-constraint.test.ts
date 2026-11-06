@@ -58,7 +58,28 @@ test("guarded saved-photo command rejects a deferred duplicate at seal with zero
     );
   } });
   try {
-    const command = executeGuarded(f.runtime, {
+    const observedCodes = new Set<string>();
+    const instrumented = {
+      $transaction: (callback: (tx: unknown) => Promise<unknown>, transactionOptions: unknown) => f.runtime.$transaction(async (tx) => {
+        try {
+          return await callback(tx);
+        } catch (error) {
+          const pending: unknown[] = [error];
+          const seen = new Set<unknown>();
+          while (pending.length) {
+            const value = pending.pop();
+            if (!value || typeof value !== "object" || seen.has(value)) continue;
+            seen.add(value);
+            for (const [key, child] of Object.entries(value)) {
+              if (["code", "originalCode", "sqlState"].includes(key) && typeof child === "string") observedCodes.add(child);
+              else pending.push(child);
+            }
+          }
+          throw error;
+        }
+      }, transactionOptions as never),
+    };
+    const command = executeGuarded(instrumented as never, {
       command: "ListingPhotosSave.v1",
       schema: z.strictObject({ duplicate: z.literal(true) }),
       identity: { kind: "USER" as const, user_id: f.ids.seller, session_id: f.session },
@@ -68,14 +89,18 @@ test("guarded saved-photo command rejects a deferred duplicate at seal with zero
       mutate: async (tx) => {
         await tx.$executeRawUnsafe('SET CONSTRAINTS "ListingPhoto_listing_id_position_key" DEFERRED');
         await tx.$executeRawUnsafe('UPDATE "ListingPhoto" SET position=0 WHERE id=ANY($1::uuid[])', photos);
+        await tx.$executeRawUnsafe('UPDATE "Listing" SET version=version+1 WHERE id=$1::uuid', f.ids.listing);
+        await tx.$executeRawUnsafe('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid', f.ids.seller, f.ids.variant);
         return { resource_kind: "Listing", resource_id: f.ids.listing, result_version: 1, outcome: "ACCEPTED" };
       },
       project: async () => ({}),
     }, randomUUID(), { duplicate: true });
     await expect(command).rejects.toThrow();
+    expect(observedCodes).toContain("23505");
     expect((await f.db.c.query('SELECT id,position,label FROM "ListingPhoto" WHERE id=ANY($1::uuid[]) ORDER BY position', [photos])).rows)
       .toEqual([{ id: photos[0], position: 0, label: "photo-0" }, { id: photos[1], position: 1, label: "photo-1" }]);
     expect((await f.db.c.query(`SELECT count(*)::int n FROM "MutationReceipt" WHERE command='ListingPhotosSave.v1'`)).rows[0].n).toBe(0);
     expect((await f.db.c.query('SELECT version FROM "Listing" WHERE id=$1', [f.ids.listing])).rows).toEqual([{ version: 0 }]);
+    expect((await f.db.c.query('SELECT version FROM "StockVersion" WHERE user_id=$1 AND variant_id=$2', [f.ids.seller, f.ids.variant])).rows).toEqual([{ version: 0 }]);
   } finally { await f.close(); }
 }, 30000);
