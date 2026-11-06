@@ -6,13 +6,28 @@ vi.mock("server-only", () => ({}));
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function waitForBlocked(f: Awaited<ReturnType<typeof photosFixture>>, count: number) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const [row] = (await f.db.c.query<{ n: number }>(`SELECT count(DISTINCT l.pid)::int n
+      FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid
+      WHERE a.datname=current_database() AND l.pid<>pg_backend_pid() AND NOT l.granted`)).rows;
+    if ((row?.n ?? 0) >= count) return;
+    await pause(10);
+  }
+  throw new Error(`BLOCKED_SESSION_BARRIER_TIMEOUT:${count}`);
+}
+
 async function tableBarrier(f: Awaited<ReturnType<typeof photosFixture>>, first: () => Promise<unknown>, second: () => Promise<unknown>) {
   await f.db.c.query("BEGIN");
   await f.db.c.query('LOCK TABLE "Listing","ListingPhoto" IN ACCESS EXCLUSIVE MODE');
   const a = first();
-  await pause(40);
+  await waitForBlocked(f, 1);
   const b = second();
-  await pause(40);
+  // The first operation is observably queued on the database lock. Starting
+  // the second only after that observation gives PostgreSQL a deterministic
+  // lock-queue order; it may still be waiting for a Prisma pool checkout and
+  // therefore is not required to appear as a second pg_stat_activity waiter.
+  await pause(20);
   await f.db.c.query("COMMIT");
   return Promise.allSettled([a, b]);
 }
