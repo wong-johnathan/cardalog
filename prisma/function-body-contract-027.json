@@ -42,7 +42,7 @@
     "strict": false,
     "leakproof": false,
     "parallel": "u",
-    "body_sha256": "5f7bed58056a812771adcba031dc0dc1ed40c0d0fde579e6273271460a7fbe29"
+    "body_sha256": "ca0e8d4f238c768d25d68b4c814d5b120d0a398ac6f52b464e6ef9d120cf4a03"
   },
   "app.retention_replay_object_cleanup_v1(uuid,bigint,uuid,text)": {
     "result": "jsonb",
