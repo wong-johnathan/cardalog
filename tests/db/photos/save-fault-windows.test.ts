@@ -59,6 +59,7 @@ test("save fault windows roll back queue, delete, CAS and receipt without deleti
       { table: "ListingPhoto", timing: "BEFORE", operation: "DELETE" },
       { table: "ListingPhoto", timing: "AFTER", operation: "DELETE" },
       { table: "ListingPhoto", timing: "BEFORE", operation: "UPDATE" },
+      { table: "ListingPhoto", timing: "AFTER", operation: "UPDATE" },
       { table: "Listing", timing: "BEFORE", operation: "UPDATE" },
       { table: "Listing", timing: "AFTER", operation: "UPDATE" },
       { table: "MutationReceipt", timing: "BEFORE", operation: "INSERT" },

@@ -63,6 +63,42 @@ test("partial all-version deletion remains discoverable and a higher fence prove
   } finally { await f.close(); }
 }, 30000);
 
+test("termination after version deletion but before verification retries idempotently and proves fresh absence", async () => {
+  const { f, photoId } = await removedPhotoFixture();
+  try {
+    const repository = new PgRetentionRepository(f.pool);
+    const versions = new Set(["legacy", "current"]);
+    let removes = 0;
+    let verifications = 0;
+    const backend: PhysicalCleanupBackend = {
+      evidence: "NON_SECURITY_TEST_DOUBLE",
+      readiness: async () => true,
+      remove: async (job, nonce) => {
+        removes += 1;
+        versions.clear();
+        return { id: job.id, opaque_ref: job.opaque_ref, kind: job.kind, nonce, deleted: true, observed_at: now, proof: "SYNTHETIC_COMPLETE_ABSENCE" };
+      },
+      verify: async () => {
+        verifications += 1;
+        if (verifications === 1) throw new Error("PROCESS_TERMINATED_AFTER_DELETE_BEFORE_VERIFY");
+        return versions.size === 0;
+      },
+    };
+
+    expect(await runPhysicalCleanupBatch(repository, backend, 1, options)).toMatchObject({ claimed: 1, completed: 0, failed: 1 });
+    expect([...versions]).toEqual([]);
+    expect((await f.db.c.query('SELECT opaque_ref,state,fence::text,attempts FROM "PhysicalCleanupQueue"')).rows)
+      .toEqual([{ opaque_ref: photoId, state: "PENDING", fence: "1", attempts: 1 }]);
+
+    await retryNow(f);
+    expect(await runPhysicalCleanupBatch(repository, backend, 1, options)).toMatchObject({ claimed: 1, completed: 1, failed: 0 });
+    expect(removes).toBe(2);
+    expect(verifications).toBe(2);
+    expect((await f.db.c.query('SELECT opaque_ref,state,fence::text,attempts FROM "PhysicalCleanupQueue"')).rows)
+      .toEqual([{ opaque_ref: photoId, state: "DONE", fence: "2", attempts: 2 }]);
+  } finally { await f.close(); }
+}, 30000);
+
 test("authorization refusal has zero external effects and invalid receipt cannot finish cleanup", async () => {
   const { f } = await removedPhotoFixture();
   try {
