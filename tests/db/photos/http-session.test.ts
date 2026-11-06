@@ -5,7 +5,7 @@ import { hashOpaqueToken } from "../../../src/server/auth/token";
 import { handlePhotosRequest } from "../../../src/server/photos/http";
 import { handlePhotoRead } from "../../../src/server/photos/read";
 import { getRuntime, photoReadRoute, photosRoute, resolvePhotosActor } from "../../../src/server/photos/runtime";
-import { jpeg, photosFixture } from "./fixture";
+import { jpeg, photosFixture, png } from "./fixture";
 
 vi.mock("server-only", () => ({}));
 
@@ -122,6 +122,8 @@ test("production photo routes resolve hashed opaque sessions and reload persiste
   try {
     await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
     await f.db.c.query('UPDATE "Session" SET token_hash=$1 WHERE id=$2', [hashOpaqueToken(token), f.session]);
+    const buyerToken=`buyer-${randomUUID()}`;
+    await f.db.c.query('UPDATE "Session" SET token_hash=$1 WHERE user_id=$2', [hashOpaqueToken(buyerToken), f.ids.buyer]);
     await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
     const runtimeUrl=new URL(f.runtimeConnectionString);runtimeUrl.searchParams.set("options",`-c search_path=${f.db.schema}`);
     Object.assign(process.env, {
@@ -135,11 +137,36 @@ test("production photo routes resolve hashed opaque sessions and reload persiste
     });
     runtimeDb=getRuntime().db;
     const cookie = `cardalog_session=${encodeURIComponent(token)}`;
+    const buyerCookie = `cardalog_session=${encodeURIComponent(buyerToken)}`;
     expect(await resolvePhotosActor(runtimeDb,new Request("https://cardalog.test",{headers:{cookie}}))).toEqual({session_id:f.session,user_id:f.ids.seller});
     const request = (path:string,body:unknown,authenticated=true,method="POST") => new Request(`https://cardalog.test${path}`, {
       method, headers: { "content-type":"application/json", origin:"https://cardalog.test", "sec-fetch-site":"same-origin", ...(authenticated ? { cookie } : {}) }, body:JSON.stringify(body),
     });
     expect((await photosRoute(request("/api/photos/presign", {}, false), "PRESIGN")).status).toBe(401);
+    const denied:Response[]=[];
+    denied.push(await photosRoute(new Request("https://cardalog.test/api/photos/presign",{method:"POST",headers:{"content-type":"application/json",origin:"https://evil.test","sec-fetch-site":"cross-site",cookie},body:"{}"}),"PRESIGN"));
+    denied.push(await photosRoute(request("/api/photos/presign",{unknown:true}),"PRESIGN"));
+    denied.push(await photosRoute(new Request(`https://cardalog.test/api/listings/${f.ids.listing}/photos`,{method:"PATCH",headers:{"content-type":"application/json",origin:"https://cardalog.test","sec-fetch-site":"same-origin",cookie:buyerCookie},body:JSON.stringify({expected_version:0,photos:[],idempotency_key:randomUUID()})}),"SAVE"));
+    await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
+    await f.db.c.query("UPDATE \"Session\" SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[f.session]);
+    await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
+    denied.push(await photosRoute(request("/api/photos/presign",{}),"PRESIGN"));
+    await f.db.c.query('ALTER TABLE "Session" DISABLE TRIGGER guard_admit');
+    await f.db.c.query("UPDATE \"Session\" SET expires_at=clock_timestamp()+interval '1 hour' WHERE id=$1",[f.session]);
+    await f.db.c.query('ALTER TABLE "Session" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1',[f.ids.seller]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    denied.push(await photosRoute(request("/api/photos/presign",{}),"PRESIGN"));
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET disabled_at=NULL,google_sub=NULL WHERE id=$1',[f.ids.seller]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    denied.push(await photosRoute(request("/api/photos/presign",{listing_id:f.ids.listing,content_type:"image/jpeg",size_bytes:jpeg(5).byteLength,label:"denied",idempotency_key:randomUUID()}),"PRESIGN"));
+    await f.db.c.query('ALTER TABLE "User" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "User" SET google_sub=$1 WHERE id=$2',[`google-${f.ids.seller}`,f.ids.seller]);
+    await f.db.c.query('ALTER TABLE "User" ENABLE TRIGGER guard_admit');
+    expect(denied.map(response=>response.status)).toEqual([403,422,404,401,401,403]);
+    for(const response of denied){expect(response.headers.get("cache-control")).toBe("private, no-store");expect(response.headers.get("vary")).toBe("Cookie");}
     const uploaded:{photo_id:string;finalize_token:string}[]=[];
     for(const label of ["saved","new"]) {
       const response=await photosRoute(request("/api/photos/presign",{listing_id:f.ids.listing,content_type:"image/jpeg",size_bytes:jpeg(5).byteLength,label,idempotency_key:randomUUID()}),"PRESIGN");
@@ -155,6 +182,16 @@ test("production photo routes resolve hashed opaque sessions and reload persiste
     expect((await json(saved)).data).toMatchObject({photos:[{photo_id:uploaded[1]!.photo_id,position:0,label:"new-first"},{photo_id:uploaded[0]!.photo_id,position:1,label:"saved-second"}]});
     const fresh=(await f.db.c.query('SELECT id,position,label FROM "ListingPhoto" WHERE listing_id=$1 AND finalized_at IS NOT NULL ORDER BY position',[f.ids.listing])).rows;
     expect(fresh).toEqual([{id:uploaded[1]!.photo_id,position:0,label:"new-first"},{id:uploaded[0]!.photo_id,position:1,label:"saved-second"}]);
+    expect((await new ListingsService(runtimeDb,{user_id:f.ids.seller,session_id:f.session},f.key).readPublic(f.ids.listing)).photos)
+      .toEqual([{photo_id:uploaded[1]!.photo_id,image_url:`/api/photos/${uploaded[1]!.photo_id}`,position:0,label:"new-first"},{photo_id:uploaded[0]!.photo_id,image_url:`/api/photos/${uploaded[0]!.photo_id}`,position:1,label:"saved-second"}]);
+    for(const failure of [{bytes:png(5),code:"PHOTO_MIME"},{bytes:null,code:"UPLOAD_MISSING"}] as const){
+      const preResponse=await photosRoute(request("/api/photos/presign",{listing_id:f.ids.listing,content_type:"image/jpeg",size_bytes:(failure.bytes??jpeg(5)).byteLength,label:"failure",idempotency_key:randomUUID()}),"PRESIGN");
+      const pre=(await json(preResponse)).data!;
+      if(failure.bytes)expect((await fetch(String(pre.upload_url),{method:"PUT",headers:{"content-type":"image/jpeg"},body:Buffer.from(failure.bytes)})).status).toBe(200);
+      const failed=await photosRoute(request("/api/photos/finalize",{listing_id:f.ids.listing,finalize_token:pre.finalize_token,idempotency_key:randomUUID()}),"FINALIZE");
+      expect(failed.status).toBe(409);expect((await json(failed)).error?.code).toBe(failure.code);
+      expect(failed.headers.get("cache-control")).toBe("private, no-store");expect(failed.headers.get("vary")).toBe("Cookie");
+    }
     const publicRead=await photoReadRoute(new Request(`https://cardalog.test/api/photos/${uploaded[1]!.photo_id}`),uploaded[1]!.photo_id);
     expect(publicRead.status).toBe(200);expect(publicRead.headers.get("vary")).toBeNull();
     await new ListingsService(f.runtime,{user_id:f.ids.seller,session_id:f.session},f.key).close({listing_id:f.ids.listing,expected_version:1,idempotency_key:randomUUID()});
