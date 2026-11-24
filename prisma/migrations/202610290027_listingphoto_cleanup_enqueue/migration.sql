@@ -364,15 +364,15 @@ BEGIN
    'queue',pg_catalog.jsonb_build_object('states',pg_catalog.jsonb_build_object(
      'PENDING',(SELECT count(*) FROM q WHERE state='PENDING')::text,'RUNNING',(SELECT count(*) FROM q WHERE state='RUNNING')::text,
      'DONE',(SELECT count(*) FROM q WHERE state='DONE')::text,'QUARANTINED',(SELECT count(*) FROM q WHERE state='QUARANTINED')::text,
-     'INVALID',(SELECT count(*) FROM q WHERE state NOT IN ('PENDING','RUNNING','DONE','QUARANTINED'))::text),
+     'INVALID',(SELECT count(*) FROM q WHERE state IS NULL OR state NOT IN ('PENDING','RUNNING','DONE','QUARANTINED'))::text),
     'quarantined_by_error',pg_catalog.jsonb_build_object('TRANSIENT',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='TRANSIENT')::text,
      'UNAVAILABLE',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='UNAVAILABLE')::text,'INVARIANT_FAILURE',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='INVARIANT_FAILURE')::text,
-     'INVALID',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))::text),
+     'INVALID',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND (last_error IS NULL OR last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE')))::text),
     'oldest_intent_age_seconds',pg_catalog.jsonb_build_object(
       'TRANSIENT',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error='TRANSIENT'),
      'UNAVAILABLE',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error='UNAVAILABLE'),
      'INVARIANT_FAILURE',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error='INVARIANT_FAILURE'),
-     'INVALID',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))),
+     'INVALID',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND (last_error IS NULL OR last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE')))),
     'quarantine_duration_status','UNKNOWN'),
    'replay',pg_catalog.jsonb_build_object('reasons',pg_catalog.jsonb_build_object(
      'ADAPTER_RECOVERED',(SELECT count(*) FROM ro WHERE reason_key='ADAPTER_RECOVERED')::text,

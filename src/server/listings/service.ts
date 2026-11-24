@@ -385,10 +385,11 @@ export class ListingsService {
         const result = await this.createListing(row, rowKey);
         rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "CREATED", listing_id: result.accepted.resource_id, receipt_id: result.receipt_id, error_code: null });
       } catch (error) {
-        const code = error instanceof Error ? error.message : "";
+        const message = error instanceof Error ? error.message : "";
+        const code = message.includes("FORBIDDEN") ? "FORBIDDEN" : message;
         if (code === "IDEMPOTENCY_CONFLICT") {
           rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: "IDEMPOTENCY_CONFLICT" });
-        } else if (code === "STOCK_PROTECTED" || code === "PREVIEW_STALE" || code === "PREVIEW_EXPIRED") {
+        } else if (code === "FORBIDDEN" || code === "STOCK_PROTECTED" || code === "PREVIEW_STALE" || code === "PREVIEW_EXPIRED") {
           rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: code });
         } else {
           const receipt = await this.findBulkReceipt(rowKey).catch(() => null);
