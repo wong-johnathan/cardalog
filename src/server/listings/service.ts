@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { PrismaClient } from "../generated/prisma/client";
-import { executeGuarded } from "../transactions/kernel";
+import { definiteRollbackCode, executeGuarded, isIdempotencyConflict } from "../transactions/kernel";
 import type { LockPlan, Tx } from "../transactions/locks";
 import { IdSchema } from "../../contracts/common";
 import type { Condition } from "../../contracts/common";
@@ -385,12 +385,11 @@ export class ListingsService {
         const result = await this.createListing(row, rowKey);
         rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "CREATED", listing_id: result.accepted.resource_id, receipt_id: result.receipt_id, error_code: null });
       } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        const code = message.includes("FORBIDDEN") ? "FORBIDDEN" : message;
-        if (code === "IDEMPOTENCY_CONFLICT") {
+        const rollbackCode = definiteRollbackCode(error);
+        if (isIdempotencyConflict(error)) {
           rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: "IDEMPOTENCY_CONFLICT" });
-        } else if (code === "FORBIDDEN" || code === "STOCK_PROTECTED" || code === "PREVIEW_STALE" || code === "PREVIEW_EXPIRED") {
-          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: code });
+        } else if (rollbackCode === "FORBIDDEN" || rollbackCode === "STOCK_PROTECTED" || rollbackCode === "PREVIEW_STALE" || rollbackCode === "PREVIEW_EXPIRED") {
+          rows.push({ row_index: row.row_index, variant_id: row.variant_id, condition: row.condition, outcome: "FAILED", listing_id: null, receipt_id: null, error_code: rollbackCode });
         } else {
           const receipt = await this.findBulkReceipt(rowKey).catch(() => null);
           rows.push(receipt
@@ -446,11 +445,14 @@ export class ListingsService {
   }
 
   private async findBulkReceipt(rowKey: string): Promise<{ id: string; resource_id: string } | null> {
-    const rows = await this.db.$queryRawUnsafe<{ id: string; resource_id: string }[]>(
-      'SELECT r.id,r.resource_id FROM "MutationReceipt" r JOIN "MutationPrincipal" p ON p.id=r.principal_id WHERE p.user_id=$1::uuid AND r.command=$2 AND r.client_key=$3',
-      this.actor.user_id, LISTING_COMMANDS.create, rowKey,
-    );
-    return rows[0] ?? null;
+    return this.db.$transaction(async (tx) => {
+      await this.authorize(tx);
+      const rows = await tx.$queryRawUnsafe<{ id: string; resource_id: string }[]>(
+        'SELECT r.id,r.resource_id FROM "MutationReceipt" r JOIN "MutationPrincipal" p ON p.id=r.principal_id WHERE p.user_id=$1::uuid AND r.command=$2 AND r.client_key=$3',
+        this.actor.user_id, LISTING_COMMANDS.create, rowKey,
+      );
+      return rows[0] ?? null;
+    }, { isolationLevel: "RepeatableRead" });
   }
 
   // --- Bulk status (recovery-only reconciliation) -------------------------------

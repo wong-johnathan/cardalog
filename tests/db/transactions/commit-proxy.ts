@@ -3,7 +3,7 @@ import { BackendFrames, isCommitAck } from "./pg-frames";
 
 // Transparent PostgreSQL wire proxy. Auth, queries, transactions and COMMIT all run
 // on the actual disposable server. Only one server COMMIT acknowledgement is dropped.
-export async function commitAckProxy(target: string) {
+export async function commitAckProxy(target: string, onDroppedCommit?: () => Promise<void>) {
   const url = new URL(target); const sockets = new Set<Socket>(); let armed = false; let dropped = 0;
   let connections = 0; let unavailable = false; let blockAfterDrop = false;
   if (url.searchParams.has("sslmode") && url.searchParams.get("sslmode") !== "disable") throw new Error("Test proxy requires plaintext PostgreSQL");
@@ -14,11 +14,12 @@ export async function commitAckProxy(target: string) {
     downstream.setTimeout(20000); upstream.setTimeout(20000);
     const frames = new BackendFrames();
     downstream.on("data", (chunk) => upstream.write(chunk));
-    upstream.on("data", (chunk: Buffer) => {
+    upstream.on("data", async (chunk: Buffer) => {
       try {
         for (const frame of frames.push(chunk)) {
           if (armed && isCommitAck(frame)) {
             armed = false; dropped++; unavailable = blockAfterDrop;
+            await onDroppedCommit?.();
             downstream.destroy(); upstream.destroy(); return;
           }
           downstream.write(frame);

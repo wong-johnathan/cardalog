@@ -43,8 +43,8 @@ for (const state of ["revoked", "expired", "disabled", "authorized"] as const) {
       if (state === "authorized") await expect(executeGuarded(db as PrismaClient, definition, "ack-auth", { value: 0 })).resolves.toMatchObject({ current: { exists: true } });
       else {
         const error = await executeGuarded(db as PrismaClient, definition, "ack-auth", { value: 0 }).catch((e: unknown) => e);
-        expect(error).not.toBeInstanceOf(UnknownCommit);
-        expect(String(error)).toContain("FORBIDDEN");
+        expect(error).toBeInstanceOf(UnknownCommit);
+        expect(String(error)).not.toContain("FORBIDDEN");
       }
       expect(attempts).toBe(2); expect(proxy.dropped()).toBe(1);
       expect((await f.db.c.query('SELECT count(*)::int n FROM "StockAdjustment"')).rows[0].n).toBe(1);

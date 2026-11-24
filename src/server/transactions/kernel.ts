@@ -25,6 +25,23 @@ type Receipt = AcceptedEffect & { id: string; payload_hash: string };
 export class UnknownCommit extends Error {
   constructor() { super("UNKNOWN_COMMIT: checking authoritative outcome; retry/status with SAME command and key only"); }
 }
+const definiteRollbacks = new WeakMap<object, string>();
+const idempotencyConflicts = new WeakSet<object>();
+export function markDefiniteRollback<T>(error: T, code = error instanceof Error ? error.message : "TRANSACTION_ROLLED_BACK"): T {
+  if ((typeof error === "object" && error !== null) || typeof error === "function") definiteRollbacks.set(error, code);
+  return error;
+}
+export function definiteRollbackCode(error: unknown): string | undefined {
+  return ((typeof error === "object" && error !== null) || typeof error === "function") ? definiteRollbacks.get(error) : undefined;
+}
+export function isIdempotencyConflict(error: unknown): boolean {
+  return ((typeof error === "object" && error !== null) || typeof error === "function") && idempotencyConflicts.has(error);
+}
+function idempotencyConflict(): Error {
+  const error = new Error("IDEMPOTENCY_CONFLICT");
+  idempotencyConflicts.add(error);
+  return error;
+}
 export function payloadHash(command: string, validated: unknown) {
   return createHash("sha256").update(canonicalPayload({ encoding: "cardalog.typed-json.v1", command, payload: validated })).digest("hex");
 }
@@ -115,7 +132,7 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
     // Complete User and scoped delivery locks were acquired by the DB entry.
     const recovered = await findReceipt(tx,principalId,definition.command,key);
     if (recovered) {
-      if (recovered.payload_hash !== hash) throw new Error("IDEMPOTENCY_CONFLICT");
+      if (recovered.payload_hash !== hash) throw idempotencyConflict();
       await tx.$queryRawUnsafe('SELECT finish_recovery_v1($1::uuid)::text',recovered.id);
       const current = await definition.project(tx,recovered,input);
       bodyFinished = true;
@@ -156,12 +173,11 @@ export async function executeGuarded<Input, Current>(db: PrismaClient, definitio
       if (bodyFinished && !code) {
         try { return await attempt(true); }
         catch (recoveryError) {
-          if (sqlstate(recoveryError) === "42501") throw new Error("FORBIDDEN", { cause: recoveryError });
-          if (recoveryError instanceof Error && ["FORBIDDEN","IDEMPOTENCY_CONFLICT"].includes(recoveryError.message)) throw recoveryError;
+          if (isIdempotencyConflict(recoveryError)) throw recoveryError;
           throw new UnknownCommit();
         }
       }
-      throw error;
+      throw markDefiniteRollback(error, code === "42501" ? "FORBIDDEN" : error instanceof Error ? error.message : "TRANSACTION_ROLLED_BACK");
     }
   }
   throw new Error("UNAVAILABLE");
