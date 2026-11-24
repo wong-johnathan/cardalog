@@ -290,8 +290,10 @@ BEGIN
     all_q.fence queue_fence,all_q.attempts queue_attempts,
     count(*) OVER(PARTITION BY x.queue_id,x.replay_fence) generation_copies
    FROM @a@."PhysicalCleanupReplayAudit" x LEFT JOIN all_q ON all_q.id=x.queue_id),
-  va AS (SELECT * FROM ax WHERE queue_kind='OBJECT' AND queue_attempts=5 AND replay_fence BETWEEN 6 AND queue_fence
-    AND prior_fence=replay_fence-1 AND run_id IS NOT NULL AND replayed_at IS NOT NULL AND replayed_at<=(SELECT now FROM snapshot)
+  va AS (SELECT * FROM ax WHERE queue_kind='OBJECT' AND queue_attempts=5 AND request_id IS NOT NULL AND queue_id IS NOT NULL
+    AND prior_fence IS NOT NULL AND replay_fence IS NOT NULL AND replay_fence BETWEEN 6 AND queue_fence
+    AND prior_fence=replay_fence-1 AND run_id IS NOT NULL AND actor IS NOT NULL AND replayed_at IS NOT NULL
+    AND transaction_id IS NOT NULL AND replayed_at<=(SELECT now FROM snapshot)
     AND reason IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') AND generation_copies=1),
   qa AS (SELECT q.*,CASE WHEN attempts=5 AND fence>5 THEN fence::numeric-5 ELSE 0::numeric END expected,
     count(DISTINCT va.replay_fence) valid_count,count(*) FILTER(WHERE va.replay_fence=q.fence) latest_count,
@@ -317,14 +319,22 @@ BEGIN
       FROM pg_catalog.unnest(con.conkey) WITH ORDINALITY key(attnum,ordinal)
       JOIN pg_catalog.pg_attribute att ON att.attrelid=con.conrelid AND att.attnum=key.attnum) cols
     WHERE con.conrelid='@a@."PhysicalCleanupObjectFinishEvidence"'::regclass) evidence_constraints_ok),
+  evidence AS (SELECT e.*,count(*) OVER(PARTITION BY e.queue_id) evidence_copies
+   FROM @a@."PhysicalCleanupObjectFinishEvidence" e),
+  valid_evidence AS (SELECT e.queue_id,e.run_id,e.fence FROM evidence e JOIN all_q ON all_q.id=e.queue_id
+   WHERE all_q.kind='OBJECT' AND all_q.state='DONE' AND e.run_id IS NOT NULL AND e.run_id=all_q.run_id
+    AND e.fence IS NOT NULL AND e.fence=all_q.fence AND e.finished_at IS NOT NULL
+    AND e.verification_contract='RUNNER_RECEIPT_V1' AND e.evidence_copies=1),
   metrics AS (SELECT
    (SELECT coalesce(sum(greatest(expected-valid_count::numeric,0::numeric)),0::numeric) FROM qa) missing_generations,
    (SELECT count(*) FROM qa WHERE expected>valid_count) missing_queues,
-   (SELECT count(*) FROM qa WHERE attempts<0 OR attempts>5 OR fence<attempts OR (fence>attempts AND (attempts<>5 OR fence<=5 OR state='PENDING'))
+   (SELECT count(*) FROM qa WHERE attempts IS NULL OR fence IS NULL OR state IS NULL
+     OR attempts<0 OR attempts>5 OR fence<attempts OR (fence>attempts AND (attempts<>5 OR fence<=5 OR state='PENDING'))
      OR (state='RUNNING' AND (run_id IS NULL OR lease_until IS NULL)) OR (state='DONE' AND (run_id IS NULL OR lease_until IS NOT NULL))
      OR (state='QUARANTINED' AND (run_id IS NOT NULL OR lease_until IS NOT NULL)) OR state NOT IN ('PENDING','RUNNING','DONE','QUARANTINED')) queue_drift,
-   ((SELECT count(*) FROM ax WHERE queue_kind IS DISTINCT FROM 'OBJECT' OR queue_attempts IS DISTINCT FROM 5
-      OR run_id IS NULL OR replayed_at IS NULL OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6
+   ((SELECT count(*) FROM ax WHERE request_id IS NULL OR queue_id IS NULL OR queue_kind IS DISTINCT FROM 'OBJECT' OR queue_attempts IS DISTINCT FROM 5
+      OR prior_fence IS NULL OR replay_fence IS NULL OR run_id IS NULL OR actor IS NULL OR reason IS NULL
+      OR replayed_at IS NULL OR transaction_id IS NULL OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6
       OR replay_fence>queue_fence OR prior_fence<>replay_fence-1 OR generation_copies<>1
       OR reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED'))
     +(SELECT count(*) FROM (SELECT request_id FROM @a@."PhysicalCleanupReplayAudit" GROUP BY request_id HAVING request_id IS NULL OR count(*)<>1) duplicate_requests)
@@ -333,9 +343,10 @@ BEGIN
       AND (latest_count<>1 OR latest_run IS DISTINCT FROM run_id))) audit_drift,
    (SELECT count(*) FROM q LEFT JOIN @a@."PhysicalCleanupObjectFinishEvidence" e ON e.queue_id=q.id
     WHERE q.state='DONE' AND e.queue_id IS NULL) finish_missing,
-   (SELECT count(*) FROM @a@."PhysicalCleanupObjectFinishEvidence" e LEFT JOIN all_q ON all_q.id=e.queue_id
+   (SELECT count(*) FROM evidence e LEFT JOIN all_q ON all_q.id=e.queue_id
     WHERE all_q.id IS NULL OR all_q.kind IS DISTINCT FROM 'OBJECT' OR all_q.state IS DISTINCT FROM 'DONE' OR e.run_id IS DISTINCT FROM all_q.run_id
-     OR e.fence IS DISTINCT FROM all_q.fence OR e.finished_at IS NULL OR e.verification_contract IS DISTINCT FROM 'RUNNER_RECEIPT_V1')
+     OR e.fence IS DISTINCT FROM all_q.fence OR e.finished_at IS NULL OR e.verification_contract IS DISTINCT FROM 'RUNNER_RECEIPT_V1'
+     OR e.evidence_copies<>1)
     +(SELECT CASE WHEN evidence_not_null_ok AND evidence_constraints_ok THEN 0 ELSE 1 END FROM catalogue) finish_drift),
   ro AS (SELECT queue_id,replay_fence,
    CASE WHEN reason IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') THEN reason ELSE 'INVALID' END reason_key,CASE
@@ -347,10 +358,10 @@ BEGIN
     WHEN queue_state='RUNNING' AND queue_run_id=run_id AND queue_lease_until<=(SELECT now FROM snapshot) THEN 'RUNNING_EXPIRED'
     WHEN queue_state='QUARANTINED' AND replay_fence=queue_fence AND queue_run_id IS NULL AND queue_lease_until IS NULL THEN 'REQUARANTINED_CURRENT'
     WHEN queue_state='DONE' AND queue_run_id=run_id AND queue_lease_until IS NULL
-     AND EXISTS(SELECT 1 FROM @a@."PhysicalCleanupObjectFinishEvidence" e WHERE e.queue_id=ax.queue_id AND e.run_id=ax.run_id AND e.fence=ax.replay_fence AND e.verification_contract='RUNNER_RECEIPT_V1') THEN 'ACKNOWLEDGED_SUCCESS'
+     AND EXISTS(SELECT 1 FROM valid_evidence e WHERE e.queue_id=ax.queue_id AND e.run_id=ax.run_id AND e.fence=ax.replay_fence) THEN 'ACKNOWLEDGED_SUCCESS'
     ELSE 'UNKNOWN' END outcome FROM ax),
   values AS (SELECT (SELECT now FROM snapshot) now,m.*,
-   (SELECT count(*) FROM q JOIN @a@."PhysicalCleanupObjectFinishEvidence" e ON e.queue_id=q.id AND e.run_id=q.run_id AND e.fence=q.fence AND e.verification_contract='RUNNER_RECEIPT_V1' WHERE q.state='DONE') finish_ack,
+   (SELECT count(*) FROM q JOIN valid_evidence e ON e.queue_id=q.id WHERE q.state='DONE') finish_ack,
    (SELECT count(*) FROM q WHERE state='DONE') finish_total FROM metrics m)
   SELECT pg_catalog.jsonb_build_object(
    'contract','OBJECT_CLEANUP_REPORT_V1','snapshot_at',v.now,'report_status','COMPLETE','storage_completeness','UNKNOWN_EXTERNAL',

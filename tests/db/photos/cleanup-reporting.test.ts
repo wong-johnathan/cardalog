@@ -439,3 +439,135 @@ test("contiguous replay generations preserve historical outcomes and acknowledge
     expect(result.report.alerts).toEqual([]);
   } finally {await dropReporter(f,reportRole);await f.close();}
 });
+
+test("only fully valid ordinary and replay finish evidence is acknowledged", async () => {
+  const f=await photosFixture();
+  let reportRole:Awaited<ReturnType<typeof reporter>>|undefined;
+  try {
+    const cases=["valid","null-time","null-run","null-fence","null-contract","wrong-run"] as const;
+    const queues=Object.fromEntries(cases.map((name)=>[name,randomUUID()])) as Record<(typeof cases)[number],string>;
+    const runs=Object.fromEntries(cases.map((name)=>[name,randomUUID()])) as Record<(typeof cases)[number],string>;
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" ALTER COLUMN run_id DROP NOT NULL, ALTER COLUMN fence DROP NOT NULL, ALTER COLUMN finished_at DROP NOT NULL, ALTER COLUMN verification_contract DROP NOT NULL');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" DISABLE TRIGGER guard_admit');
+    for(const name of cases) {
+      await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,run_id,fence,attempts)
+        VALUES($1,'OBJECT',$2,clock_timestamp(),'DONE',clock_timestamp(),$3,6,5)`,[queues[name],randomUUID(),runs[name]]);
+      await f.db.c.query(`INSERT INTO "PhysicalCleanupReplayAudit"(request_id,queue_id,prior_fence,replay_fence,run_id,actor,reason,replayed_at,transaction_id)
+        VALUES($1,$2,5,6,$3,$4,'ADAPTER_RECOVERED',clock_timestamp(),pg_current_xact_id())`,[randomUUID(),queues[name],runs[name],f.role]);
+      await f.db.c.query(`INSERT INTO "PhysicalCleanupObjectFinishEvidence" VALUES($1,$2,$3,$4,$5)`,[
+        queues[name],name==="null-run"?null:name==="wrong-run"?randomUUID():runs[name],name==="null-fence"?null:6,
+        name==="null-time"?null:new Date(),name==="null-contract"?null:"RUNNER_RECEIPT_V1",
+      ]);
+    }
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" ENABLE TRIGGER guard_admit');
+    reportRole=await reporter(f);
+    const result=await runObjectCleanupReport(reportRole.pool);
+    expect(result.exitCode).toBe(2);
+    if (!("report" in result)) throw new Error("expected report");
+    expect(result.report.finish).toEqual({RUNNER_VERIFIED_ACK:"1",UNKNOWN:"5"});
+    expect(result.report.replay.outcomes).toEqual({RUNNING_LIVE:"0",RUNNING_EXPIRED:"0",REQUARANTINED_CURRENT:"0",ACKNOWLEDGED_SUCCESS:"1",SUPERSEDED_UNOBSERVED:"0",UNKNOWN:"5"});
+    expect(result.report.replay.reason_outcomes.ADAPTER_RECOVERED).toEqual({RUNNING_LIVE:"0",RUNNING_EXPIRED:"0",REQUARANTINED_CURRENT:"0",ACKNOWLEDGED_SUCCESS:"1",SUPERSEDED_UNOBSERVED:"0",UNKNOWN:"5"});
+    expect(result.report.reconciliation.finish_evidence_drift_count).toBe("6");
+    expect(result.report.alerts).toContain("OBJECT_FINISH_EVIDENCE_DRIFT");
+  } finally {await dropReporter(f,reportRole);await f.close();}
+});
+
+test("each null mandatory queue and audit input is explicit integrity drift", async () => {
+  const f=await photosFixture();
+  let reportRole:Awaited<ReturnType<typeof reporter>>|undefined;
+  try {
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ALTER COLUMN state DROP NOT NULL, ALTER COLUMN fence DROP NOT NULL, ALTER COLUMN attempts DROP NOT NULL');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
+    for(const [state,fence,attempts] of [["PENDING",1,null],["PENDING",null,1],["PENDING",null,null],[null,1,1]] as const)
+      await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,fence,attempts)
+        VALUES($1,'OBJECT',$2,clock_timestamp(),$3,clock_timestamp(),$4,$5)`,[randomUUID(),randomUUID(),state,fence,attempts]);
+    const auditQueues=Array.from({length:7},()=>randomUUID());
+    for(const queue of auditQueues) await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,fence,attempts,last_error)
+      VALUES($1,'OBJECT',$2,clock_timestamp(),'QUARANTINED',clock_timestamp(),6,5,'UNAVAILABLE')`,[queue,randomUUID()]);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" ALTER COLUMN prior_fence DROP NOT NULL, ALTER COLUMN replay_fence DROP NOT NULL, ALTER COLUMN run_id DROP NOT NULL, ALTER COLUMN actor DROP NOT NULL, ALTER COLUMN reason DROP NOT NULL, ALTER COLUMN replayed_at DROP NOT NULL, ALTER COLUMN transaction_id DROP NOT NULL');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" DISABLE TRIGGER guard_admit');
+    const auditRows:{prior:number|null;fence:number|null;run:string|null;actor:string|null;reason:string|null;replayed:string|null;transaction:string|null}[]=[
+      {prior:null,fence:6,run:randomUUID(),actor:f.role,reason:"ADAPTER_RECOVERED",replayed:"clock_timestamp()",transaction:"pg_current_xact_id()"},
+      {prior:5,fence:null,run:randomUUID(),actor:f.role,reason:"ADAPTER_RECOVERED",replayed:"clock_timestamp()",transaction:"pg_current_xact_id()"},
+      {prior:5,fence:6,run:null,actor:f.role,reason:"ADAPTER_RECOVERED",replayed:"clock_timestamp()",transaction:"pg_current_xact_id()"},
+      {prior:5,fence:6,run:randomUUID(),actor:null,reason:"ADAPTER_RECOVERED",replayed:"clock_timestamp()",transaction:"pg_current_xact_id()"},
+      {prior:5,fence:6,run:randomUUID(),actor:f.role,reason:null,replayed:"clock_timestamp()",transaction:"pg_current_xact_id()"},
+      {prior:5,fence:6,run:randomUUID(),actor:f.role,reason:"ADAPTER_RECOVERED",replayed:null,transaction:"pg_current_xact_id()"},
+      {prior:5,fence:6,run:randomUUID(),actor:f.role,reason:"ADAPTER_RECOVERED",replayed:"clock_timestamp()",transaction:null},
+    ];
+    for(let index=0;index<auditRows.length;index++) {
+      const {prior,fence,run,actor,reason,replayed,transaction}=auditRows[index]!;
+      await f.db.c.query(`INSERT INTO "PhysicalCleanupReplayAudit"(request_id,queue_id,prior_fence,replay_fence,run_id,actor,reason,replayed_at,transaction_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,${replayed??"NULL"},${transaction??"NULL"})`,[randomUUID(),auditQueues[index],prior,fence,run,actor,reason]);
+    }
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" ENABLE TRIGGER guard_admit');
+    reportRole=await reporter(f);
+    const result=await runObjectCleanupReport(reportRole.pool);
+    expect(result.exitCode).toBe(2);
+    if (!("report" in result)) throw new Error("expected report");
+    expect(result.report.reconciliation.queue_counter_state_drift_count).toBe("4");
+    expect(result.report.reconciliation.audit_drift_count).toBe("7");
+    expect(result.report.alerts).toEqual(expect.arrayContaining(["QUEUE_COUNTER_STATE_DRIFT","REPLAY_AUDIT_DRIFT"]));
+  } finally {await dropReporter(f,reportRole);await f.close();}
+});
+
+test("an inheriting login cannot borrow a registered parent report identity", async () => {
+  const f=await photosFixture();
+  const parent=`report_parent_${randomUUID().replaceAll("-","")}`;
+  const child=`report_child_${randomUUID().replaceAll("-","")}`;
+  const password=randomBytes(24).toString("hex");
+  let pool:pg.Pool|undefined;
+  try {
+    await f.db.c.query(`CREATE ROLE "${parent}" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
+    await f.db.c.query(`CREATE ROLE "${child}" LOGIN PASSWORD '${password}' INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`);
+    await f.db.c.query(`GRANT "${parent}" TO "${child}"`);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'PhysicalCleanupReport.v1','SUBJECT_EFFECT',1)`,[parent]);
+    await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${parent}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_report_object_cleanup_v1() TO "${parent}"`);
+    const url=new URL(process.env.TEST_DATABASE_URL!);url.username=child;url.password=password;url.searchParams.set("options",`-c search_path=${f.db.schema}`);
+    pool=new pg.Pool({connectionString:url.toString()});
+    expect((await f.db.c.query(`SELECT pg_has_role($1,$2,'USAGE') inherited,has_function_privilege($1,$3,'EXECUTE') execute`,
+      [child,parent,`${f.db.schema}.retention_report_object_cleanup_v1()`])).rows[0]).toEqual({inherited:true,execute:true});
+    await expect(runObjectCleanupReport(pool)).resolves.toEqual({error:"REPORT_UNAVAILABLE",exitCode:3});
+  } finally {
+    await pool?.end().catch(()=>{});
+    await f.db.c.query(`DROP OWNED BY "${child}"`).catch(()=>{});await f.db.c.query(`DROP ROLE IF EXISTS "${child}"`).catch(()=>{});
+    await f.db.c.query(`DROP OWNED BY "${parent}"`).catch(()=>{});await f.db.c.query(`DROP ROLE IF EXISTS "${parent}"`).catch(()=>{});
+    await f.close();
+  }
+});
+
+test("a lease exactly equal to the report statement snapshot is immediately expired", async () => {
+  const f=await photosFixture();
+  let reportRole:Awaited<ReturnType<typeof reporter>>|undefined;
+  try {
+    const queue=randomUUID(),run=randomUUID();
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
+    await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,run_id,lease_until,fence,attempts)
+      VALUES($1,'OBJECT',$2,clock_timestamp(),'RUNNING',clock_timestamp(),$3,'infinity',6,5)`,[queue,randomUUID(),run]);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" DISABLE TRIGGER guard_admit');
+    await f.db.c.query(`INSERT INTO "PhysicalCleanupReplayAudit"(request_id,queue_id,prior_fence,replay_fence,run_id,actor,reason,replayed_at,transaction_id)
+      VALUES($1,$2,5,6,$3,$4,'ADAPTER_RECOVERED',clock_timestamp()-interval '1 second',pg_current_xact_id())`,[randomUUID(),queue,run,f.role]);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" ENABLE TRIGGER guard_admit');
+    reportRole=await reporter(f);
+    // Migrator-only deterministic boundary: the simple-query message gives the
+    // UPDATE and report call one statement_timestamp, then executes the report
+    // in its required read-only transaction. Runtime reporter grants remain
+    // covered separately and never include this temporary column privilege.
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
+    await f.db.c.query(`GRANT SELECT(id),UPDATE(lease_until) ON "PhysicalCleanupQueue" TO "${reportRole.role}"`);
+    const responses=await reportRole.pool.query(`BEGIN; UPDATE "PhysicalCleanupQueue" SET lease_until=statement_timestamp() WHERE id='${queue}'; COMMIT;
+      BEGIN READ ONLY ISOLATION LEVEL READ COMMITTED; SELECT retention_report_object_cleanup_v1() report; COMMIT`);
+    const selected=(responses as unknown as {rows:{report:unknown}[]}[]).find((response)=>response.rows?.[0]?.report);
+    expect(selected?.rows[0]?.report).toMatchObject({replay:{live_count:"0",expired_count:"1",oldest_overdue_seconds:"0"},alerts:expect.arrayContaining(["REPLAY_LEASE_EXPIRED"])});
+  } finally {
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit').catch(()=>{});
+    await dropReporter(f,reportRole);await f.close();
+  }
+});
