@@ -3,6 +3,14 @@ import { z } from "zod";
 
 const decimal = z.string().regex(/^\d+$/);
 const nullableDecimal = decimal.nullable();
+const replayOutcomes = z.strictObject({
+  RUNNING_LIVE: decimal,
+  RUNNING_EXPIRED: decimal,
+  REQUARANTINED_CURRENT: decimal,
+  ACKNOWLEDGED_SUCCESS: decimal,
+  SUPERSEDED_UNOBSERVED: decimal,
+  UNKNOWN: decimal,
+});
 const alert = z.enum([
   "REPLAY_GENERATION_MISSING",
   "REPLAY_AUDIT_DRIFT",
@@ -26,7 +34,13 @@ const ObjectCleanupReportSchema = z.strictObject({
   }),
   replay: z.strictObject({
     reasons: z.strictObject({ ADAPTER_RECOVERED: decimal, INVENTORY_RECONCILED: decimal, FALSE_INVARIANT_CORRECTED: decimal, INVALID: decimal }),
-    outcomes: z.strictObject({ RUNNING_LIVE: decimal, RUNNING_EXPIRED: decimal, REQUARANTINED_CURRENT: decimal, ACKNOWLEDGED_SUCCESS: decimal, SUPERSEDED_UNOBSERVED: decimal, UNKNOWN: decimal }),
+    outcomes: replayOutcomes,
+    reason_outcomes: z.strictObject({
+      ADAPTER_RECOVERED: replayOutcomes,
+      INVENTORY_RECONCILED: replayOutcomes,
+      FALSE_INVARIANT_CORRECTED: replayOutcomes,
+      INVALID: replayOutcomes,
+    }),
     live_count: decimal,
     expired_count: decimal,
     oldest_live_age_seconds: nullableDecimal,
