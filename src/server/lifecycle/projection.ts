@@ -147,5 +147,8 @@ export class PgRetentionRepository {
   return this.call('SELECT retention_replay_object_cleanup_v1($1::uuid,$2::bigint,$3::uuid,$4::text) result',[input.id,input.expected_fence,input.request_id,input.reason]);
  }
  async authorizeObjectCleanup(job:Readonly<{id:string;run_id:string;fence:string}>):Promise<string> {const row=await this.call<string>('SELECT retention_authorize_object_cleanup_v1($1::uuid,$2::uuid,$3::bigint) result',[job.id,job.run_id,job.fence]);return row;}
- async finishCleanup(job:Readonly<{id:string;run_id:string;fence:string}>,success:boolean,code:'TRANSIENT'|'UNAVAILABLE'|'INVARIANT_FAILURE'|null=null):Promise<void> {await this.primary.query('SELECT retention_finish_cleanup_v1($1::uuid,$2::uuid,$3::bigint,$4::boolean,$5::text)',[job.id,job.run_id,job.fence,success,code]);}
+ async finishCleanup(job:Readonly<{id:string;run_id:string;fence:string;kind?:string}>,success:boolean,code:'TRANSIENT'|'UNAVAILABLE'|'INVARIANT_FAILURE'|null=null):Promise<void> {
+  if(success && job.kind==='OBJECT') await this.primary.query('SELECT retention_finish_object_cleanup_verified_v1($1::uuid,$2::uuid,$3::bigint)',[job.id,job.run_id,job.fence]);
+  else await this.primary.query('SELECT retention_finish_cleanup_v1($1::uuid,$2::uuid,$3::bigint,$4::boolean,$5::text)',[job.id,job.run_id,job.fence,success,code]);
+ }
 }

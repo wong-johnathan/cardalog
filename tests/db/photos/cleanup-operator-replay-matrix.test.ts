@@ -20,7 +20,7 @@ async function createOperator(f: Awaited<ReturnType<typeof photosFixture>>, regi
   await f.db.c.query(`CREATE ROLE "${role}" LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
   if (registered) await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'PhysicalCleanupReplay.v1','SUBJECT_EFFECT',1)`, [role]);
   await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
-  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text) TO "${role}"`);
+  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint) TO "${role}"`);
   const url = new URL(process.env.TEST_DATABASE_URL!); url.username = role; url.password = password;
   const pool = new pg.Pool({ connectionString: url.toString(), options: `-c search_path=${f.db.schema}` });
   return { role, pool, url: url.toString() };
@@ -40,7 +40,7 @@ async function terminalFixture() {
       VALUES($1,$2,$3,0,'replay-matrix','fixture-etag',4,'2026-01-01')`, [photoId, ids.listing, `fixture-final-${photoId}`]);
   } });
   await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'RetentionSweep.v1','SUBJECT_EFFECT',1)`, [f.role]);
-  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
+  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
   await f.service.save(f.ids.listing, { expected_version: 0, photos: [], idempotency_key: randomUUID() });
   await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
   await f.db.c.query("UPDATE \"PhysicalCleanupQueue\" SET attempts=4,fence=4,next_attempt=clock_timestamp()-interval '1 second'");

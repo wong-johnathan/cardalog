@@ -874,6 +874,7 @@ model PhysicalCleanupQueue {
   attempts Int @default(0)
   last_error String?
   replay_audits PhysicalCleanupReplayAudit[]
+  finish_evidence PhysicalCleanupObjectFinishEvidence?
   @@unique([kind,opaque_ref])
   @@index([state,next_attempt,id], map: "cleanup_work")
 }
@@ -890,6 +891,15 @@ model PhysicalCleanupReplayAudit {
   transaction_id Unsupported("xid8")
   queue PhysicalCleanupQueue @relation(fields: [queue_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@unique([queue_id,replay_fence])
+}
+
+model PhysicalCleanupObjectFinishEvidence {
+  queue_id String @id @db.Uuid
+  run_id String @db.Uuid
+  fence BigInt
+  finished_at DateTime @db.Timestamptz(6)
+  verification_contract String
+  queue PhysicalCleanupQueue @relation(fields: [queue_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model RetentionReadAudit {

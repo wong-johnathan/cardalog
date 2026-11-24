@@ -120,7 +120,7 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
   const close = async () => {
     await runtime.$disconnect();
     await pool.end();
-    await store.server.close();
+    if (store) await store.server.close();
     await f.db.c.query("ROLLBACK"); await f.close();
     try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
   };

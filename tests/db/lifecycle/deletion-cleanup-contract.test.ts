@@ -15,8 +15,16 @@ test('photo queue uses opaque handle, fenced claim/ack is bounded and cannot be 
   const jobs=(await f.pool.query('SELECT retention_claim_cleanup_v1(1) jobs')).rows[0].jobs;
   expect(jobs).toHaveLength(1);const job=jobs[0];
   await expect(f.pool.query('SELECT retention_finish_cleanup_v1($1,$2,$3,true,NULL)',[job.id,job.run_id,String(BigInt(job.fence)+1n)])).rejects.toThrow('STALE_CLEANUP_FENCE');
-  await f.pool.query('SELECT retention_finish_cleanup_v1($1,$2,$3,true,NULL)',[job.id,job.run_id,job.fence]);
+  await expect(f.pool.query('SELECT retention_finish_cleanup_v1($1,$2,$3,true,NULL)',[job.id,job.run_id,job.fence])).rejects.toThrow('OBJECT_VERIFIED_FINISH_REQUIRED');
+  // Simulate the separately authorized object adapter completing destruction;
+  // only the verified finish entry may acknowledge an OBJECT queue row.
+  await f.db.c.query('ALTER TABLE "ListingPhoto" DISABLE TRIGGER guard_admit');
+  await f.db.c.query('DELETE FROM "ListingPhoto" WHERE id=$1',[f.photo]);
+  await f.db.c.query('ALTER TABLE "ListingPhoto" ENABLE TRIGGER guard_admit');
+  await new PgRetentionRepository(f.pool).finishCleanup(job,true);
   expect((await f.db.c.query('SELECT state FROM "PhysicalCleanupQueue"')).rows).toEqual([{state:'DONE'}]);
+  expect((await f.db.c.query('SELECT queue_id,run_id,fence::text,verification_contract FROM "PhysicalCleanupObjectFinishEvidence"')).rows)
+   .toEqual([{queue_id:job.id,run_id:job.run_id,fence:job.fence,verification_contract:'RUNNER_RECEIPT_V1'}]);
  } finally {await f.close();}
 });
 test('expired fifth cleanup claim quarantines without returning an executable job or lease',async()=>{

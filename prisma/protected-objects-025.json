@@ -110,6 +110,16 @@
       "subject_id"
     ]
   },
+  "PhysicalCleanupObjectFinishEvidence": {
+    "kind": "r",
+    "columns": [
+      "fence",
+      "finished_at",
+      "queue_id",
+      "run_id",
+      "verification_contract"
+    ]
+  },
   "PhysicalCleanupQueue": {
     "kind": "r",
     "columns": [

@@ -34,7 +34,7 @@ async function kill(child: ChildProcess) {
 
 async function retentionReady(f: Awaited<ReturnType<typeof photosFixture>>) {
   await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'RetentionSweep.v1','SUBJECT_EFFECT',1)`, [f.role]);
-  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
+  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
 }
 
 async function expirePendingOrRunning(f: Awaited<ReturnType<typeof photosFixture>>) {

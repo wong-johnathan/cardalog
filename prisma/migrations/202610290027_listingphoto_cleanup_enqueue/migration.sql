@@ -13,10 +13,18 @@ CREATE TABLE "PhysicalCleanupReplayAudit" (
  replayed_at timestamptz(6) NOT NULL, transaction_id xid8 NOT NULL,
  UNIQUE(queue_id,replay_fence), CHECK(replay_fence=prior_fence+1));
 REVOKE ALL ON "PhysicalCleanupReplayAudit" FROM PUBLIC;
+CREATE TABLE "PhysicalCleanupObjectFinishEvidence" (
+ queue_id uuid PRIMARY KEY REFERENCES "PhysicalCleanupQueue"(id) ON DELETE NO ACTION ON UPDATE NO ACTION,
+ run_id uuid NOT NULL, fence bigint NOT NULL CHECK(fence>0),
+ finished_at timestamptz(6) NOT NULL,
+ verification_contract text NOT NULL CHECK(verification_contract='RUNNER_RECEIPT_V1'));
+REVOKE ALL ON "PhysicalCleanupObjectFinishEvidence" FROM PUBLIC;
 DO $trigger$
 BEGIN
  EXECUTE format('CREATE TRIGGER guard_admit BEFORE INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION %I.admit_v1()','PhysicalCleanupReplayAudit',current_schema()||'_guard');
  CREATE TRIGGER immutable_evidence BEFORE UPDATE OR DELETE ON "PhysicalCleanupReplayAudit" FOR EACH ROW EXECUTE FUNCTION immutable_evidence();
+ EXECUTE format('CREATE TRIGGER guard_admit BEFORE INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION %I.admit_v1()','PhysicalCleanupObjectFinishEvidence',current_schema()||'_guard');
+ CREATE TRIGGER immutable_evidence BEFORE UPDATE OR DELETE ON "PhysicalCleanupObjectFinishEvidence" FOR EACH ROW EXECUTE FUNCTION immutable_evidence();
 END $trigger$;
 DO $install$
 DECLARE a text:=pg_catalog.quote_ident(current_schema());g text:=pg_catalog.quote_ident(current_schema()||'_guard');installed integer;predecessor integer;
@@ -65,6 +73,19 @@ BEGIN
         OR (rel='PhysicalCleanupReplayAudit' AND op='INSERT' AND deletion_ticket_v1.before_row IS NULL
          AND deletion_ticket_v1.after_row->>'queue_id'=c.proposal->>'queue_id' AND deletion_ticket_v1.after_row->>'run_id'=c.run_id::text
          AND (deletion_ticket_v1.after_row->>'replay_fence')::bigint=c.fence AND deletion_ticket_v1.after_row->>'actor'=session_user)))
+     OR (c.phase='OBJECT_CLEANUP_VERIFIED_FINISH'
+      AND (EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='RetentionSweep.v1' AND recipe='SUBJECT_EFFECT' AND revision=1)
+       OR (EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='PhysicalCleanupReplay.v1' AND recipe='SUBJECT_EFFECT' AND revision=1)
+        AND EXISTS(SELECT 1 FROM @a@."PhysicalCleanupReplayAudit" x WHERE x.queue_id=(c.proposal->>'queue_id')::uuid AND x.run_id=c.run_id AND x.replay_fence=c.fence AND x.actor=session_user)))
+      AND ((rel='PhysicalCleanupObjectFinishEvidence' AND op='INSERT' AND deletion_ticket_v1.before_row IS NULL
+        AND deletion_ticket_v1.after_row->>'queue_id'=c.proposal->>'queue_id' AND deletion_ticket_v1.after_row->>'run_id'=c.run_id::text
+        AND (deletion_ticket_v1.after_row->>'fence')::bigint=c.fence AND deletion_ticket_v1.after_row->>'verification_contract'='RUNNER_RECEIPT_V1')
+       OR (rel='PhysicalCleanupQueue' AND op='UPDATE' AND deletion_ticket_v1.before_row->>'id'=c.proposal->>'queue_id'
+        AND deletion_ticket_v1.before_row->>'kind'='OBJECT' AND deletion_ticket_v1.before_row->>'state'='RUNNING'
+        AND deletion_ticket_v1.before_row->>'run_id'=c.run_id::text AND (deletion_ticket_v1.before_row->>'fence')::bigint=c.fence
+        AND deletion_ticket_v1.after_row->>'state'='DONE' AND deletion_ticket_v1.after_row->>'run_id'=c.run_id::text
+        AND (deletion_ticket_v1.after_row->>'fence')::bigint=c.fence AND deletion_ticket_v1.after_row->>'lease_until' IS NULL
+        AND deletion_ticket_v1.after_row->>'last_error' IS NULL)))
      OR (c.phase='PHOTO_OBJECT_RETIRE' AND c.fence=0 AND c.run_id IS NULL
       AND EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='ListingPhotosSave.v1' AND recipe='LISTING' AND revision=1)
       AND ((rel='PhysicalCleanupQueue' AND op='INSERT' AND deletion_ticket_v1.before_row IS NULL
@@ -142,7 +163,7 @@ BEGIN
    IF NOT EXISTS(SELECT 1 FROM @g@.deletion_context WHERE xid=pg_catalog.pg_current_xact_id() AND backend=pg_catalog.pg_backend_pid() AND login=session_user AND relation_name IS NULL)
     OR rel NOT IN ('DeletionRecord','User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame','KeepOverride','VariantPolicy',
      'CounterpartAcquisition','CounterpartBusiness','CounterpartConversation','CounterpartMessage','CounterpartReadWatermark',
-     'DeletionEnvelope','FinalizationJournalEvent','RetainedEvidence','PhysicalCleanupQueue','PhysicalCleanupReplayAudit','RetentionReadAudit','RetentionInventory','RetentionInventorySeal','RestoreSuppression',
+     'DeletionEnvelope','FinalizationJournalEvent','RetainedEvidence','PhysicalCleanupQueue','PhysicalCleanupReplayAudit','PhysicalCleanupObjectFinishEvidence','RetentionReadAudit','RetentionInventory','RetentionInventorySeal','RestoreSuppression',
      'Listing','ListingPhoto','PhotoUpload','Lot','CostCorrection','FinancialCorrection','LedgerEntry','Reservation','ReservationRevision','ReservationAllocation',
      'Transfer','SaleAllocation','StockAdjustment','StockAdjustmentAllocation','StockVersion','Review','Reference','Report','ModerationAction','Conversation','Message','ReadWatermark','MutationReceipt','Outbox','MutationPrincipal')
     OR (before_row IS NULL AND after_row IS NULL) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='deletion write denied'; END IF;
@@ -211,7 +232,8 @@ BEGIN
   THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
   SELECT * INTO v FROM @a@."PhysicalCleanupQueue" q WHERE q.id=retention_finish_cleanup_v1.id FOR UPDATE;
   IF NOT FOUND OR v.state<>'RUNNING' OR v.run_id IS DISTINCT FROM run OR v.fence IS DISTINCT FROM f OR v.lease_until<=pg_catalog.clock_timestamp()
-  THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_CLEANUP_FENCE'; END IF;
+   THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_CLEANUP_FENCE'; END IF;
+  IF success AND v.kind='OBJECT' THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='OBJECT_VERIFIED_FINISH_REQUIRED'; END IF;
   INSERT INTO @g@.deletion_context(xid,backend,login,subject_id,run_id,fence,phase)
    VALUES(pg_catalog.pg_current_xact_id(),pg_catalog.pg_backend_pid(),session_user,pg_catalog.gen_random_uuid(),run,f,'CLEANUP_QUEUE');
   row:=pg_catalog.to_jsonb(v)||pg_catalog.jsonb_build_object('state',CASE WHEN success THEN 'DONE' WHEN code='INVARIANT_FAILURE' OR v.attempts>=5 THEN 'QUARANTINED' ELSE 'PENDING' END,
@@ -220,7 +242,130 @@ BEGIN
   PERFORM @a@.deletion_write_v1('PhysicalCleanupQueue',pg_catalog.to_jsonb(v),row);
   DELETE FROM @g@.deletion_context WHERE xid=pg_catalog.pg_current_xact_id();
  END $fn$;
- REVOKE ALL ON FUNCTION @a@.retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text) FROM PUBLIC;
+ CREATE FUNCTION @a@.retention_finish_object_cleanup_verified_v1(id uuid,run uuid,f bigint) RETURNS void
+ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+ DECLARE v @a@."PhysicalCleanupQueue";row jsonb;evidence jsonb;replay boolean;
+ BEGIN
+  replay:=EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='PhysicalCleanupReplay.v1' AND recipe='SUBJECT_EFFECT' AND revision=1)
+   AND EXISTS(SELECT 1 FROM @a@."PhysicalCleanupReplayAudit" x WHERE x.queue_id=id AND x.run_id=run AND x.replay_fence=f AND x.actor=session_user);
+  IF id IS NULL OR run IS NULL OR f IS NULL
+   OR NOT (EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='RetentionSweep.v1' AND recipe='SUBJECT_EFFECT' AND revision=1) OR replay)
+   OR EXISTS(SELECT 1 FROM @g@.deletion_context WHERE xid=pg_catalog.pg_current_xact_id()) OR EXISTS(SELECT 1 FROM @g@.context WHERE xid=pg_catalog.pg_current_xact_id())
+  THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='FORBIDDEN'; END IF;
+  SELECT * INTO v FROM @a@."PhysicalCleanupQueue" q WHERE q.id=retention_finish_object_cleanup_verified_v1.id FOR UPDATE;
+  IF NOT FOUND OR v.kind<>'OBJECT' OR v.state<>'RUNNING' OR v.run_id IS DISTINCT FROM run OR v.fence IS DISTINCT FROM f
+   OR v.lease_until IS NULL OR v.lease_until<=pg_catalog.clock_timestamp()
+   OR NOT (v.opaque_ref~'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+   OR EXISTS(SELECT 1 FROM @a@."ListingPhoto" p WHERE p.id=v.opaque_ref::uuid)
+  THEN RAISE EXCEPTION USING ERRCODE='40001',MESSAGE='STALE_CLEANUP_FENCE'; END IF;
+  INSERT INTO @g@.deletion_context(xid,backend,login,subject_id,run_id,fence,phase,proposal)
+   VALUES(pg_catalog.pg_current_xact_id(),pg_catalog.pg_backend_pid(),session_user,pg_catalog.gen_random_uuid(),run,f,'OBJECT_CLEANUP_VERIFIED_FINISH',pg_catalog.jsonb_build_object('queue_id',id));
+  evidence:=pg_catalog.jsonb_build_object('queue_id',id,'run_id',run,'fence',f,'finished_at',pg_catalog.clock_timestamp(),'verification_contract','RUNNER_RECEIPT_V1');
+  row:=pg_catalog.to_jsonb(v)||pg_catalog.jsonb_build_object('state','DONE','last_error',NULL,'lease_until',NULL,'next_attempt',pg_catalog.clock_timestamp());
+  PERFORM @a@.deletion_write_v1('PhysicalCleanupObjectFinishEvidence',NULL,evidence);
+  PERFORM @a@.deletion_write_v1('PhysicalCleanupQueue',pg_catalog.to_jsonb(v),row);
+  DELETE FROM @g@.deletion_context WHERE xid=pg_catalog.pg_current_xact_id();
+ END $fn$;
+ REVOKE ALL ON FUNCTION @a@.retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),@a@.retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint) FROM PUBLIC;
+ $ddl$,'@a@',a),'@g@',g);
+END $install$;
+DO $install$
+DECLARE a text:=pg_catalog.quote_ident(current_schema());g text:=pg_catalog.quote_ident(current_schema()||'_guard');
+BEGIN
+ EXECUTE pg_catalog.replace(pg_catalog.replace($ddl$
+ CREATE FUNCTION @a@.retention_report_object_cleanup_v1() RETURNS jsonb
+ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+ DECLARE result jsonb;
+ BEGIN
+  IF pg_catalog.current_setting('transaction_isolation')<>'read committed'
+   OR NOT pg_catalog.current_setting('transaction_read_only')::boolean
+   OR EXISTS(SELECT 1 FROM @g@.context WHERE xid=pg_catalog.pg_current_xact_id())
+   OR EXISTS(SELECT 1 FROM @g@.deletion_context WHERE xid=pg_catalog.pg_current_xact_id())
+   OR NOT EXISTS(SELECT 1 FROM @g@.command WHERE login=session_user AND command='PhysicalCleanupReport.v1' AND recipe='SUBJECT_EFFECT' AND revision=1)
+  THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='REPORT_FORBIDDEN'; END IF;
+  WITH snapshot AS (SELECT pg_catalog.statement_timestamp() now),
+  all_q AS (SELECT id,kind,state,run_id,lease_until,fence,attempts,last_error,cutoff FROM @a@."PhysicalCleanupQueue"),
+  q AS (SELECT id,state,run_id,lease_until,fence,attempts,last_error,cutoff FROM all_q WHERE kind='OBJECT'),
+  ax AS (SELECT x.*,all_q.kind queue_kind,all_q.state queue_state,all_q.run_id queue_run_id,all_q.lease_until queue_lease_until,
+    all_q.fence queue_fence,all_q.attempts queue_attempts,
+    count(*) OVER(PARTITION BY x.queue_id,x.replay_fence) generation_copies
+   FROM @a@."PhysicalCleanupReplayAudit" x LEFT JOIN all_q ON all_q.id=x.queue_id),
+  va AS (SELECT * FROM ax WHERE queue_kind='OBJECT' AND queue_attempts=5 AND replay_fence BETWEEN 6 AND queue_fence
+    AND prior_fence=replay_fence-1 AND run_id IS NOT NULL AND replayed_at IS NOT NULL AND replayed_at<=(SELECT now FROM snapshot)
+    AND reason IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') AND generation_copies=1),
+  qa AS (SELECT q.*,CASE WHEN attempts=5 AND fence>5 THEN fence::numeric-5 ELSE 0::numeric END expected,
+    count(DISTINCT va.replay_fence) valid_count,count(*) FILTER(WHERE va.replay_fence=q.fence) latest_count,
+    (array_agg(va.run_id) FILTER(WHERE va.replay_fence=q.fence))[1] latest_run,max(va.replayed_at) FILTER(WHERE va.replay_fence=q.fence) latest_at
+   FROM q LEFT JOIN va ON va.queue_id=q.id GROUP BY q.id,q.state,q.run_id,q.lease_until,q.fence,q.attempts,q.last_error,q.cutoff),
+  metrics AS (SELECT
+   (SELECT coalesce(sum(greatest(expected-valid_count::numeric,0::numeric)),0::numeric) FROM qa) missing_generations,
+   (SELECT count(*) FROM qa WHERE expected>valid_count) missing_queues,
+   (SELECT count(*) FROM qa WHERE attempts<0 OR attempts>5 OR fence<attempts OR (fence>attempts AND (attempts<>5 OR fence<=5 OR state='PENDING'))
+     OR (state='RUNNING' AND (run_id IS NULL OR lease_until IS NULL)) OR (state='DONE' AND (run_id IS NULL OR lease_until IS NOT NULL))
+     OR (state='QUARANTINED' AND (run_id IS NOT NULL OR lease_until IS NOT NULL)) OR state NOT IN ('PENDING','RUNNING','DONE','QUARANTINED')) queue_drift,
+   ((SELECT count(*) FROM ax WHERE queue_kind IS DISTINCT FROM 'OBJECT' OR queue_attempts IS DISTINCT FROM 5
+      OR run_id IS NULL OR replayed_at IS NULL OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6
+      OR replay_fence>queue_fence OR prior_fence<>replay_fence-1 OR generation_copies<>1
+      OR reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED'))
+    +(SELECT count(*) FROM qa WHERE fence>5 AND state IN ('RUNNING','DONE')
+      AND (latest_count<>1 OR latest_run IS DISTINCT FROM run_id))) audit_drift,
+   (SELECT count(*) FROM q LEFT JOIN @a@."PhysicalCleanupObjectFinishEvidence" e ON e.queue_id=q.id
+    WHERE q.state='DONE' AND e.queue_id IS NULL) finish_missing,
+   (SELECT count(*) FROM @a@."PhysicalCleanupObjectFinishEvidence" e LEFT JOIN all_q ON all_q.id=e.queue_id
+    WHERE all_q.id IS NULL OR all_q.kind<>'OBJECT' OR all_q.state<>'DONE' OR e.run_id IS DISTINCT FROM all_q.run_id
+     OR e.fence IS DISTINCT FROM all_q.fence OR e.verification_contract<>'RUNNER_RECEIPT_V1') finish_drift),
+  ro AS (SELECT queue_id,replay_fence,CASE
+    WHEN queue_kind IS DISTINCT FROM 'OBJECT' OR queue_attempts IS DISTINCT FROM 5 OR run_id IS NULL OR replayed_at IS NULL
+     OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6 OR replay_fence>queue_fence OR prior_fence<>replay_fence-1
+     OR generation_copies<>1 OR reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') THEN 'UNKNOWN'
+    WHEN replay_fence<queue_fence THEN 'SUPERSEDED_UNOBSERVED'
+    WHEN queue_state='RUNNING' AND queue_run_id=run_id AND queue_lease_until>(SELECT now FROM snapshot) THEN 'RUNNING_LIVE'
+    WHEN queue_state='RUNNING' AND queue_run_id=run_id AND queue_lease_until<=(SELECT now FROM snapshot) THEN 'RUNNING_EXPIRED'
+    WHEN queue_state='QUARANTINED' AND replay_fence=queue_fence AND queue_run_id IS NULL AND queue_lease_until IS NULL THEN 'REQUARANTINED_CURRENT'
+    WHEN queue_state='DONE' AND queue_run_id=run_id AND queue_lease_until IS NULL
+     AND EXISTS(SELECT 1 FROM @a@."PhysicalCleanupObjectFinishEvidence" e WHERE e.queue_id=ax.queue_id AND e.run_id=ax.run_id AND e.fence=ax.replay_fence AND e.verification_contract='RUNNER_RECEIPT_V1') THEN 'ACKNOWLEDGED_SUCCESS'
+    ELSE 'UNKNOWN' END outcome FROM ax),
+  values AS (SELECT (SELECT now FROM snapshot) now,m.*,
+   (SELECT count(*) FROM q JOIN @a@."PhysicalCleanupObjectFinishEvidence" e ON e.queue_id=q.id AND e.run_id=q.run_id AND e.fence=q.fence AND e.verification_contract='RUNNER_RECEIPT_V1' WHERE q.state='DONE') finish_ack,
+   (SELECT count(*) FROM q WHERE state='DONE') finish_total FROM metrics m)
+  SELECT pg_catalog.jsonb_build_object(
+   'contract','OBJECT_CLEANUP_REPORT_V1','snapshot_at',v.now,'report_status','COMPLETE','storage_completeness','UNKNOWN_EXTERNAL',
+   'queue',pg_catalog.jsonb_build_object('states',pg_catalog.jsonb_build_object(
+     'PENDING',(SELECT count(*) FROM q WHERE state='PENDING')::text,'RUNNING',(SELECT count(*) FROM q WHERE state='RUNNING')::text,
+     'DONE',(SELECT count(*) FROM q WHERE state='DONE')::text,'QUARANTINED',(SELECT count(*) FROM q WHERE state='QUARANTINED')::text,
+     'INVALID',(SELECT count(*) FROM q WHERE state NOT IN ('PENDING','RUNNING','DONE','QUARANTINED'))::text),
+    'quarantined_by_error',pg_catalog.jsonb_build_object('TRANSIENT',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='TRANSIENT')::text,
+     'UNAVAILABLE',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='UNAVAILABLE')::text,'INVARIANT_FAILURE',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='INVARIANT_FAILURE')::text,
+     'INVALID',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))::text),
+    'oldest_intent_age_seconds',pg_catalog.jsonb_build_object(
+     'TRANSIENT',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error='TRANSIENT'),
+     'UNAVAILABLE',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error='UNAVAILABLE'),
+     'INVARIANT_FAILURE',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error='INVARIANT_FAILURE'),
+     'INVALID',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))),
+    'quarantine_duration_status','UNKNOWN'),
+   'replay',pg_catalog.jsonb_build_object('reasons',pg_catalog.jsonb_build_object(
+     'ADAPTER_RECOVERED',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason='ADAPTER_RECOVERED')::text,
+     'INVENTORY_RECONCILED',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason='INVENTORY_RECONCILED')::text,
+     'FALSE_INVARIANT_CORRECTED',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason='FALSE_INVARIANT_CORRECTED')::text,
+     'INVALID',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED'))::text),
+    'outcomes',pg_catalog.jsonb_build_object('RUNNING_LIVE',(SELECT count(*) FROM ro WHERE outcome='RUNNING_LIVE')::text,'RUNNING_EXPIRED',(SELECT count(*) FROM ro WHERE outcome='RUNNING_EXPIRED')::text,
+     'REQUARANTINED_CURRENT',(SELECT count(*) FROM ro WHERE outcome='REQUARANTINED_CURRENT')::text,'ACKNOWLEDGED_SUCCESS',(SELECT count(*) FROM ro WHERE outcome='ACKNOWLEDGED_SUCCESS')::text,
+     'SUPERSEDED_UNOBSERVED',(SELECT count(*) FROM ro WHERE outcome='SUPERSEDED_UNOBSERVED')::text,'UNKNOWN',(SELECT count(*) FROM ro WHERE outcome='UNKNOWN')::text),
+    'live_count',(SELECT count(*) FROM qa WHERE state='RUNNING' AND fence>5 AND latest_count=1 AND latest_run IS NOT DISTINCT FROM run_id AND lease_until>v.now)::text,
+    'expired_count',(SELECT count(*) FROM qa WHERE state='RUNNING' AND fence>5 AND latest_count=1 AND latest_run IS NOT DISTINCT FROM run_id AND lease_until<=v.now)::text,
+    'oldest_live_age_seconds',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(latest_at))))::bigint::text FROM qa WHERE state='RUNNING' AND lease_until>v.now AND latest_count=1),
+    'oldest_overdue_seconds',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(lease_until))))::bigint::text FROM qa WHERE state='RUNNING' AND lease_until<=v.now AND latest_count=1)),
+   'finish',pg_catalog.jsonb_build_object('RUNNER_VERIFIED_ACK',v.finish_ack::text,'UNKNOWN',(v.finish_total-v.finish_ack)::text),
+   'reconciliation',pg_catalog.jsonb_build_object('missing_generation_count',v.missing_generations::text,'missing_generation_queue_count',v.missing_queues::text,
+     'audit_drift_count',v.audit_drift::text,'queue_counter_state_drift_count',v.queue_drift::text,'finish_evidence_missing_count',v.finish_missing::text,'finish_evidence_drift_count',v.finish_drift::text),
+   'alerts',(SELECT coalesce(pg_catalog.jsonb_agg(code ORDER BY code),'[]'::jsonb) FROM (VALUES
+    ('REPLAY_GENERATION_MISSING',v.missing_generations>0),('REPLAY_AUDIT_DRIFT',v.audit_drift>0),('QUEUE_COUNTER_STATE_DRIFT',v.queue_drift>0),
+    ('OBJECT_FINISH_EVIDENCE_MISSING',v.finish_missing>0),('OBJECT_FINISH_EVIDENCE_DRIFT',v.finish_drift>0),
+    ('REPLAY_LEASE_EXPIRED',EXISTS(SELECT 1 FROM qa WHERE state='RUNNING' AND fence>5 AND lease_until<=v.now)),
+    ('OBJECT_QUARANTINED',EXISTS(SELECT 1 FROM q WHERE state='QUARANTINED'))) x(code,active) WHERE active)) INTO result FROM values v;
+  RETURN result;
+ END $fn$;
+ REVOKE ALL ON FUNCTION @a@.retention_report_object_cleanup_v1() FROM PUBLIC;
  $ddl$,'@a@',a),'@g@',g);
 END $install$;
 COMMIT;
