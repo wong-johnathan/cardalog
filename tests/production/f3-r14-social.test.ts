@@ -1,5 +1,5 @@
 import { test, expect, vi } from "vitest";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
@@ -8,6 +8,14 @@ import { chromium, type Browser, type BrowserContext } from "@playwright/test";
 import { socialFixture } from "../db/social/fixture";
 import { jpeg, photosFixture } from "../db/photos/fixture";
 import { hashOpaqueToken } from "../../src/server/auth/token";
+import pg from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../../src/server/generated/prisma/client";
+import { provisionValidatorOwners } from "../../prisma/provision-validator-owners";
+import { entrySignatures, provisionGuardOwner } from "../../prisma/provision-guard-owner";
+import { jobSignatures, provisionJobOwner } from "../../prisma/provision-job-owner";
+import { kernelFixture } from "../db/transactions/kernel-fixture";
+import { observeCommittedWrites } from "../db/transactions/write-observer";
 
 vi.mock("server-only", () => ({}));
 
@@ -69,6 +77,47 @@ async function post(context: BrowserContext, origin: string, path: string, body:
   expect(headers.origin).toBe(origin);
   expect(headers["sec-fetch-site"]).toBe("same-origin");
   return result;
+}
+
+async function dealsBrowserFixture() {
+  const f = await kernelFixture();
+  const token = `r14-deal-${randomUUID()}`;
+  await f.db.c.query('UPDATE "Session" SET token_hash=$1,expires_at=now()+interval \'1 hour\' WHERE id=$2', [hashOpaqueToken(token), f.session]);
+  await f.db.c.query('UPDATE "Listing" SET quantity=3 WHERE id=$1', [f.ids.listing]);
+  const suffix = randomUUID().replaceAll("-", "");
+  const role = `r14d_${suffix}`, guard = `r14g_${suffix}`, job = `r14j_${suffix}`;
+  const validators = { domain: `r14vd_${suffix}`, catalogue: `r14vc_${suffix}`, retention: `r14vr_${suffix}` };
+  const roles = [role, guard, job, ...Object.values(validators)];
+  const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
+  const password = randomBytes(24).toString("hex");
+  for (const name of roles) await admin.query(`CREATE ROLE "${name}" ${name === role ? `LOGIN PASSWORD '${password}'` : "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
+  const url = new URL(process.env.TEST_DATABASE_URL!); url.username = role; url.password = password;
+  const settings = { connectionString: url.toString(), options: `-c search_path=${f.db.schema}` };
+  const runtime = new PrismaClient({ adapter: new PrismaPg(settings, { schema: f.db.schema }) });
+  let flush: (() => Promise<void>) | undefined;
+  const close = async () => {
+    await runtime.$disconnect(); await f.db.c.query("ROLLBACK"); await flush?.(); await f.close();
+    try { for (const name of roles) { await admin.query(`DROP OWNED BY "${name}"`); await admin.query(`DROP ROLE "${name}"`); } } finally { await admin.end(); }
+  };
+  try {
+    await f.db.c.query("BEGIN");
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+    await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
+    await f.db.c.query("COMMIT");
+    await provisionValidatorOwners(f.db.c, f.db.schema, validators);
+    await provisionGuardOwner(f.db.c, f.db.schema, guard);
+    await provisionJobOwner(f.db.c, f.db.schema, job, guard);
+    await f.db.c.query("BEGIN");
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES ($1,'DealReserve.v1','DEAL',1)`, [role]);
+    await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")},${jobSignatures.join(",")} TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "WorkerJob","Session","User","Variant","Printing","Card","VariantPolicy","KeepOverride","CostCorrection","FinancialCorrection","StockAdjustmentAllocation","MutationPrincipal","MutationReceipt","StockVersion","StockAdjustment","Outbox","Listing","Reservation","ReservationRevision","ReservationAllocation","Lot","LedgerEntry","Transfer","SaleAllocation" TO "${role}"`);
+    await f.db.c.query(`GRANT INSERT ON "Lot","KeepOverride","CostCorrection","FinancialCorrection","StockAdjustment","StockAdjustmentAllocation","Outbox","MutationReceipt","Reservation","ReservationRevision","ReservationAllocation","Transfer","SaleAllocation","LedgerEntry" TO "${role}"`);
+    await f.db.c.query(`GRANT UPDATE ON "Lot","KeepOverride","StockVersion","Listing","Reservation" TO "${role}"`);
+    await f.db.c.query("COMMIT");
+    flush = await observeCommittedWrites(f.db.c, f.db.schema);
+    return { ...f, roleUrl: url.toString(), settings, key: Buffer.alloc(32, 7), token, close };
+  } catch (error) { await close(); throw error; }
 }
 
 test("fresh built F3 social routes accept genuine browser same-origin writes and reject spoofed origins before effects", async () => {
@@ -186,6 +235,39 @@ test("fresh built photo route accepts a genuine browser same-origin presign and 
     expect(denied.status).toBe(403);
     expect(await denied.json()).toEqual({ ok: false, error: { code: "FORBIDDEN" } });
     expect(await f.db.c.query('SELECT count(*)::int photos FROM "ListingPhoto"')).toEqual(deniedBefore);
+  } finally {
+    await context?.close().catch(() => {});
+    await browser?.close();
+    if (child) await stop(child);
+    await f.close();
+  }
+}, 60_000);
+
+test("fresh built deal route accepts genuine browser preview/reserve and denies hostile origins without effects", async () => {
+  const f = await dealsBrowserFixture();
+  let child: ChildProcess | undefined;
+  let browser: Browser | undefined;
+  let context: BrowserContext | undefined;
+  try {
+    const runtime = new URL(f.roleUrl);
+    runtime.searchParams.set("options", f.settings.options);
+    const port = await freePort();
+    child = await start(runtime.toString(), port, { DEALS_PREVIEW_KEY: f.key.toString("hex") });
+    const origin = `http://127.0.0.1:${port}`;
+    browser = await chromium.launch({ ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : {}), args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+    context = await authenticatedContext(browser, origin, f.token);
+    const preview = await post(context, origin, "/api/transactions/preview", { listing_id: f.ids.listing, buyer_id: f.ids.buyer, quantity: 1, agreed_unit_price_cents: "150", expected_listing_version: 0, expected_stock_version: 0 });
+    expect(preview.status).toBe(200);
+    const reserved = await post(context, origin, "/api/transactions/reserve", { preview_token: preview.body.data.preview_token, idempotency_key: `r14-reserve-${randomUUID()}` });
+    expect(reserved.status).toBe(200);
+    const reservationId = reserved.body.data.current.reservation_id as string;
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "Reservation" WHERE id=$1 AND status=\'PENDING\'', [reservationId])).rows[0].n).toBe(1);
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'DealReserve.v1\' AND resource_id=$1', [reservationId])).rows[0].n).toBe(1);
+    const before = await f.db.c.query('SELECT count(*)::int reservations FROM "Reservation"');
+    const denied = await fetch(`${origin}/api/transactions/preview`, { method: "POST", headers: { "content-type": "application/json", cookie: `cardalog_session=${f.token}`, origin: "https://attacker.invalid", "x-forwarded-host": "attacker.invalid", "x-forwarded-proto": "https" }, body: JSON.stringify({ listing_id: f.ids.listing, buyer_id: f.ids.buyer, quantity: 1, agreed_unit_price_cents: "150", expected_listing_version: 1, expected_stock_version: 1 }) });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ ok: false, error: { code: "FORBIDDEN" } });
+    expect(await f.db.c.query('SELECT count(*)::int reservations FROM "Reservation"')).toEqual(before);
   } finally {
     await context?.close().catch(() => {});
     await browser?.close();
