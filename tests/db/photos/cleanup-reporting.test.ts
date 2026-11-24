@@ -36,14 +36,24 @@ test("registered reporter gets a complete bounded empty read-only snapshot and n
   let reportRole: Awaited<ReturnType<typeof reporter>> | undefined;
   try {
     reportRole = await reporter(f);
-    const before = (await f.db.c.query(`SELECT count(*)::int q,(SELECT count(*)::int FROM "PhysicalCleanupReplayAudit") a,(SELECT count(*)::int FROM "PhysicalCleanupObjectFinishEvidence") e FROM "PhysicalCleanupQueue"`)).rows[0];
+    const state = async () => (await f.db.c.query(`SELECT
+      (SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.id),'[]') FROM "PhysicalCleanupQueue" q) queue_rows,
+      (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.request_id),'[]') FROM "PhysicalCleanupReplayAudit" a) audit_rows,
+      (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.queue_id),'[]') FROM "PhysicalCleanupObjectFinishEvidence" e) evidence_rows,
+      (SELECT count(*)::int FROM "${f.db.schema}_guard".context) guard_contexts,
+      (SELECT count(*)::int FROM "${f.db.schema}_guard".deletion_context) deletion_contexts,
+      to_regclass(format('%I._prisma_migrations',$1::text))::text migration_ledger_relation`, [f.db.schema])).rows[0];
+    const before = await state();
 
     const result = await runObjectCleanupReport(reportRole.pool);
     expect(result.exitCode).toBe(0);
     if (!("report" in result)) throw new Error("expected report");
     expect(result.report).toMatchObject({ contract: "OBJECT_CLEANUP_REPORT_V1", report_status: "COMPLETE", storage_completeness: "UNKNOWN_EXTERNAL", alerts: [] });
     expect(result.report?.queue.states).toEqual({ PENDING: "0", RUNNING: "0", DONE: "0", QUARANTINED: "0", INVALID: "0" });
-    expect((await f.db.c.query(`SELECT count(*)::int q,(SELECT count(*)::int FROM "PhysicalCleanupReplayAudit") a,(SELECT count(*)::int FROM "PhysicalCleanupObjectFinishEvidence") e FROM "PhysicalCleanupQueue"`)).rows[0]).toEqual(before);
+    expect(result.report.queue.oldest_intent_age_seconds).toEqual({ TRANSIENT: null, UNAVAILABLE: null, INVARIANT_FAILURE: null, INVALID: null });
+    expect(result.report.replay).toMatchObject({ oldest_live_age_seconds: null, oldest_overdue_seconds: null });
+    expect(await runObjectCleanupReport(reportRole.pool)).toMatchObject({ exitCode: 0, report: { alerts: [] } });
+    expect(await state()).toEqual(before);
     for (const sql of [
       'SELECT * FROM "PhysicalCleanupQueue"',
       'SELECT * FROM "PhysicalCleanupReplayAudit"',
@@ -61,8 +71,24 @@ test("registered reporter gets a complete bounded empty read-only snapshot and n
         `"${f.db.schema}"."PhysicalCleanupQueue"`, `"${f.db.schema}"."PhysicalCleanupReplayAudit"`, `"${f.db.schema}"."PhysicalCleanupObjectFinishEvidence"`,
         `${f.db.schema}.retention_report_object_cleanup_v1()`, `${f.db.schema}.retention_claim_cleanup_v1(integer)`])).rows[0];
     expect(privileges).toEqual({ schema_usage: true, schema_create: false, queue_table: false, audit_table: false, evidence_table: false, report_execute: true, claim_execute: false });
+    const exactBoundary = (await f.db.c.query(`SELECT
+      (SELECT count(*)::int FROM pg_attribute a JOIN pg_class r ON r.oid=a.attrelid JOIN pg_namespace n ON n.oid=r.relnamespace
+       WHERE n.nspname=$2 AND r.relname=ANY($3::text[]) AND a.attnum>0 AND NOT a.attisdropped
+        AND (has_column_privilege($1,format('%I.%I',n.nspname,r.relname),a.attname,'SELECT')
+          OR has_column_privilege($1,format('%I.%I',n.nspname,r.relname),a.attname,'INSERT,UPDATE,REFERENCES'))) column_grants,
+      (SELECT coalesce(array_agg(p.proname||'('||pg_get_function_identity_arguments(p.oid)||')' ORDER BY p.proname),'{}')
+       FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=$2 AND has_function_privilege($1,p.oid,'EXECUTE')) function_grants,
+      (SELECT count(*)::int FROM pg_auth_members m JOIN pg_roles member ON member.oid=m.member JOIN pg_roles parent ON parent.oid=m.roleid
+       WHERE member.rolname=$1 OR parent.rolname=$1) memberships`,
+    [reportRole.role, f.db.schema, ["PhysicalCleanupQueue", "PhysicalCleanupReplayAudit", "PhysicalCleanupObjectFinishEvidence"]])).rows[0];
+    expect(exactBoundary).toEqual({ column_grants: 0, function_grants: ["retention_report_object_cleanup_v1()"], memberships: 0 });
     expect((await f.db.c.query('SELECT rolcanlogin,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=$1',[reportRole.role])).rows[0])
       .toEqual({ rolcanlogin: true, rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolreplication: false, rolbypassrls: false });
+
+    await expect(f.db.c.query(`UPDATE "${f.db.schema}_guard".command SET revision=2 WHERE login=$1 AND command='PhysicalCleanupReport.v1'`, [reportRole.role])).rejects.toThrow();
+    await f.db.c.query(`UPDATE "${f.db.schema}_guard".command SET command='RetentionSweep.v1' WHERE login=$1 AND command='PhysicalCleanupReport.v1'`, [reportRole.role]);
+    await expect(runObjectCleanupReport(reportRole.pool)).resolves.toEqual({ error: "REPORT_UNAVAILABLE", exitCode: 3 });
+    await f.db.c.query(`UPDATE "${f.db.schema}_guard".command SET command='PhysicalCleanupReport.v1' WHERE login=$1 AND command='RetentionSweep.v1'`, [reportRole.role]);
 
     const command = spawnSync(process.execPath, ["scripts/report-object-cleanup.mjs"], {
       cwd: process.cwd(), encoding: "utf8", env: { ...process.env, CARDALOG_CLEANUP_REPORT_DATABASE_URL: reportRole.connectionString },
@@ -220,6 +246,143 @@ test("corrupt maximum fence is reconciled arithmetically without generation expa
   } finally {await dropReporter(f,reportRole);await f.close();}
 });
 
+test("migrator-only null finish evidence and duplicate request constraint drift alarm through the real report", async () => {
+  const f = await photosFixture();
+  let reportRole: Awaited<ReturnType<typeof reporter>> | undefined;
+  try {
+    const done = randomUUID(), doneRun = randomUUID(), replayed = randomUUID(), duplicateRequest = randomUUID();
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
+    await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,run_id,fence,attempts)
+      VALUES($1,'OBJECT',$2,clock_timestamp(),'DONE',clock_timestamp(),$3,1,1)`, [done, randomUUID(), doneRun]);
+    await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,fence,attempts,last_error)
+      VALUES($1,'OBJECT',$2,clock_timestamp(),'QUARANTINED',clock_timestamp(),7,5,'UNAVAILABLE')`, [replayed, randomUUID()]);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
+
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" ALTER COLUMN verification_contract DROP NOT NULL');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('INSERT INTO "PhysicalCleanupObjectFinishEvidence" VALUES($1,$2,1,clock_timestamp(),NULL)', [done, doneRun]);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" ENABLE TRIGGER guard_admit');
+
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" DROP CONSTRAINT "PhysicalCleanupReplayAudit_pkey"');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" DISABLE TRIGGER guard_admit');
+    for (const fence of [6, 7]) await f.db.c.query(`INSERT INTO "PhysicalCleanupReplayAudit"
+      (request_id,queue_id,prior_fence,replay_fence,run_id,actor,reason,replayed_at,transaction_id)
+      VALUES($1,$2,$3,$4,$5,$6,'ADAPTER_RECOVERED',clock_timestamp(),pg_current_xact_id())`,
+    [duplicateRequest, replayed, fence - 1, fence, randomUUID(), f.role]);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" ENABLE TRIGGER guard_admit');
+
+    reportRole = await reporter(f);
+    const result = await runObjectCleanupReport(reportRole.pool);
+    expect(result.exitCode).toBe(2);
+    if (!("report" in result)) throw new Error("expected report");
+    expect(result.report.finish).toEqual({ RUNNER_VERIFIED_ACK: "0", UNKNOWN: "1" });
+    // Each family reports both the corrupt row/value and the missing mandatory
+    // catalogue invariant; neither defect may compensate for the other.
+    expect(result.report.reconciliation).toMatchObject({ audit_drift_count: "2", finish_evidence_drift_count: "2" });
+    expect(result.report.alerts).toEqual(expect.arrayContaining(["REPLAY_AUDIT_DRIFT", "OBJECT_FINISH_EVIDENCE_DRIFT"]));
+  } finally { await dropReporter(f, reportRole); await f.close(); }
+});
+
+test("migrator-only state, audit and finish corruption matrix is structurally red, bounded and redacted", async () => {
+  const f = await photosFixture();
+  let reportRole: Awaited<ReturnType<typeof reporter>> | undefined;
+  try {
+    const sentinel = "RAW_KEY_ACTOR_SENTINEL";
+    const queues = {
+      audit: randomUUID(), wrongKind: randomUUID(), nullRunning: randomUUID(), nullDone: randomUUID(), pendingExceptional: randomUUID(),
+      wrongEvidenceRun: randomUUID(), wrongEvidenceFence: randomUUID(), wrongEvidenceContract: randomUUID(), evidencePending: randomUUID(),
+    };
+    const runs = Object.fromEntries(Object.keys(queues).map((key) => [key, randomUUID()])) as Record<keyof typeof queues, string>;
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
+    const insertQueue = (id: string, kind: string, state: string, run: string | null, lease: string | null, fence: number, attempts: number) =>
+      f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,run_id,lease_until,fence,attempts,last_error)
+        VALUES($1,$2,$3,clock_timestamp(),$4,clock_timestamp(),$5,$6,$7,$8,CASE WHEN $4='QUARANTINED' THEN 'UNAVAILABLE' ELSE NULL END)`,
+      [id, kind, randomUUID(), state, run, lease, fence, attempts]);
+    await insertQueue(queues.audit, "OBJECT", "RUNNING", runs.audit, "infinity", 6, 5);
+    await insertQueue(queues.wrongKind, "CIPHERTEXT", "RUNNING", runs.wrongKind, "infinity", 6, 5);
+    await insertQueue(queues.nullRunning, "OBJECT", "RUNNING", null, null, 1, 1);
+    await insertQueue(queues.nullDone, "OBJECT", "DONE", null, "infinity", 1, 1);
+    await insertQueue(queues.pendingExceptional, "OBJECT", "PENDING", null, null, 6, 5);
+    for (const key of ["wrongEvidenceRun", "wrongEvidenceFence", "wrongEvidenceContract"] as const) await insertQueue(queues[key], "OBJECT", "DONE", runs[key], null, 1, 1);
+    await insertQueue(queues.evidencePending, "OBJECT", "PENDING", null, null, 0, 0);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
+
+    const auditCorruptionConstraints = (await f.db.c.query<{ conname: string }>(`SELECT conname FROM pg_constraint WHERE conrelid='"PhysicalCleanupReplayAudit"'::regclass AND contype IN ('f','c')`)).rows;
+    for (const { conname } of auditCorruptionConstraints) await f.db.c.query(`ALTER TABLE "PhysicalCleanupReplayAudit" DROP CONSTRAINT "${conname}"`);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" DISABLE TRIGGER guard_admit');
+    const insertAudit = (queue: string, prior: number, fence: number, run: string, reason: string, replayedAt = "2026-01-01") =>
+      f.db.c.query(`INSERT INTO "PhysicalCleanupReplayAudit"(request_id,queue_id,prior_fence,replay_fence,run_id,actor,reason,replayed_at,transaction_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,pg_current_xact_id())`, [randomUUID(), queue, prior, fence, run, sentinel, reason, replayedAt]);
+    await insertAudit(randomUUID(), 5, 6, randomUUID(), "ADAPTER_RECOVERED");
+    await insertAudit(queues.wrongKind, 5, 6, runs.wrongKind, "ADAPTER_RECOVERED");
+    await insertAudit(queues.audit, 4, 6, runs.audit, "ADAPTER_RECOVERED");
+    await insertAudit(queues.audit, 5, 7, randomUUID(), sentinel);
+    await insertAudit(randomUUID(), 5, 6, randomUUID(), "ADAPTER_RECOVERED", "infinity");
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" ENABLE TRIGGER guard_admit');
+
+    const evidenceConstraints = (await f.db.c.query<{ conname: string }>(`SELECT conname FROM pg_constraint
+      WHERE conrelid='"PhysicalCleanupObjectFinishEvidence"'::regclass AND contype IN ('p','f','c')`)).rows;
+    for (const { conname } of evidenceConstraints) await f.db.c.query(`ALTER TABLE "PhysicalCleanupObjectFinishEvidence" DROP CONSTRAINT "${conname}"`);
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" DISABLE TRIGGER guard_admit');
+    const insertEvidence = (queue: string, run: string, fence: number, contract: string) =>
+      f.db.c.query('INSERT INTO "PhysicalCleanupObjectFinishEvidence" VALUES($1,$2,$3,clock_timestamp(),$4)', [queue, run, fence, contract]);
+    await insertEvidence(queues.wrongEvidenceRun, randomUUID(), 1, "RUNNER_RECEIPT_V1");
+    await insertEvidence(queues.wrongEvidenceFence, runs.wrongEvidenceFence, 2, "RUNNER_RECEIPT_V1");
+    await insertEvidence(queues.wrongEvidenceContract, runs.wrongEvidenceContract, 1, sentinel);
+    await insertEvidence(randomUUID(), randomUUID(), 1, "RUNNER_RECEIPT_V1");
+    await insertEvidence(queues.evidencePending, randomUUID(), 1, "RUNNER_RECEIPT_V1");
+    await insertEvidence(queues.evidencePending, randomUUID(), 2, "RUNNER_RECEIPT_V1");
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" ENABLE TRIGGER guard_admit');
+
+    reportRole = await reporter(f);
+    const result = await runObjectCleanupReport(reportRole.pool);
+    expect(result.exitCode).toBe(2);
+    if (!("report" in result)) throw new Error("expected report");
+    expect(BigInt(result.report.reconciliation.audit_drift_count)).toBeGreaterThan(0n);
+    expect(BigInt(result.report.reconciliation.queue_counter_state_drift_count)).toBeGreaterThanOrEqual(3n);
+    expect(BigInt(result.report.reconciliation.finish_evidence_drift_count)).toBeGreaterThanOrEqual(6n);
+    expect(result.report.alerts).toEqual(expect.arrayContaining(["REPLAY_AUDIT_DRIFT", "QUEUE_COUNTER_STATE_DRIFT", "OBJECT_FINISH_EVIDENCE_DRIFT"]));
+    const serialized = JSON.stringify(result.report);
+    expect(serialized).not.toContain(sentinel);
+    for (const value of [...Object.values(queues), ...Object.values(runs)]) expect(serialized).not.toContain(value);
+    const command = spawnSync(process.execPath, ["scripts/report-object-cleanup.mjs"], {
+      cwd: process.cwd(), encoding: "utf8", env: { ...process.env, CARDALOG_CLEANUP_REPORT_DATABASE_URL: reportRole.connectionString },
+    });
+    expect(command.status).toBe(2);
+    expect(`${command.stdout}${command.stderr}`).not.toContain(sentinel);
+  } finally { await dropReporter(f, reportRole); await f.close(); }
+});
+
+test("one-statement report snapshots see atomic finish state before or after commit and repeated polls remain gauges", async () => {
+  const f = await photosFixture();
+  let reportRole: Awaited<ReturnType<typeof reporter>> | undefined;
+  let transactionOpen = false;
+  try {
+    reportRole = await reporter(f);
+    const queue = randomUUID(), run = randomUUID();
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" DISABLE TRIGGER guard_admit');
+    await f.db.c.query("BEGIN"); transactionOpen = true;
+    await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,run_id,fence,attempts)
+      VALUES($1,'OBJECT',$2,clock_timestamp(),'DONE',clock_timestamp(),$3,1,1)`, [queue, randomUUID(), run]);
+    await f.db.c.query(`INSERT INTO "PhysicalCleanupObjectFinishEvidence" VALUES($1,$2,1,clock_timestamp(),'RUNNER_RECEIPT_V1')`, [queue, run]);
+
+    const beforeCommit = await runObjectCleanupReport(reportRole.pool);
+    expect(beforeCommit).toMatchObject({ exitCode: 0, report: { queue: { states: { DONE: "0" } }, finish: { RUNNER_VERIFIED_ACK: "0", UNKNOWN: "0" }, alerts: [] } });
+    await f.db.c.query("COMMIT"); transactionOpen = false;
+
+    const afterCommit = await runObjectCleanupReport(reportRole.pool);
+    const repeated = await runObjectCleanupReport(reportRole.pool);
+    expect(afterCommit).toMatchObject({ exitCode: 0, report: { queue: { states: { DONE: "1" } }, finish: { RUNNER_VERIFIED_ACK: "1", UNKNOWN: "0" }, alerts: [] } });
+    expect(repeated).toMatchObject({ exitCode: 0, report: { queue: { states: { DONE: "1" } }, finish: { RUNNER_VERIFIED_ACK: "1", UNKNOWN: "0" }, alerts: [] } });
+  } finally {
+    if (transactionOpen) await f.db.c.query("ROLLBACK").catch(() => {});
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit').catch(() => {});
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupObjectFinishEvidence" ENABLE TRIGGER guard_admit').catch(() => {});
+    await dropReporter(f, reportRole); await f.close();
+  }
+});
+
 test("contiguous replay generations preserve historical outcomes and acknowledge only the matching successful generation", async () => {
   const f=await photosFixture();
   let reportRole:Awaited<ReturnType<typeof reporter>>|undefined;
@@ -244,6 +407,12 @@ test("contiguous replay generations preserve historical outcomes and acknowledge
     expect(result.exitCode).toBe(0);
     if (!("report" in result)) throw new Error("expected report");
     expect(result.report.replay.outcomes).toEqual({RUNNING_LIVE:"0",RUNNING_EXPIRED:"0",REQUARANTINED_CURRENT:"0",ACKNOWLEDGED_SUCCESS:"1",SUPERSEDED_UNOBSERVED:"2",UNKNOWN:"0"});
+    expect(result.report.replay.reason_outcomes).toEqual({
+      ADAPTER_RECOVERED: {RUNNING_LIVE:"0",RUNNING_EXPIRED:"0",REQUARANTINED_CURRENT:"0",ACKNOWLEDGED_SUCCESS:"1",SUPERSEDED_UNOBSERVED:"2",UNKNOWN:"0"},
+      INVENTORY_RECONCILED: {RUNNING_LIVE:"0",RUNNING_EXPIRED:"0",REQUARANTINED_CURRENT:"0",ACKNOWLEDGED_SUCCESS:"0",SUPERSEDED_UNOBSERVED:"0",UNKNOWN:"0"},
+      FALSE_INVARIANT_CORRECTED: {RUNNING_LIVE:"0",RUNNING_EXPIRED:"0",REQUARANTINED_CURRENT:"0",ACKNOWLEDGED_SUCCESS:"0",SUPERSEDED_UNOBSERVED:"0",UNKNOWN:"0"},
+      INVALID: {RUNNING_LIVE:"0",RUNNING_EXPIRED:"0",REQUARANTINED_CURRENT:"0",ACKNOWLEDGED_SUCCESS:"0",SUPERSEDED_UNOBSERVED:"0",UNKNOWN:"0"},
+    });
     expect(result.report.finish).toEqual({RUNNER_VERIFIED_ACK:"1",UNKNOWN:"0"});
     expect(result.report.alerts).toEqual([]);
   } finally {await dropReporter(f,reportRole);await f.close();}

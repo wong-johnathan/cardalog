@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { expect, test, vi } from "vitest";
+import { runObjectCleanupReport } from "../../../src/server/lifecycle/cleanup-report";
 import { PgRetentionRepository } from "../../../src/server/lifecycle/projection";
 import { runPhysicalCleanupReplay, type PhysicalCleanupBackend } from "../../../src/worker/deletion/purge";
 import { photosFixture } from "./fixture";
@@ -13,6 +14,7 @@ const now = "2026-01-01T00:00:00.000001Z";
 const options = { allowNonSecurity: true, now: () => now } as const;
 
 type Operator = { role: string; pool: pg.Pool; url: string };
+type Reporter = { role: string; pool: pg.Pool };
 
 async function createOperator(f: Awaited<ReturnType<typeof photosFixture>>, registered = true): Promise<Operator> {
   const role = `or_${randomUUID().replaceAll("-", "")}`;
@@ -31,6 +33,24 @@ async function dropOperator(f: Awaited<ReturnType<typeof photosFixture>>, operat
   await operator.pool.end();
   await f.db.c.query(`DROP OWNED BY "${operator.role}"`).catch(() => {});
   await f.db.c.query(`DROP ROLE IF EXISTS "${operator.role}"`).catch(() => {});
+}
+
+async function createReporter(f: Awaited<ReturnType<typeof photosFixture>>): Promise<Reporter> {
+  const role = `rr_${randomUUID().replaceAll("-", "")}`;
+  const password = randomBytes(24).toString("hex");
+  await f.db.c.query(`CREATE ROLE "${role}" LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
+  await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'PhysicalCleanupReport.v1','SUBJECT_EFFECT',1)`, [role]);
+  await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_report_object_cleanup_v1() TO "${role}"`);
+  const url = new URL(process.env.TEST_DATABASE_URL!); url.username = role; url.password = password;
+  return { role, pool: new pg.Pool({ connectionString: url.toString(), options: `-c search_path=${f.db.schema}` }) };
+}
+
+async function dropReporter(f: Awaited<ReturnType<typeof photosFixture>>, reporter: Reporter | undefined) {
+  if (!reporter) return;
+  await reporter.pool.end();
+  await f.db.c.query(`DROP OWNED BY "${reporter.role}"`).catch(() => {});
+  await f.db.c.query(`DROP ROLE IF EXISTS "${reporter.role}"`).catch(() => {});
 }
 
 async function terminalFixture() {
@@ -160,9 +180,11 @@ test("operator replay rejects every stale identity, capability and reference ima
 test("operator process death, expiry, invalid receipt and finish ACK loss require distinct audited generations", async () => {
   const { f, worker, photoId, queue } = await terminalFixture();
   let operator: Operator | undefined;
+  let reporter: Reporter | undefined;
   let child: ChildProcess | undefined;
   try {
     operator = await createOperator(f);
+    reporter = await createReporter(f);
     const replay = new PgRetentionRepository(operator.pool);
     const request1 = randomUUID();
     child = spawn(join(process.cwd(), "node_modules/.bin/tsx"), [fileURLToPath(new URL("./helpers/replay-process-child.ts", import.meta.url))], {
@@ -193,8 +215,19 @@ test("operator process death, expiry, invalid receipt and finish ACK loss requir
       WHERE a.queue_id=$1`, [queue.id])).rows[0]).toEqual({
       active_replays: 1, expired_replay_leases: 0, replay_age_nonnegative: true, generation_mismatches: 0,
     });
+    expect(await runObjectCleanupReport(reporter.pool)).toMatchObject({
+      exitCode: 0,
+      report: { replay: { live_count: "1", expired_count: "0" } },
+    });
 
-    await setQueue(f, queue.id, "lease_until=clock_timestamp()-interval '1 second',next_attempt=clock_timestamp()-interval '1 second'");
+    await setQueue(f, queue.id, "lease_until=clock_timestamp(),next_attempt=clock_timestamp()-interval '1 second'");
+    expect(await runObjectCleanupReport(reporter.pool)).toMatchObject({
+      exitCode: 2,
+      report: {
+        replay: { live_count: "0", expired_count: "1", oldest_overdue_seconds: "0" },
+        alerts: expect.arrayContaining(["REPLAY_LEASE_EXPIRED"]),
+      },
+    });
     expect((await f.db.c.query(`SELECT count(*)::int terminal_count,
       count(*) FILTER (WHERE lease_until<=clock_timestamp())::int expired_replay_leases
       FROM "PhysicalCleanupQueue" WHERE state='RUNNING' AND attempts=5`)).rows[0])
@@ -289,9 +322,25 @@ test("operator process death, expiry, invalid receipt and finish ACK loss requir
       replay_success: 1, replay_requarantined: 0, latest_generation_mismatches: 0, replay_age_nonnegative: true,
     });
     expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue" WHERE id=$1', [queue.id])).rows[0].n).toBe(1);
+    expect(await runObjectCleanupReport(reporter.pool)).toMatchObject({
+      exitCode: 0,
+      report: {
+        finish: { RUNNER_VERIFIED_ACK: "1", UNKNOWN: "0" },
+        replay: {
+          outcomes: { RUNNING_LIVE: "0", RUNNING_EXPIRED: "0", REQUARANTINED_CURRENT: "0", ACKNOWLEDGED_SUCCESS: "1", SUPERSEDED_UNOBSERVED: "2", UNKNOWN: "0" },
+          reason_outcomes: {
+            ADAPTER_RECOVERED: { ACKNOWLEDGED_SUCCESS: "1", SUPERSEDED_UNOBSERVED: "1" },
+            INVENTORY_RECONCILED: { ACKNOWLEDGED_SUCCESS: "0", SUPERSEDED_UNOBSERVED: "1" },
+          },
+        },
+        alerts: [],
+      },
+    });
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupObjectFinishEvidence" WHERE queue_id=$1', [queue.id])).rows[0].n).toBe(1);
   } finally {
     if (child) await kill(child).catch(() => {});
     await dropOperator(f, operator);
+    await dropReporter(f, reporter);
     await f.close();
   }
 }, 30000);

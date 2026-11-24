@@ -297,6 +297,26 @@ BEGIN
     count(DISTINCT va.replay_fence) valid_count,count(*) FILTER(WHERE va.replay_fence=q.fence) latest_count,
     (array_agg(va.run_id) FILTER(WHERE va.replay_fence=q.fence))[1] latest_run,max(va.replayed_at) FILTER(WHERE va.replay_fence=q.fence) latest_at
    FROM q LEFT JOIN va ON va.queue_id=q.id GROUP BY q.id,q.state,q.run_id,q.lease_until,q.fence,q.attempts,q.last_error,q.cutoff),
+  catalogue AS (SELECT
+   (SELECT count(*)=2 AND count(*) FILTER(WHERE con.contype='p' AND cols.names=ARRAY['request_id']::text[])=1
+      AND count(*) FILTER(WHERE con.contype='u' AND cols.names=ARRAY['queue_id','replay_fence']::text[])=1
+    FROM pg_catalog.pg_constraint con
+    CROSS JOIN LATERAL (SELECT pg_catalog.array_agg(att.attname::text ORDER BY key.ordinal) names
+      FROM pg_catalog.unnest(con.conkey) WITH ORDINALITY key(attnum,ordinal)
+      JOIN pg_catalog.pg_attribute att ON att.attrelid=con.conrelid AND att.attnum=key.attnum) cols
+    WHERE con.conrelid='@a@."PhysicalCleanupReplayAudit"'::regclass AND con.contype IN ('p','u')) audit_keys_ok,
+   (SELECT count(*)=5 FROM pg_catalog.pg_attribute
+    WHERE attrelid='@a@."PhysicalCleanupObjectFinishEvidence"'::regclass AND attnum>0 AND NOT attisdropped AND attnotnull) evidence_not_null_ok,
+   (SELECT count(*) FILTER(WHERE con.contype='p' AND cols.names=ARRAY['queue_id']::text[])=1
+      AND count(*) FILTER(WHERE con.contype='f' AND cols.names=ARRAY['queue_id']::text[]
+       AND con.confrelid='@a@."PhysicalCleanupQueue"'::regclass AND con.confdeltype='a' AND con.confupdtype='a')=1
+      AND count(*) FILTER(WHERE con.contype='c' AND pg_catalog.pg_get_constraintdef(con.oid)='CHECK ((fence > 0))')=1
+      AND count(*) FILTER(WHERE con.contype='c' AND pg_catalog.pg_get_constraintdef(con.oid)='CHECK ((verification_contract = ''RUNNER_RECEIPT_V1''::text))')=1
+    FROM pg_catalog.pg_constraint con
+    CROSS JOIN LATERAL (SELECT pg_catalog.array_agg(att.attname::text ORDER BY key.ordinal) names
+      FROM pg_catalog.unnest(con.conkey) WITH ORDINALITY key(attnum,ordinal)
+      JOIN pg_catalog.pg_attribute att ON att.attrelid=con.conrelid AND att.attnum=key.attnum) cols
+    WHERE con.conrelid='@a@."PhysicalCleanupObjectFinishEvidence"'::regclass) evidence_constraints_ok),
   metrics AS (SELECT
    (SELECT coalesce(sum(greatest(expected-valid_count::numeric,0::numeric)),0::numeric) FROM qa) missing_generations,
    (SELECT count(*) FROM qa WHERE expected>valid_count) missing_queues,
@@ -307,14 +327,18 @@ BEGIN
       OR run_id IS NULL OR replayed_at IS NULL OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6
       OR replay_fence>queue_fence OR prior_fence<>replay_fence-1 OR generation_copies<>1
       OR reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED'))
+    +(SELECT count(*) FROM (SELECT request_id FROM @a@."PhysicalCleanupReplayAudit" GROUP BY request_id HAVING request_id IS NULL OR count(*)<>1) duplicate_requests)
+    +(SELECT CASE WHEN audit_keys_ok THEN 0 ELSE 1 END FROM catalogue)
     +(SELECT count(*) FROM qa WHERE fence>5 AND state IN ('RUNNING','DONE')
       AND (latest_count<>1 OR latest_run IS DISTINCT FROM run_id))) audit_drift,
    (SELECT count(*) FROM q LEFT JOIN @a@."PhysicalCleanupObjectFinishEvidence" e ON e.queue_id=q.id
     WHERE q.state='DONE' AND e.queue_id IS NULL) finish_missing,
    (SELECT count(*) FROM @a@."PhysicalCleanupObjectFinishEvidence" e LEFT JOIN all_q ON all_q.id=e.queue_id
-    WHERE all_q.id IS NULL OR all_q.kind<>'OBJECT' OR all_q.state<>'DONE' OR e.run_id IS DISTINCT FROM all_q.run_id
-     OR e.fence IS DISTINCT FROM all_q.fence OR e.verification_contract<>'RUNNER_RECEIPT_V1') finish_drift),
-  ro AS (SELECT queue_id,replay_fence,CASE
+    WHERE all_q.id IS NULL OR all_q.kind IS DISTINCT FROM 'OBJECT' OR all_q.state IS DISTINCT FROM 'DONE' OR e.run_id IS DISTINCT FROM all_q.run_id
+     OR e.fence IS DISTINCT FROM all_q.fence OR e.finished_at IS NULL OR e.verification_contract IS DISTINCT FROM 'RUNNER_RECEIPT_V1')
+    +(SELECT CASE WHEN evidence_not_null_ok AND evidence_constraints_ok THEN 0 ELSE 1 END FROM catalogue) finish_drift),
+  ro AS (SELECT queue_id,replay_fence,
+   CASE WHEN reason IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') THEN reason ELSE 'INVALID' END reason_key,CASE
     WHEN queue_kind IS DISTINCT FROM 'OBJECT' OR queue_attempts IS DISTINCT FROM 5 OR run_id IS NULL OR replayed_at IS NULL
      OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6 OR replay_fence>queue_fence OR prior_fence<>replay_fence-1
      OR generation_copies<>1 OR reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') THEN 'UNKNOWN'
@@ -338,10 +362,10 @@ BEGIN
      'UNAVAILABLE',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='UNAVAILABLE')::text,'INVARIANT_FAILURE',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error='INVARIANT_FAILURE')::text,
      'INVALID',(SELECT count(*) FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))::text),
     'oldest_intent_age_seconds',pg_catalog.jsonb_build_object(
-     'TRANSIENT',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error='TRANSIENT'),
-     'UNAVAILABLE',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error='UNAVAILABLE'),
-     'INVARIANT_FAILURE',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error='INVARIANT_FAILURE'),
-     'INVALID',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))),
+      'TRANSIENT',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error='TRANSIENT'),
+     'UNAVAILABLE',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error='UNAVAILABLE'),
+     'INVARIANT_FAILURE',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error='INVARIANT_FAILURE'),
+     'INVALID',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))),
     'quarantine_duration_status','UNKNOWN'),
    'replay',pg_catalog.jsonb_build_object('reasons',pg_catalog.jsonb_build_object(
      'ADAPTER_RECOVERED',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason='ADAPTER_RECOVERED')::text,
@@ -351,10 +375,14 @@ BEGIN
     'outcomes',pg_catalog.jsonb_build_object('RUNNING_LIVE',(SELECT count(*) FROM ro WHERE outcome='RUNNING_LIVE')::text,'RUNNING_EXPIRED',(SELECT count(*) FROM ro WHERE outcome='RUNNING_EXPIRED')::text,
      'REQUARANTINED_CURRENT',(SELECT count(*) FROM ro WHERE outcome='REQUARANTINED_CURRENT')::text,'ACKNOWLEDGED_SUCCESS',(SELECT count(*) FROM ro WHERE outcome='ACKNOWLEDGED_SUCCESS')::text,
      'SUPERSEDED_UNOBSERVED',(SELECT count(*) FROM ro WHERE outcome='SUPERSEDED_UNOBSERVED')::text,'UNKNOWN',(SELECT count(*) FROM ro WHERE outcome='UNKNOWN')::text),
+    'reason_outcomes',(SELECT pg_catalog.jsonb_object_agg(reason_key,(SELECT pg_catalog.jsonb_object_agg(outcome_key,
+       (SELECT count(*)::text FROM ro WHERE ro.reason_key=reasons.reason_key AND ro.outcome=outcomes.outcome_key))
+      FROM (VALUES('RUNNING_LIVE'),('RUNNING_EXPIRED'),('REQUARANTINED_CURRENT'),('ACKNOWLEDGED_SUCCESS'),('SUPERSEDED_UNOBSERVED'),('UNKNOWN')) outcomes(outcome_key)))
+     FROM (VALUES('ADAPTER_RECOVERED'),('INVENTORY_RECONCILED'),('FALSE_INVARIANT_CORRECTED'),('INVALID')) reasons(reason_key)),
     'live_count',(SELECT count(*) FROM qa WHERE state='RUNNING' AND fence>5 AND latest_count=1 AND latest_run IS NOT DISTINCT FROM run_id AND lease_until>v.now)::text,
     'expired_count',(SELECT count(*) FROM qa WHERE state='RUNNING' AND fence>5 AND latest_count=1 AND latest_run IS NOT DISTINCT FROM run_id AND lease_until<=v.now)::text,
-    'oldest_live_age_seconds',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(latest_at))))::bigint::text FROM qa WHERE state='RUNNING' AND lease_until>v.now AND latest_count=1),
-    'oldest_overdue_seconds',(SELECT pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(lease_until))))::bigint::text FROM qa WHERE state='RUNNING' AND lease_until<=v.now AND latest_count=1)),
+    'oldest_live_age_seconds',(SELECT CASE WHEN min(latest_at) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(latest_at))))::bigint::text END FROM qa WHERE state='RUNNING' AND lease_until>v.now AND latest_count=1 AND latest_run IS NOT DISTINCT FROM run_id),
+    'oldest_overdue_seconds',(SELECT CASE WHEN min(lease_until) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(lease_until))))::bigint::text END FROM qa WHERE state='RUNNING' AND lease_until<=v.now AND latest_count=1 AND latest_run IS NOT DISTINCT FROM run_id)),
    'finish',pg_catalog.jsonb_build_object('RUNNER_VERIFIED_ACK',v.finish_ack::text,'UNKNOWN',(v.finish_total-v.finish_ack)::text),
    'reconciliation',pg_catalog.jsonb_build_object('missing_generation_count',v.missing_generations::text,'missing_generation_queue_count',v.missing_queues::text,
      'audit_drift_count',v.audit_drift::text,'queue_counter_state_drift_count',v.queue_drift::text,'finish_evidence_missing_count',v.finish_missing::text,'finish_evidence_drift_count',v.finish_drift::text),
