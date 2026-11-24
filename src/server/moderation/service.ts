@@ -126,8 +126,8 @@ export class ModerationService {
     }
     const [row] = await this.db.$queryRawUnsafe<{ seller_id: string; display_name: string; verified: boolean; completed_review_count: number; completed_rating_sum: number; reference_count: number }[]>(
       `SELECT u.id seller_id,up.display_name,(u.google_sub IS NOT NULL OR EXISTS(SELECT 1 FROM "AuthToken" t WHERE t.user_id=u.id AND t.kind='VERIFY' AND t.consumed_at IS NOT NULL)) verified,
-       (SELECT count(rv.id)::int FROM "Review" rv JOIN "Reservation" r ON r.id=rv.reservation_id WHERE r.seller_id=u.id AND r.status='COMPLETED') completed_review_count,
-       (SELECT coalesce(sum(rv.rating),0)::int FROM "Review" rv JOIN "Reservation" r ON r.id=rv.reservation_id WHERE r.seller_id=u.id AND r.status='COMPLETED') completed_rating_sum,
+       (SELECT count(rv.id)::int FROM "Review" rv JOIN "Reservation" r ON r.id=rv.reservation_id WHERE r.status='COMPLETED' AND ((r.seller_id=u.id AND rv.reviewer_id=r.buyer_id) OR (r.buyer_id=u.id AND rv.reviewer_id=r.seller_id))) completed_review_count,
+       (SELECT coalesce(sum(rv.rating),0)::int FROM "Review" rv JOIN "Reservation" r ON r.id=rv.reservation_id WHERE r.status='COMPLETED' AND ((r.seller_id=u.id AND rv.reviewer_id=r.buyer_id) OR (r.buyer_id=u.id AND rv.reviewer_id=r.seller_id))) completed_rating_sum,
        (SELECT count(*)::int FROM "Reference" rf WHERE rf.subject_id=u.id) reference_count
        FROM "User" u JOIN "UserProfile" up ON up.user_id=u.id WHERE u.id=$1::uuid`, report.target_id);
     if (!row) throw new Error("NOT_FOUND");

@@ -480,14 +480,14 @@ test("each null mandatory queue and audit input is explicit integrity drift", as
   const f=await photosFixture();
   let reportRole:Awaited<ReturnType<typeof reporter>>|undefined;
   try {
-    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ALTER COLUMN state DROP NOT NULL, ALTER COLUMN fence DROP NOT NULL, ALTER COLUMN attempts DROP NOT NULL');
+    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ALTER COLUMN state DROP NOT NULL, ALTER COLUMN fence DROP NOT NULL, ALTER COLUMN attempts DROP NOT NULL, ALTER COLUMN last_error DROP NOT NULL');
     await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
     for(const [state,fence,attempts] of [["PENDING",1,null],["PENDING",null,1],["PENDING",null,null],[null,1,1]] as const)
       await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,fence,attempts)
         VALUES($1,'OBJECT',$2,clock_timestamp(),$3,clock_timestamp(),$4,$5)`,[randomUUID(),randomUUID(),state,fence,attempts]);
     const auditQueues=Array.from({length:7},()=>randomUUID());
-    for(const queue of auditQueues) await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,fence,attempts,last_error)
-      VALUES($1,'OBJECT',$2,clock_timestamp(),'QUARANTINED',clock_timestamp(),6,5,'UNAVAILABLE')`,[queue,randomUUID()]);
+    for(let index=0;index<auditQueues.length;index++) await f.db.c.query(`INSERT INTO "PhysicalCleanupQueue"(id,kind,opaque_ref,cutoff,state,next_attempt,fence,attempts,last_error)
+      VALUES($1,'OBJECT',$2,clock_timestamp()-interval '10 minutes','QUARANTINED',clock_timestamp(),6,5,$3)`,[auditQueues[index],randomUUID(),index===0?null:'UNAVAILABLE']);
     await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
     await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" ALTER COLUMN prior_fence DROP NOT NULL, ALTER COLUMN replay_fence DROP NOT NULL, ALTER COLUMN run_id DROP NOT NULL, ALTER COLUMN actor DROP NOT NULL, ALTER COLUMN reason DROP NOT NULL, ALTER COLUMN replayed_at DROP NOT NULL, ALTER COLUMN transaction_id DROP NOT NULL');
     await f.db.c.query('ALTER TABLE "PhysicalCleanupReplayAudit" DISABLE TRIGGER guard_admit');
@@ -512,6 +512,9 @@ test("each null mandatory queue and audit input is explicit integrity drift", as
     if (!("report" in result)) throw new Error("expected report");
     expect(result.report.reconciliation.queue_counter_state_drift_count).toBe("4");
     expect(result.report.reconciliation.audit_drift_count).toBe("7");
+    expect(result.report.queue.states).toEqual({PENDING:"3",RUNNING:"0",DONE:"0",QUARANTINED:"7",INVALID:"1"});
+    expect(result.report.queue.quarantined_by_error).toEqual({TRANSIENT:"0",UNAVAILABLE:"6",INVARIANT_FAILURE:"0",INVALID:"1"});
+    expect(Number(result.report.queue.oldest_intent_age_seconds.INVALID)).toBeGreaterThanOrEqual(600);
     expect(result.report.alerts).toEqual(expect.arrayContaining(["QUEUE_COUNTER_STATE_DRIFT","REPLAY_AUDIT_DRIFT"]));
   } finally {await dropReporter(f,reportRole);await f.close();}
 });

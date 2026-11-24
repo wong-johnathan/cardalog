@@ -71,6 +71,29 @@ describe("B6 social (MESSAGE/TRUST/REPORT/MODERATION recipes)", () => {
     } finally { await f.close(); }
   });
 
+  test("public seller and selected USER moderation trust count reviews received by each participant", async () => {
+    const f = await socialFixture();
+    try {
+      await f.db.c.query('ALTER TABLE "Listing" DISABLE TRIGGER guard_admit');
+      await f.db.c.query('UPDATE "Listing" SET quantity=1 WHERE id=$1', [f.ids.listing]);
+      await f.db.c.query('ALTER TABLE "Listing" ENABLE TRIGGER guard_admit');
+      await f.db.c.query('ALTER TABLE "UserProfile" DISABLE TRIGGER guard_admit');
+      await f.db.c.query('INSERT INTO "UserProfile"(user_id,display_name) VALUES($1,$2),($3,$4)', [f.ids.seller, "Seller", f.ids.buyer, "Buyer"]);
+      await f.db.c.query('ALTER TABLE "UserProfile" ENABLE TRIGGER guard_admit');
+      await f.db.c.query(`GRANT SELECT ON "UserProfile","AuthToken","Printing","Card","PricePoint" TO "${f.role}"`);
+      await f.buyerTrust.createReview({ reservation_id: f.ids.reservation, rating: 5, body: "buyer about seller", idempotency_key: "direction-buyer" });
+      await f.sellerTrust.createReview({ reservation_id: f.ids.reservation, rating: 1, body: "seller about buyer", idempotency_key: "direction-seller" });
+      const { MarketplaceReader } = await import("../../../src/server/listings/public");
+      const listing = await new MarketplaceReader(f.runtime).read(f.ids.listing);
+      expect(listing.seller).toMatchObject({ completed_review_count: 1, completed_rating_sum: 5 });
+      for (const [targetId, count, sum] of [[f.ids.seller, 1, 5], [f.ids.buyer, 1, 1]] as const) {
+        const report = await f.buyerModeration.createReport({ target_kind: "USER", target_id: targetId, reason: "direction", idempotency_key: `direction-${targetId}` });
+        const detail = await f.operatorModeration.listReports(report.current.report_id);
+        expect(detail.target).toMatchObject({ completed_review_count: count, completed_rating_sum: sum });
+      }
+    } finally { await f.close(); }
+  });
+
   test("references reject self and accept non-self", async () => {
     const f = await socialFixture();
     try {
