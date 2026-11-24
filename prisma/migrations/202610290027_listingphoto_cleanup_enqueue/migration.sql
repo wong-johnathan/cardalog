@@ -290,11 +290,13 @@ BEGIN
     all_q.fence queue_fence,all_q.attempts queue_attempts,
     count(*) OVER(PARTITION BY x.queue_id,x.replay_fence) generation_copies
    FROM @a@."PhysicalCleanupReplayAudit" x LEFT JOIN all_q ON all_q.id=x.queue_id),
-  va AS (SELECT * FROM ax WHERE queue_kind='OBJECT' AND queue_attempts=5 AND request_id IS NOT NULL AND queue_id IS NOT NULL
+  audits AS (SELECT ax.*,coalesce(queue_kind='OBJECT' AND queue_attempts=5 AND request_id IS NOT NULL AND queue_id IS NOT NULL
     AND prior_fence IS NOT NULL AND replay_fence IS NOT NULL AND replay_fence BETWEEN 6 AND queue_fence
     AND prior_fence=replay_fence-1 AND run_id IS NOT NULL AND actor IS NOT NULL AND replayed_at IS NOT NULL
     AND transaction_id IS NOT NULL AND replayed_at<=(SELECT now FROM snapshot)
-    AND reason IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') AND generation_copies=1),
+    AND reason IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') AND generation_copies=1,false) audit_valid
+   FROM ax),
+  va AS (SELECT * FROM audits WHERE audit_valid),
   qa AS (SELECT q.*,CASE WHEN attempts=5 AND fence>5 THEN fence::numeric-5 ELSE 0::numeric END expected,
     count(DISTINCT va.replay_fence) valid_count,count(*) FILTER(WHERE va.replay_fence=q.fence) latest_count,
     (array_agg(va.run_id) FILTER(WHERE va.replay_fence=q.fence))[1] latest_run,max(va.replayed_at) FILTER(WHERE va.replay_fence=q.fence) latest_at
@@ -332,11 +334,7 @@ BEGIN
      OR attempts<0 OR attempts>5 OR fence<attempts OR (fence>attempts AND (attempts<>5 OR fence<=5 OR state='PENDING'))
      OR (state='RUNNING' AND (run_id IS NULL OR lease_until IS NULL)) OR (state='DONE' AND (run_id IS NULL OR lease_until IS NOT NULL))
      OR (state='QUARANTINED' AND (run_id IS NOT NULL OR lease_until IS NOT NULL)) OR state NOT IN ('PENDING','RUNNING','DONE','QUARANTINED')) queue_drift,
-   ((SELECT count(*) FROM ax WHERE request_id IS NULL OR queue_id IS NULL OR queue_kind IS DISTINCT FROM 'OBJECT' OR queue_attempts IS DISTINCT FROM 5
-      OR prior_fence IS NULL OR replay_fence IS NULL OR run_id IS NULL OR actor IS NULL OR reason IS NULL
-      OR replayed_at IS NULL OR transaction_id IS NULL OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6
-      OR replay_fence>queue_fence OR prior_fence<>replay_fence-1 OR generation_copies<>1
-      OR reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED'))
+   ((SELECT count(*) FROM audits WHERE NOT audit_valid)
     +(SELECT count(*) FROM (SELECT request_id FROM @a@."PhysicalCleanupReplayAudit" GROUP BY request_id HAVING request_id IS NULL OR count(*)<>1) duplicate_requests)
     +(SELECT CASE WHEN audit_keys_ok THEN 0 ELSE 1 END FROM catalogue)
     +(SELECT count(*) FROM qa WHERE fence>5 AND state IN ('RUNNING','DONE')
@@ -350,16 +348,14 @@ BEGIN
     +(SELECT CASE WHEN evidence_not_null_ok AND evidence_constraints_ok THEN 0 ELSE 1 END FROM catalogue) finish_drift),
   ro AS (SELECT queue_id,replay_fence,
    CASE WHEN reason IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') THEN reason ELSE 'INVALID' END reason_key,CASE
-    WHEN queue_kind IS DISTINCT FROM 'OBJECT' OR queue_attempts IS DISTINCT FROM 5 OR run_id IS NULL OR replayed_at IS NULL
-     OR replayed_at>(SELECT now FROM snapshot) OR replay_fence<6 OR replay_fence>queue_fence OR prior_fence<>replay_fence-1
-     OR generation_copies<>1 OR reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED') THEN 'UNKNOWN'
+    WHEN NOT audit_valid THEN 'UNKNOWN'
     WHEN replay_fence<queue_fence THEN 'SUPERSEDED_UNOBSERVED'
     WHEN queue_state='RUNNING' AND queue_run_id=run_id AND queue_lease_until>(SELECT now FROM snapshot) THEN 'RUNNING_LIVE'
     WHEN queue_state='RUNNING' AND queue_run_id=run_id AND queue_lease_until<=(SELECT now FROM snapshot) THEN 'RUNNING_EXPIRED'
     WHEN queue_state='QUARANTINED' AND replay_fence=queue_fence AND queue_run_id IS NULL AND queue_lease_until IS NULL THEN 'REQUARANTINED_CURRENT'
     WHEN queue_state='DONE' AND queue_run_id=run_id AND queue_lease_until IS NULL
-     AND EXISTS(SELECT 1 FROM valid_evidence e WHERE e.queue_id=ax.queue_id AND e.run_id=ax.run_id AND e.fence=ax.replay_fence) THEN 'ACKNOWLEDGED_SUCCESS'
-    ELSE 'UNKNOWN' END outcome FROM ax),
+     AND EXISTS(SELECT 1 FROM valid_evidence e WHERE e.queue_id=audits.queue_id AND e.run_id=audits.run_id AND e.fence=audits.replay_fence) THEN 'ACKNOWLEDGED_SUCCESS'
+    ELSE 'UNKNOWN' END outcome FROM audits),
   values AS (SELECT (SELECT now FROM snapshot) now,m.*,
    (SELECT count(*) FROM q JOIN valid_evidence e ON e.queue_id=q.id WHERE q.state='DONE') finish_ack,
    (SELECT count(*) FROM q WHERE state='DONE') finish_total FROM metrics m)
@@ -379,10 +375,10 @@ BEGIN
      'INVALID',(SELECT CASE WHEN min(cutoff) IS NULL THEN NULL ELSE pg_catalog.floor(greatest(0,extract(epoch FROM v.now-min(cutoff))))::bigint::text END FROM q WHERE state='QUARANTINED' AND last_error NOT IN ('TRANSIENT','UNAVAILABLE','INVARIANT_FAILURE'))),
     'quarantine_duration_status','UNKNOWN'),
    'replay',pg_catalog.jsonb_build_object('reasons',pg_catalog.jsonb_build_object(
-     'ADAPTER_RECOVERED',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason='ADAPTER_RECOVERED')::text,
-     'INVENTORY_RECONCILED',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason='INVENTORY_RECONCILED')::text,
-     'FALSE_INVARIANT_CORRECTED',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason='FALSE_INVARIANT_CORRECTED')::text,
-     'INVALID',(SELECT count(*) FROM @a@."PhysicalCleanupReplayAudit" WHERE reason NOT IN ('ADAPTER_RECOVERED','INVENTORY_RECONCILED','FALSE_INVARIANT_CORRECTED'))::text),
+     'ADAPTER_RECOVERED',(SELECT count(*) FROM ro WHERE reason_key='ADAPTER_RECOVERED')::text,
+     'INVENTORY_RECONCILED',(SELECT count(*) FROM ro WHERE reason_key='INVENTORY_RECONCILED')::text,
+     'FALSE_INVARIANT_CORRECTED',(SELECT count(*) FROM ro WHERE reason_key='FALSE_INVARIANT_CORRECTED')::text,
+     'INVALID',(SELECT count(*) FROM ro WHERE reason_key='INVALID')::text),
     'outcomes',pg_catalog.jsonb_build_object('RUNNING_LIVE',(SELECT count(*) FROM ro WHERE outcome='RUNNING_LIVE')::text,'RUNNING_EXPIRED',(SELECT count(*) FROM ro WHERE outcome='RUNNING_EXPIRED')::text,
      'REQUARANTINED_CURRENT',(SELECT count(*) FROM ro WHERE outcome='REQUARANTINED_CURRENT')::text,'ACKNOWLEDGED_SUCCESS',(SELECT count(*) FROM ro WHERE outcome='ACKNOWLEDGED_SUCCESS')::text,
      'SUPERSEDED_UNOBSERVED',(SELECT count(*) FROM ro WHERE outcome='SUPERSEDED_UNOBSERVED')::text,'UNKNOWN',(SELECT count(*) FROM ro WHERE outcome='UNKNOWN')::text),
