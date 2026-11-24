@@ -19,11 +19,11 @@ for (const scenario of ["ordinary-fifth-failure", "operator-replay-failure"] as 
     try {
       await f.service.save(f.ids.listing, { expected_version: 0, photos: [], idempotency_key: randomUUID() });
       await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'RetentionSweep.v1','SUBJECT_EFFECT',1)`, [f.role]);
-      await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
+      await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
       await f.db.c.query(`CREATE ROLE "${operator}" LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
       await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'PhysicalCleanupReplay.v1','SUBJECT_EFFECT',1)`, [operator]);
       await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${operator}"`);
-      await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text) TO "${operator}"`);
+      await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint) TO "${operator}"`);
       const url = new URL(process.env.TEST_DATABASE_URL!);
       url.username = operator;
       url.password = password;

@@ -23,7 +23,7 @@ test("operator-only quarantine replay preserves identity and attempts with one a
     await f.db.c.query(`CREATE ROLE "${operator}" LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'PhysicalCleanupReplay.v1','SUBJECT_EFFECT',1)`, [operator]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${operator}"`);
-    await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text) TO "${operator}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint) TO "${operator}"`);
     await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
     await f.db.c.query("UPDATE \"PhysicalCleanupQueue\" SET state='QUARANTINED',attempts=5,fence=5,run_id=NULL,lease_until=NULL,last_error='UNAVAILABLE' WHERE id=$1", [queue.id]);
     await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');

@@ -16,7 +16,7 @@ async function removedPhotoFixture() {
       VALUES($1,$2,$3,0,'recovery','fixture-etag',4,'2026-01-01')`, [photoId, ids.listing, `fixture-final-${photoId}`]);
   } });
   await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'RetentionSweep.v1','SUBJECT_EFFECT',1)`, [f.role]);
-  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
+  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_claim_cleanup_v1(integer),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint),retention_authorize_object_cleanup_v1(uuid,uuid,bigint) TO "${f.role}"`);
   await f.service.save(f.ids.listing, { expected_version: 0, photos: [], idempotency_key: randomUUID() });
   return { f, photoId };
 }
