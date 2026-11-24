@@ -383,6 +383,28 @@ test("one-statement report snapshots see atomic finish state before or after com
   }
 });
 
+test("actual lock timeout returns fixed unavailable state without leaking database errors", async () => {
+  const f = await photosFixture();
+  let reportRole: Awaited<ReturnType<typeof reporter>> | undefined;
+  const blocker = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL, options: `-c search_path=${f.db.schema}` });
+  try {
+    reportRole = await reporter(f);
+    await blocker.connect();
+    await blocker.query("BEGIN");
+    await blocker.query('LOCK TABLE "PhysicalCleanupQueue" IN ACCESS EXCLUSIVE MODE');
+    const started = performance.now();
+    await expect(runObjectCleanupReport(reportRole.pool)).resolves.toEqual({ error: "REPORT_UNAVAILABLE", exitCode: 3 });
+    expect(performance.now() - started).toBeGreaterThanOrEqual(900);
+    expect(performance.now() - started).toBeLessThan(3000);
+    await blocker.query("ROLLBACK");
+    expect((await f.db.c.query('SELECT count(*)::int n FROM "PhysicalCleanupQueue"')).rows[0].n).toBe(0);
+  } finally {
+    await blocker.query("ROLLBACK").catch(() => {});
+    await blocker.end().catch(() => {});
+    await dropReporter(f, reportRole); await f.close();
+  }
+});
+
 test("contiguous replay generations preserve historical outcomes and acknowledge only the matching successful generation", async () => {
   const f=await photosFixture();
   let reportRole:Awaited<ReturnType<typeof reporter>>|undefined;
