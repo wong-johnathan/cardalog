@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { EnquireRequestSchema, MarkReadRequestSchema, SendMessageRequestSchema } from "../../contracts/social";
 import { IdSchema } from "../../contracts/common";
 import type { MessagesService } from "./service";
+import { isSameOriginMutation } from "../http/same-origin";
 
 export type MessagesAction = "ENQUIRE" | "SEND" | "READ" | "THREADS" | "THREAD";
 
@@ -23,8 +24,7 @@ function guardDenial(error: unknown): "FORBIDDEN" | "NOT_FOUND" | undefined {
 
 export async function handleMessagesRequest(request: Request, action: MessagesAction, deps: MessagesHttpDependencies): Promise<Response> {
   try {
-    const origin = request.headers.get("origin");
-    if (request.method !== "GET" && (!origin || origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site")) return failure(403, "FORBIDDEN");
+    if (request.method !== "GET" && !isSameOriginMutation(request)) return failure(403, "FORBIDDEN");
     const service = await deps.resolve(request);
     if (!service) return failure(401, "UNAUTHENTICATED");
     if (action === "THREADS") return response(200, { ok: true, data: await service.listThreads() });
