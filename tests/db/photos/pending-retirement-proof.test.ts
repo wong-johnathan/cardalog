@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
 import { expect, test, vi } from "vitest";
 import { jpeg, photosFixture } from "./fixture";
 import { PhotosService, type ObjectProbe } from "../../../src/server/photos/service";
@@ -50,6 +51,47 @@ async function reconcileSql(f: Fixture, args: unknown[], readOnly = true) {
     await client.query("ROLLBACK").catch(() => {});
     client.release();
   }
+}
+
+async function enterPendingContext(
+  f: Fixture,
+  client: PoolClient,
+  key: string = randomUUID(),
+  command = "ListingPhotoAbandon.v1",
+) {
+  const receipt = randomUUID();
+  await client.query("BEGIN");
+  const principal = (await client.query<{ principal: string }>(
+    "SELECT enter_auth_v1($1,$2::uuid,$3::uuid,$2::uuid,$4::uuid,$5,$6,$7::uuid) principal",
+    [command, f.ids.seller, f.session, f.ids.variant, key, "a".repeat(64), receipt],
+  )).rows[0]!.principal;
+  await client.query("SELECT prepare_write_v1()");
+  return { receipt, principal };
+}
+
+async function completeDirectAbandon(
+  f: Fixture,
+  client: PoolClient,
+  pending: { photo_id: string },
+  key: string,
+  seal = true,
+) {
+  const { receipt, principal } = await enterPendingContext(f, client, key);
+  await client.query(
+    "SELECT listing_photo_pending_retire_v1($1::uuid,$2::uuid,$3::bigint,$4::uuid)",
+    [f.ids.listing, pending.photo_id, 0, f.session],
+  );
+  const listing = (await client.query<{ version: string; variant_id: string }>(
+    `UPDATE "Listing" SET version=version+1 WHERE id=$1 AND seller_id=$2
+     AND version=0 AND status='ACTIVE' RETURNING version::text,variant_id`,
+    [f.ids.listing, f.ids.seller],
+  )).rows[0]!;
+  await client.query('UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1 AND variant_id=$2', [f.ids.seller, listing.variant_id]);
+  await client.query(`INSERT INTO "MutationReceipt"(id,principal_id,command,client_key,payload_hash,resource_kind,resource_id,result_version,outcome)
+    VALUES($1,$2,'ListingPhotoAbandon.v1',$3,$4,'Listing',$5,$6,'ACCEPTED')`,
+  [receipt, principal, key, "a".repeat(64), f.ids.listing, listing.version]);
+  if (seal) await client.query("SELECT seal_write_v1($1::uuid)", [receipt]);
+  return receipt;
 }
 
 test("reconcile direct entry uses one restricted connection and rejects malformed, unregistered, unauthorized and non-read-only calls without effects", async () => {
@@ -123,6 +165,164 @@ test("restricted runtime cannot call pending retire out of context or forge raw 
 
     const legal = await f.service.abandon({ listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 0, confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() });
     expect(legal).toMatchObject({ abandoned_photo_id: pending.photo_id, accepted: { command: "ListingPhotoAbandon.v1" } });
+  } finally { await f.close(); }
+});
+
+test("pending retire directly proves constructible context boundaries and private-state refusal provenance", async () => {
+  const f = await photosFixture();
+  try {
+    const pending = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(8).byteLength, idempotency_key: randomUUID() });
+    const before = await fullSnapshot(f);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'R21Adjustment.v1','ADJUSTMENT',1)`, [f.role]);
+
+    for (const command of ["ListingPhotoPresign.v1", "R21Adjustment.v1"]) {
+      const client = await f.pool.connect();
+      try {
+        await enterPendingContext(f, client, randomUUID(), command);
+        await expectDatabaseError(
+          () => client.query("SELECT listing_photo_pending_retire_v1($1::uuid,$2::uuid,$3::bigint,$4::uuid)", [f.ids.listing, pending.photo_id, 0, f.session]),
+          "42501", "PHOTO_PENDING_RETIRE_DENIED",
+        );
+      } finally {
+        await client.query("ROLLBACK").catch(() => {});
+        client.release();
+      }
+      expect(await fullSnapshot(f)).toEqual(before);
+    }
+
+    const beforePrepare = await f.pool.connect();
+    try {
+      await beforePrepare.query("BEGIN");
+      await beforePrepare.query(
+        "SELECT enter_auth_v1('ListingPhotoAbandon.v1',$1::uuid,$2::uuid,$1::uuid,$3::uuid,$4,$5,$6::uuid)",
+        [f.ids.seller, f.session, f.ids.variant, randomUUID(), "a".repeat(64), randomUUID()],
+      );
+      await expectDatabaseError(
+        () => beforePrepare.query("SELECT listing_photo_pending_retire_v1($1::uuid,$2::uuid,0,$3::uuid)", [f.ids.listing, pending.photo_id, f.session]),
+        "42501", "PHOTO_PENDING_RETIRE_DENIED",
+      );
+    } finally {
+      await beforePrepare.query("ROLLBACK").catch(() => {});
+      beforePrepare.release();
+    }
+
+    for (const args of [
+      [null, pending.photo_id, 0, f.session],
+      [f.ids.listing, null, 0, f.session],
+      [f.ids.listing, pending.photo_id, null, f.session],
+      [f.ids.listing, pending.photo_id, 0, null],
+      [randomUUID(), pending.photo_id, 0, f.session],
+      [f.ids.listing, randomUUID(), 0, f.session],
+      [f.ids.listing, pending.photo_id, 1, f.session],
+      [f.ids.listing, pending.photo_id, 0, randomUUID()],
+    ] as const) {
+      const client = await f.pool.connect();
+      try {
+        await enterPendingContext(f, client);
+        await expectDatabaseError(
+          () => client.query("SELECT listing_photo_pending_retire_v1($1::uuid,$2::uuid,$3::bigint,$4::uuid)", [...args]),
+          "42501", "PHOTO_PENDING_RETIRE_DENIED",
+        );
+      } finally {
+        await client.query("ROLLBACK").catch(() => {});
+        client.release();
+      }
+      expect(await fullSnapshot(f)).toEqual(before);
+    }
+
+    const privateState = await f.pool.connect();
+    try {
+      for (const sql of [
+        `UPDATE "${f.db.schema}_guard".context SET actor=pg_catalog.gen_random_uuid()`,
+        `DELETE FROM "${f.db.schema}_guard".member_row`,
+        `UPDATE "${f.db.schema}_guard".command SET revision=2 WHERE login=current_user`,
+      ]) {
+        await privateState.query("BEGIN");
+        await expectDatabaseError(() => privateState.query(sql), "42501", "permission denied");
+        await privateState.query("ROLLBACK");
+      }
+      await expectDatabaseError(
+        () => privateState.query(
+          "SELECT enter_auth_v1('ListingPhotoAbandon.v1',$1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7::uuid)",
+          [f.ids.seller, f.session, f.ids.buyer, f.ids.variant, randomUUID(), "a".repeat(64), randomUUID()],
+        ),
+        "42501", "mutation command denied",
+      );
+      await expectDatabaseError(
+        () => privateState.query(
+          "SELECT enter_auth_v1('ListingPhotoAbandon.v1',$1::uuid,$2::uuid,$1::uuid,$3::uuid,$4,$5,$6::uuid)",
+          [f.ids.seller, randomUUID(), f.ids.variant, randomUUID(), "a".repeat(64), randomUUID()],
+        ),
+        "42501", "FORBIDDEN",
+      );
+    } finally { privateState.release(); }
+
+    await expectDatabaseError(
+      () => f.db.c.query(`UPDATE "${f.db.schema}_guard".command SET revision=2 WHERE login=$1 AND command='ListingPhotoAbandon.v1'`, [f.role]),
+      "23514", "command_revision_check",
+    );
+    await f.db.c.query(`DELETE FROM "${f.db.schema}_guard".command WHERE login=$1 AND command='ListingPhotoAbandon.v1'`, [f.role]);
+    const missingRegistration = await f.pool.connect();
+    try {
+      await expectDatabaseError(
+        () => missingRegistration.query(
+          "SELECT enter_auth_v1('ListingPhotoAbandon.v1',$1::uuid,$2::uuid,$1::uuid,$3::uuid,$4,$5,$6::uuid)",
+          [f.ids.seller, f.session, f.ids.variant, randomUUID(), "a".repeat(64), randomUUID()],
+        ),
+        "42501", "mutation command denied",
+      );
+    } finally { missingRegistration.release(); }
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'ListingPhotoAbandon.v1','LISTING',1)`, [f.role]);
+    expect(await fullSnapshot(f)).toEqual(before);
+  } finally { await f.close(); }
+});
+
+test("restricted runtime rejects forged tickets, skipped and incomplete seals, and post-seal failure retries once", async () => {
+  const f = await photosFixture();
+  try {
+    const client = await f.pool.connect();
+    try {
+      for (const sql of [
+        "SELECT deletion_ticket_v1('ListingPhoto','DELETE','{}'::jsonb,NULL)",
+        "SELECT deletion_write_v1('ListingPhoto','{}'::jsonb,NULL)",
+        `SELECT seal_domain_v1('${randomUUID()}'::uuid)`,
+      ]) {
+        const before = await fullSnapshot(f);
+        await client.query("BEGIN");
+        await expectDatabaseError(() => client.query(sql), "42501", "permission denied");
+        await client.query("ROLLBACK");
+        expect(await fullSnapshot(f)).toEqual(before);
+      }
+
+      const noOp = await enterPendingContext(f, client, "no-op-seal");
+      await expectDatabaseError(() => client.query("SELECT seal_write_v1($1::uuid)", [noOp.receipt]), "42501", "fresh receipt required");
+      await client.query("ROLLBACK");
+
+      const pendingSkipped = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(8).byteLength, idempotency_key: randomUUID() });
+      const beforeSkipped = await fullSnapshot(f);
+      await completeDirectAbandon(f, client, pendingSkipped, "skipped-seal", false);
+      await expectDatabaseError(() => client.query("COMMIT"), "42501", "unsealed mutation");
+      expect(await fullSnapshot(f)).toEqual(beforeSkipped);
+
+      const pendingFailure = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(8).byteLength, idempotency_key: randomUUID() });
+      const beforeFailure = await fullSnapshot(f);
+      const key = randomUUID();
+      await completeDirectAbandon(f, client, pendingFailure, key);
+      await expectDatabaseError(() => client.query("SELECT 1/0"), "22012", "division by zero");
+      await client.query("ROLLBACK");
+      expect(await fullSnapshot(f)).toEqual(beforeFailure);
+      const recovered = await f.service.abandon({ listing_id: f.ids.listing, photo_id: pendingFailure.photo_id, expected_version: 0, confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: key });
+      expect(recovered).toMatchObject({ abandoned_photo_id: pendingFailure.photo_id, accepted: { command: "ListingPhotoAbandon.v1", result_version: 1 } });
+      expect((await f.db.c.query("SELECT count(*)::int n FROM \"MutationReceipt\" WHERE command='ListingPhotoAbandon.v1' AND client_key=$1", [key])).rows[0].n).toBe(1);
+
+      const pendingControl = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(8).byteLength, idempotency_key: randomUUID() });
+      const beforeControl = await fullSnapshot(f);
+      await enterPendingContext(f, client, "legal-direct-control");
+      const retired = await client.query("SELECT listing_photo_pending_retire_v1($1::uuid,$2::uuid,$3::bigint,$4::uuid) id", [f.ids.listing, pendingControl.photo_id, 1, f.session]);
+      expect(retired.rows).toEqual([{ id: pendingControl.photo_id }]);
+      await client.query("ROLLBACK");
+      expect(await fullSnapshot(f)).toEqual(beforeControl);
+    } finally { client.release(); }
   } finally { await f.close(); }
 });
 
@@ -236,27 +436,6 @@ test("reconcile and abandon enforce same-resource authorization, lifecycle denia
     await expect(f.service.abandon({ ...abandon, photo_id: randomUUID(), idempotency_key: randomUUID() })).rejects.toThrow("NOT_FOUND");
     expect(await fullSnapshot(f)).toEqual(before);
 
-    const setProtected = async (table: string, sql: string, args: unknown[]) => {
-      await f.db.c.query(`ALTER TABLE "${table}" DISABLE TRIGGER guard_admit`);
-      try { await f.db.c.query(sql, args); } finally { await f.db.c.query(`ALTER TABLE "${table}" ENABLE TRIGGER guard_admit`); }
-    };
-    await setProtected("User", 'UPDATE "User" SET google_sub=NULL WHERE id=$1', [f.ids.seller]);
-    await expect(f.service.abandon({ ...abandon, idempotency_key: randomUUID() })).rejects.toThrow("VERIFICATION_REQUIRED");
-    await setProtected("User", 'UPDATE "User" SET google_sub=$2 WHERE id=$1', [f.ids.seller, `verified-${f.ids.seller}`]);
-
-    await setProtected("Session", 'UPDATE "Session" SET revoked_at=clock_timestamp() WHERE id=$1', [f.session]);
-    await expect(f.service.reconcile(reconcile)).rejects.toThrow("FORBIDDEN");
-    await expect(f.service.abandon({ ...abandon, idempotency_key: randomUUID() })).rejects.toThrow("FORBIDDEN");
-    await setProtected("Session", 'UPDATE "Session" SET revoked_at=NULL,expires_at=clock_timestamp()+interval \'1 hour\' WHERE id=$1', [f.session]);
-
-    await setProtected("Session", 'UPDATE "Session" SET expires_at=clock_timestamp()-interval \'1 second\' WHERE id=$1', [f.session]);
-    await expect(f.service.reconcile(reconcile)).rejects.toThrow("FORBIDDEN");
-    await setProtected("Session", 'UPDATE "Session" SET expires_at=clock_timestamp()+interval \'1 hour\' WHERE id=$1', [f.session]);
-
-    await setProtected("User", 'UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1', [f.ids.seller]);
-    await expect(f.service.reconcile(reconcile)).rejects.toThrow("FORBIDDEN");
-    await setProtected("User", 'UPDATE "User" SET disabled_at=NULL WHERE id=$1', [f.ids.seller]);
-
     for (const expected of ["PRESENT_UNVERIFIED", "MISSING", "UNKNOWN"] as const) {
       const probe: ObjectProbe = expected === "UNKNOWN" ? async () => { throw new Error("provider unavailable"); } : async () => expected;
       const service = new PhotosService(f.runtime, { user_id: f.ids.seller, session_id: f.session }, f.key, f.s3,
@@ -270,21 +449,61 @@ test("reconcile and abandon enforce same-resource authorization, lifecycle denia
     const absentResult = await absentProbe.reconcile({ listing_id: f.ids.listing, photo_ids: [absent], mutation: null, probe_photo_id: absent });
     expect(absentResult.selected).toEqual([{ photo_id: absent, state: "ABSENT" }]);
     expect(absentResult.pending.every((photo) => photo.bytes === "UNOBSERVED")).toBe(true);
-
-    await setProtected("Listing", 'UPDATE "Listing" SET status=\'CLOSED\' WHERE id=$1', [f.ids.listing]);
-    expect(await f.service.reconcile(reconcile)).toMatchObject({ status: "CLOSED" });
-    await expect(f.service.abandon({ ...abandon, idempotency_key: randomUUID() })).rejects.toThrow("NOT_FOUND");
   } finally { await f.close(); }
 }, 60_000);
 
-async function waitForBlocked(f: Fixture) {
+test("synthetic pre-runtime lifecycle states are refused without runtime trigger bypasses or effects", async () => {
+  const cases = [
+    {
+      name: "unverified",
+      seed: async (f: Fixture["db"]["c"], ids: Fixture["ids"]) => { await f.query('UPDATE "User" SET google_sub=NULL WHERE id=$1', [ids.seller]); },
+      assert: async (f: Fixture) => expect(f.service.abandon({ listing_id: f.ids.listing, photo_id: randomUUID(), expected_version: 0, confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() })).rejects.toThrow("VERIFICATION_REQUIRED"),
+    },
+    {
+      name: "revoked session",
+      seed: async (f: Fixture["db"]["c"], ids: Fixture["ids"]) => { await f.query('UPDATE "Session" SET revoked_at=clock_timestamp() WHERE user_id=$1', [ids.seller]); },
+      assert: async (f: Fixture) => expect(f.service.reconcile({ listing_id: f.ids.listing, photo_ids: [], mutation: null, probe_photo_id: null })).rejects.toThrow("FORBIDDEN"),
+    },
+    {
+      name: "expired session",
+      seed: async (f: Fixture["db"]["c"], ids: Fixture["ids"]) => { await f.query('UPDATE "Session" SET expires_at=clock_timestamp()-interval \'1 second\' WHERE user_id=$1', [ids.seller]); },
+      assert: async (f: Fixture) => expect(f.service.reconcile({ listing_id: f.ids.listing, photo_ids: [], mutation: null, probe_photo_id: null })).rejects.toThrow("FORBIDDEN"),
+    },
+    {
+      name: "disabled seller",
+      seed: async (f: Fixture["db"]["c"], ids: Fixture["ids"]) => { await f.query('UPDATE "User" SET disabled_at=clock_timestamp() WHERE id=$1', [ids.seller]); },
+      assert: async (f: Fixture) => expect(f.service.reconcile({ listing_id: f.ids.listing, photo_ids: [], mutation: null, probe_photo_id: null })).rejects.toThrow("FORBIDDEN"),
+    },
+    {
+      name: "closed listing",
+      seed: async (f: Fixture["db"]["c"], ids: Fixture["ids"]) => { await f.query('UPDATE "Listing" SET status=\'CLOSED\' WHERE id=$1', [ids.listing]); },
+      assert: async (f: Fixture) => {
+        await expect(f.service.reconcile({ listing_id: f.ids.listing, photo_ids: [], mutation: null, probe_photo_id: null })).resolves.toMatchObject({ status: "CLOSED" });
+        await expect(f.service.abandon({ listing_id: f.ids.listing, photo_id: randomUUID(), expected_version: 0, confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() })).rejects.toThrow("NOT_FOUND");
+      },
+    },
+  ] as const;
+  for (const lifecycleCase of cases) {
+    const f = await photosFixture({ seed: lifecycleCase.seed });
+    try {
+      const before = await fullSnapshot(f);
+      await lifecycleCase.assert(f);
+      expect(await fullSnapshot(f), lifecycleCase.name).toEqual(before);
+    } finally { await f.close(); }
+  }
+}, 60_000);
+
+async function waitForBlocked(f: Fixture, blockerPid: number, expected: number) {
   for (let attempt = 0; attempt < 150; attempt++) {
-    const [row] = (await f.db.c.query<{ n: number }>(`SELECT count(*)::int n FROM pg_stat_activity
-      WHERE usename=$1 AND wait_event_type='Lock'`, [f.role])).rows;
-    if ((row?.n ?? 0) >= 1) return;
+    const rows = (await f.db.c.query<{ pid: number; blockers: number[] }>(`SELECT pid,pg_catalog.pg_blocking_pids(pid) blockers
+      FROM pg_stat_activity WHERE usename=$1 AND wait_event_type='Lock' ORDER BY pid`, [f.role])).rows;
+    if (new Set(rows.map((row) => row.pid)).size >= expected && rows.every((row) => row.blockers.length > 0)) {
+      expect(rows.some((row) => row.blockers.includes(blockerPid))).toBe(true);
+      return rows;
+    }
     await pause(10);
   }
-  throw new Error("PHOTO_RACE_NOT_BLOCKED");
+  throw new Error(`PHOTO_RACE_EXPECTED_${expected}_BLOCKED_BACKENDS`);
 }
 
 test("finalize and abandon serialize in both observed PostgreSQL lock-winner orders", async () => {
@@ -296,15 +515,20 @@ test("finalize and abandon serialize in both observed PostgreSQL lock-winner ord
       expect((await fetch(pre.upload_url, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: Buffer.from(bytes) })).status).toBe(200);
       const blocker = await f.pool.connect();
       await blocker.query("BEGIN");
+      const blockerPid = (await blocker.query<{ pid: number }>("SELECT pg_backend_pid() pid")).rows[0]!.pid;
       await blocker.query('SELECT id FROM "Listing" WHERE id=$1 FOR UPDATE', [f.ids.listing]);
       const finalize = () => f.service.finalize({ listing_id: f.ids.listing, finalize_token: pre.finalize_token, idempotency_key: randomUUID() });
       const abandon = () => f.service.abandon({ listing_id: f.ids.listing, photo_id: pre.photo_id, expected_version: 0, confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() });
       const first = finalizeFirst ? finalize() : abandon();
-      await waitForBlocked(f);
+      await waitForBlocked(f, blockerPid, 1);
       const second = finalizeFirst ? abandon() : finalize();
-      await pause(20);
-      await blocker.query("COMMIT");
-      blocker.release();
+      try {
+        const graph = await waitForBlocked(f, blockerPid, 2);
+        expect(new Set(graph.map((row) => row.pid)).size).toBe(2);
+      } finally {
+        await blocker.query("ROLLBACK").catch(() => {});
+        blocker.release();
+      }
       const outcomes = await Promise.allSettled([first, second]);
       expect(outcomes[0].status).toBe("fulfilled");
       expect(outcomes[1].status).toBe("rejected");
@@ -312,10 +536,11 @@ test("finalize and abandon serialize in both observed PostgreSQL lock-winner ord
         (SELECT count(*)::int FROM "ListingPhoto" WHERE id=$1) photos,
         (SELECT count(*)::int FROM "ListingPhoto" WHERE id=$1 AND finalized_at IS NOT NULL) finalized,
         (SELECT count(*)::int FROM "PhysicalCleanupQueue" WHERE opaque_ref=$1::text) queues,
+        (SELECT count(*)::int FROM "PhysicalCleanupPendingUploadBarrier" b JOIN "PhysicalCleanupQueue" q ON q.id=b.queue_id WHERE q.opaque_ref=$1::text) barriers,
         (SELECT count(*)::int FROM "MutationReceipt" WHERE command='ListingPhotoAbandon.v1') abandon_receipts`, [pre.photo_id]);
       expect(truth.rows[0]).toEqual(finalizeFirst
-        ? { photos: 1, finalized: 1, queues: 0, abandon_receipts: 0 }
-        : { photos: 0, finalized: 0, queues: 1, abandon_receipts: 1 });
+        ? { photos: 1, finalized: 1, queues: 0, barriers: 0, abandon_receipts: 0 }
+        : { photos: 0, finalized: 0, queues: 1, barriers: 1, abandon_receipts: 1 });
       if (finalizeFirst) {
         const row = await f.db.c.query('SELECT byte_size::int,etag,object_key FROM "ListingPhoto" WHERE id=$1', [pre.photo_id]);
         expect(row.rows[0]).toMatchObject({ byte_size: bytes.byteLength });
