@@ -1,8 +1,11 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { handleMessagesRequest } from "../../../src/server/messages/http";
 import { handleModerationRequest } from "../../../src/server/moderation/http";
 import { handleTrustRequest } from "../../../src/server/trust/http";
+
+beforeEach(() => vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "https://cardalog.test"));
+afterEach(() => vi.unstubAllEnvs());
 
 // Deliberate dependency faults, not a claimed real DB outage.
 test.each(["messages", "reports", "references"] as const)("%s failure never serializes or logs error content/cause", async (kind) => {

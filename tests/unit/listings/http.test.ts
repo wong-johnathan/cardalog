@@ -1,9 +1,11 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { AuthorizationDenied, AuthorizationError } from "../../../src/server/auth/authorize";
 import { handleListingsRequest } from "../../../src/server/listings/http";
 import type { ListingsService } from "../../../src/server/listings/service";
 
 vi.mock("server-only", () => ({}));
+beforeEach(() => vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "http://localhost"));
+afterEach(() => vi.unstubAllEnvs());
 
 const request = () => new Request("http://localhost/api/listings", {
   method: "POST",
@@ -24,6 +26,7 @@ const serviceThrowing = (error: Error) => ({
 
 describe("listings HTTP authorization contract", () => {
   test("uses the incoming Host authority when Next's built request URL omits its port", async () => {
+    vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "http://localhost:3123");
     const original = request();
     const headers = new Headers(original.headers);
     headers.set("host", "localhost:3123");
@@ -46,6 +49,7 @@ describe("listings HTTP authorization contract", () => {
     { host: "localhost:3123/path", origin: "http://localhost:3123" },
     { origin: "https://attacker.invalid", "x-forwarded-host": "attacker.invalid", "x-forwarded-proto": "https" },
   ])("rejects mismatched/malformed authority and cross-site metadata: %j", async (overrides) => {
+    vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "http://localhost:3123");
     const headers = new Headers({ "content-type": "application/json", host: "localhost:3123", ...overrides });
     const resolve = vi.fn(async () => serviceThrowing(new Error("VERIFICATION_REQUIRED")));
     const response = await handleListingsRequest(new Request(request(), { headers }), "CREATE", { resolve });

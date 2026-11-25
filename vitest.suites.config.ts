@@ -9,5 +9,6 @@ export default defineConfig({
     passWithNoTests: false,
     maxWorkers: 2,
     testTimeout: 30000,
+    env: suite === "db" ? { CARDALOG_TRUSTED_ORIGIN: "https://cardalog.test" } : {},
   },
 });

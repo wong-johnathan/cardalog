@@ -17,10 +17,12 @@ pnpm verify uses exactly the same four commands plus probe:db, test:db, test:bro
 
     pnpm dev
     pnpm build
-    HOSTNAME=127.0.0.1 PORT=3001 node .next/standalone/server.js
+    CARDALOG_TRUSTED_ORIGIN=http://127.0.0.1:3001 HOSTNAME=127.0.0.1 PORT=3001 node .next/standalone/server.js
     node scripts/smoke-web.mjs
 
 The last smoke verifies starter content/noindex/no powered-by at loopback port3001; it is not browser or product acceptance. Container web uses standalone server.js with static assets. pnpm web exposes Next start for local host/container configuration. pnpm worker executes the compiled same-repo worker entry. No jobs are registered yet: it exits2 with BLOCKED, rather than pretending work was done. B4/B7/B8 implement jobs; B9 finalizes packaging. This worker file is a deliberate unavailable-mode guard, not a delivered job processor.
+
+`CARDALOG_TRUSTED_ORIGIN` is the server-controlled security authority for authenticated browser mutations. Set it to the one exact browser-visible origin, including scheme and any nondefault port (for example `http://127.0.0.1:3001` for a direct local listener or `https://cardalog.example` for explicitly configured TLS termination). It accepts only one canonical `http` or `https` origin with no credentials, path, trailing slash, query, fragment, wildcard or comma-separated alternatives. Missing or malformed configuration fails the mutation origin check closed. `SITE_URL` remains SEO metadata and is not a security fallback. Forwarded headers and the framework Request URL scheme are never trusted to select HTTP versus HTTPS; a TLS-terminating ingress must independently preserve the configured Host and enforce that external origin.
 
 ## Disposable database
 

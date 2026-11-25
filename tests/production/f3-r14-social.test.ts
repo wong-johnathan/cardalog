@@ -39,7 +39,13 @@ async function stop(child: ChildProcess) {
 
 async function start(url: string, port: number, extraEnv: Record<string, string> = {}) {
   const child = spawn(resolve("node_modules/.bin/next"), ["start", "--hostname", "127.0.0.1", "--port", String(port)], {
-    env: { ...process.env, NODE_ENV: "production", DATABASE_URL: url, ...extraEnv },
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      DATABASE_URL: url,
+      CARDALOG_TRUSTED_ORIGIN: `http://127.0.0.1:${port}`,
+      ...extraEnv,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   try {
@@ -234,6 +240,18 @@ test("fresh built photo route accepts a genuine browser same-origin presign and 
     });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toEqual({ ok: false, error: { code: "FORBIDDEN" } });
+    const forwardedDenied = await fetch(`${origin}/api/photos/presign`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: `cardalog_session=${token}`,
+        origin: origin.replace("http:", "https:"),
+        "x-forwarded-proto": "https",
+      },
+      body: JSON.stringify({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(8).byteLength, label: "forwarded denied", idempotency_key: randomUUID() }),
+    });
+    expect(forwardedDenied.status).toBe(403);
+    expect(await forwardedDenied.json()).toEqual({ ok: false, error: { code: "FORBIDDEN" } });
     expect(await f.db.c.query('SELECT count(*)::int photos FROM "ListingPhoto"')).toEqual(deniedBefore);
   } finally {
     await context?.close().catch(() => {});
@@ -267,6 +285,13 @@ test("fresh built deal route accepts genuine browser preview/reserve and denies 
     const denied = await fetch(`${origin}/api/transactions/preview`, { method: "POST", headers: { "content-type": "application/json", cookie: `cardalog_session=${f.token}`, origin: "https://attacker.invalid", "x-forwarded-host": "attacker.invalid", "x-forwarded-proto": "https" }, body: JSON.stringify({ listing_id: f.ids.listing, buyer_id: f.ids.buyer, quantity: 1, agreed_unit_price_cents: "150", expected_listing_version: 1, expected_stock_version: 1 }) });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toEqual({ ok: false, error: { code: "FORBIDDEN" } });
+    const forwardedDenied = await fetch(`${origin}/api/transactions/preview`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: `cardalog_session=${f.token}`, origin: origin.replace("http:", "https:"), "x-forwarded-proto": "https" },
+      body: JSON.stringify({ listing_id: f.ids.listing, buyer_id: f.ids.buyer, quantity: 1, agreed_unit_price_cents: "150", expected_listing_version: 1, expected_stock_version: 1 }),
+    });
+    expect(forwardedDenied.status).toBe(403);
+    expect(await forwardedDenied.json()).toEqual({ ok: false, error: { code: "FORBIDDEN" } });
     expect(await f.db.c.query('SELECT count(*)::int reservations FROM "Reservation"')).toEqual(before);
   } finally {
     await context?.close().catch(() => {});

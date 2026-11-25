@@ -21,6 +21,7 @@ services:
       DATABASE_URL: postgresql://cardalog:cardalog@db:5432/cardalog_test
       AI_MODE: simulation
       AUTH_PASSWORD_ENABLED: 'false'
+      CARDALOG_TRUSTED_ORIGIN: http://127.0.0.1:3000
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:

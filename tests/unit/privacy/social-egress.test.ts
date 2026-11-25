@@ -28,8 +28,10 @@ function violations(source: string, file: string) {
   const errors: string[] = [];
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const visit = (node: ts.Node) => {
-    // DATABASE_URL is the only environment access in this closed graph.
-    if (ts.isPropertyAccessExpression(node) && node.getText(ast) === "process.env.DATABASE_URL") return;
+    // Explicit DB and authenticated-origin configuration are the only
+    // environment accesses in this closed graph.
+    if (ts.isPropertyAccessExpression(node)
+      && ["process.env.DATABASE_URL", "process.env.CARDALOG_TRUSTED_ORIGIN"].includes(node.getText(ast))) return;
     if (ts.isIdentifier(node) && forbidden.has(node.text)) errors.push(node.text);
     if (node.kind === ts.SyntaxKind.ImportKeyword) errors.push("dynamic import");
     ts.forEachChild(node, visit);

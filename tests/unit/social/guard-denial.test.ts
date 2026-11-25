@@ -1,6 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { handleMessagesRequest } from "../../../src/server/messages/http";
 vi.mock("server-only", () => ({}));
+
+beforeEach(() => vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "https://cardalog.test"));
+afterEach(() => vi.unstubAllEnvs());
 
 test.each([
   [{ meta: { code: "42501", message: "FORBIDDEN" } }, 403, "FORBIDDEN"],
