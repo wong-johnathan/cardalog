@@ -132,6 +132,9 @@ test("fresh built F3 social routes accept genuine browser same-origin writes and
   let browser: Browser | undefined;
   const contexts: BrowserContext[] = [];
   try {
+    await f.db.c.query('ALTER TABLE "Listing" DISABLE TRIGGER guard_admit');
+    await f.db.c.query('UPDATE "Listing" SET quantity=3 WHERE id=$1', [f.ids.listing]);
+    await f.db.c.query('ALTER TABLE "Listing" ENABLE TRIGGER guard_admit');
     const runtime = new URL(f.roleUrl);
     runtime.searchParams.set("options", f.settings.options);
     const port = await freePort();
@@ -161,6 +164,11 @@ test("fresh built F3 social routes accept genuine browser same-origin writes and
     expect(report.status).toBe(200);
     const acted = await post(operator, origin, "/api/moderation/act", { report_id: report.body.data.report_id, action: "DISABLE_USER", reason: "R14 action", idempotency_key: `r14-act-${randomUUID()}` });
     expect(acted.status).toBe(200);
+    const listingReport = await post(buyer, origin, "/api/reports", { target_kind: "LISTING", target_id: f.ids.listing, reason: "R17 positive stock", idempotency_key: `r17-report-${randomUUID()}` });
+    expect(listingReport.status).toBe(200);
+    const hidden = await post(operator, origin, "/api/moderation/act", { report_id: listingReport.body.data.report_id, action: "HIDE_LISTING", reason: "R17 confirmed", idempotency_key: `r17-act-${randomUUID()}` });
+    expect(hidden.status).toBe(200);
+    expect(hidden.body.data).toMatchObject({ report_id: listingReport.body.data.report_id, action: "HIDE_LISTING", effect: "HIDE_LISTING", reason: "R17 confirmed" });
 
     const durable = (await f.db.c.query(`SELECT
       (SELECT count(*)::int FROM "Conversation" WHERE id=$1) conversations,
@@ -172,6 +180,16 @@ test("fresh built F3 social routes accept genuine browser same-origin writes and
       (SELECT (disabled_at IS NOT NULL)::int FROM "User" WHERE id=$5) disabled`,
       [conversationId, f.ids.buyer, review.body.data.review_id, report.body.data.report_id, f.third])).rows[0];
     expect(durable).toEqual({ conversations: 1, messages: 2, watermarks: 1, reviews: 1, reports: 1, actions: 1, disabled: 1 });
+    expect((await f.db.c.query(`SELECT
+      (SELECT count(*)::int FROM "Report" WHERE id=$1 AND status='RESOLVED') reports,
+      (SELECT count(*)::int FROM "ModerationAction" WHERE report_id=$1 AND operator_id=$2 AND action='HIDE_LISTING' AND effect='HIDE_LISTING' AND reason='R17 confirmed') actions,
+      (SELECT count(*)::int FROM "MutationReceipt" WHERE command='ModerationAct.v1' AND resource_id=$3) receipts,
+      (SELECT quantity FROM "Listing" WHERE id=$4) quantity,
+      (SELECT status FROM "Listing" WHERE id=$4) status,
+      (SELECT version FROM "Listing" WHERE id=$4) version`,
+      [listingReport.body.data.report_id, f.operator, hidden.body.data.action_id, f.ids.listing])).rows[0]).toEqual({
+      reports: 1, actions: 1, receipts: 1, quantity: 0, status: "CLOSED", version: 1,
+    });
 
     const beforeDenied = await f.db.c.query('SELECT count(*)::int reports FROM "Report"');
     for (const headers of [

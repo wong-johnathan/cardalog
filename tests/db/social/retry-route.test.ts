@@ -128,6 +128,11 @@ test.each(["HIDE_LISTING", "DISABLE_USER"] as const)("T05 real-session committed
   try {
     process.env.DATABASE_URL = f.roleUrl;
     await f.db.c.query(`ALTER ROLE "${f.role}" SET search_path TO "${f.db.schema}"`);
+    if (action === "HIDE_LISTING") {
+      await f.db.c.query('ALTER TABLE "Listing" DISABLE TRIGGER guard_admit');
+      await f.db.c.query('UPDATE "Listing" SET quantity=3 WHERE id=$1', [f.ids.listing]);
+      await f.db.c.query('ALTER TABLE "Listing" ENABLE TRIGGER guard_admit');
+    }
     const report = await f.buyerModeration.createReport({ target_kind: action === "HIDE_LISTING" ? "LISTING" : "USER", target_id: action === "HIDE_LISTING" ? f.ids.listing : f.third, reason: "reported", idempotency_key: "report" });
     const input = { report_id: report.current.report_id, action, reason: "accepted", idempotency_key: "action" };
     const invoke = (data: unknown, token = f.tokens.operator) => POST(request("/api/moderation/act", data, token));
@@ -148,6 +153,10 @@ test.each(["HIDE_LISTING", "DISABLE_USER"] as const)("T05 real-session committed
     expect((await invoke(input, f.tokens.buyer)).status).toBe(403);
     expect((await f.db.c.query('SELECT count(*)::int n FROM "ModerationAction"')).rows[0].n).toBe(1);
     expect((await f.db.c.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'ModerationAct.v1\'')).rows[0].n).toBe(1);
+    if (action === "HIDE_LISTING") {
+      expect((await f.db.c.query('SELECT quantity,status,version FROM "Listing" WHERE id=$1', [f.ids.listing])).rows[0])
+        .toEqual({ quantity: 0, status: "CLOSED", version: 1 });
+    }
     expect((await f.db.c.query('SELECT row_to_json(u) v FROM "User" u ORDER BY id')).rows).toEqual(before);
     expect((await f.db.c.query('SELECT * FROM "Session" ORDER BY id')).rows).toEqual(sessions);
   } finally {

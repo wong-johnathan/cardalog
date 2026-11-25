@@ -79,7 +79,10 @@ export class ModerationService {
           id, input.report_id, this.actor.user_id, input.action, input.action, input.reason);
         await tx.$executeRawUnsafe('UPDATE "Report" SET status = \'RESOLVED\' WHERE id = $1::uuid', input.report_id);
         if (input.action === "HIDE_LISTING") {
-          await tx.$executeRawUnsafe('UPDATE "Listing" SET status = \'CLOSED\' WHERE id = $1::uuid', r.target_id);
+          await tx.$executeRawUnsafe(
+            'UPDATE "Listing" SET quantity = 0, status = \'CLOSED\', version = version + CASE WHEN status = \'ACTIVE\' THEN 1 ELSE 0 END WHERE id = $1::uuid',
+            r.target_id,
+          );
         } else {
           await tx.$executeRawUnsafe('UPDATE "User" SET disabled_at = clock_timestamp() WHERE id = $1::uuid', r.target_id);
           await tx.$executeRawUnsafe('UPDATE "Session" SET revoked_at = clock_timestamp() WHERE user_id = $1::uuid AND revoked_at IS NULL', r.target_id);

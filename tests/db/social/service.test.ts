@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { socialFixture } from "./fixture";
+import { MarketplaceReader } from "../../../src/server/listings/public";
 
 vi.mock("server-only", () => ({}));
 
@@ -115,17 +116,74 @@ describe("B6 social (MESSAGE/TRUST/REPORT/MODERATION recipes)", () => {
     } finally { await f.close(); }
   });
 
-  test("an operator can hide a reported listing; a non-operator cannot act", async () => {
+  test.each([2, 3])("an operator can hide a reported positive-stock listing (%i); a non-operator cannot act", async quantity => {
     const f = await socialFixture();
     try {
+      await f.db.c.query('ALTER TABLE "Listing" DISABLE TRIGGER guard_admit');
+      await f.db.c.query('UPDATE "Listing" SET quantity=$2 WHERE id=$1', [f.ids.listing, quantity]);
+      await f.db.c.query('ALTER TABLE "Listing" ENABLE TRIGGER guard_admit');
+      const before = (await f.db.c.query('SELECT quantity,status,version FROM "Listing" WHERE id=$1', [f.ids.listing])).rows[0];
+      const protectedBefore = (await f.db.c.query(`SELECT
+        (SELECT coalesce(sum(quantity),0)::int FROM "Lot" WHERE user_id=$1) lot_quantity,
+        (SELECT count(*)::int FROM "Reservation" WHERE seller_id=$1) reservations`, [f.ids.seller])).rows[0];
+      expect(before).toMatchObject({ quantity, status: "ACTIVE" });
+      let marketplace: MarketplaceReader | undefined;
+      if (quantity === 3) {
+        await f.db.c.query('ALTER TABLE "UserProfile" DISABLE TRIGGER guard_admit');
+        await f.db.c.query('INSERT INTO "UserProfile"(user_id,display_name) VALUES($1,\'Seller\') ON CONFLICT (user_id) DO NOTHING', [f.ids.seller]);
+        await f.db.c.query('ALTER TABLE "UserProfile" ENABLE TRIGGER guard_admit');
+        await f.db.c.query(`GRANT SELECT ON "UserProfile","AuthToken","Printing","Card","PricePoint" TO "${f.role}"`);
+        marketplace = new MarketplaceReader(f.runtime);
+        expect((await marketplace.read(f.ids.listing)).quantity).toBe(3);
+      }
       const rep = await f.buyerModeration.createReport({ target_kind: "LISTING", target_id: f.ids.listing, reason: "prohibited", idempotency_key: "rp2" });
       await expect(f.buyerModeration.act({ report_id: rep.current.report_id, action: "HIDE_LISTING", reason: "hide it", idempotency_key: "a1" })).rejects.toThrow("FORBIDDEN");
       const act = await f.operatorModeration.act({ report_id: rep.current.report_id, action: "HIDE_LISTING", reason: "hide it", idempotency_key: "a2" });
       expect(act.current.action).toBe("HIDE_LISTING");
-      const listing = await f.db.c.query('SELECT status FROM "Listing" WHERE id=$1', [f.ids.listing]);
-      expect(listing.rows[0].status).toBe("CLOSED");
+      const listing = await f.db.c.query('SELECT quantity,status,version FROM "Listing" WHERE id=$1', [f.ids.listing]);
+      expect(listing.rows[0]).toEqual({ quantity: 0, status: "CLOSED", version: before.version + 1 });
       const report = await f.db.c.query('SELECT status FROM "Report" WHERE id=$1', [rep.current.report_id]);
       expect(report.rows[0].status).toBe("RESOLVED");
+      expect((await f.db.c.query(`SELECT
+        (SELECT coalesce(sum(quantity),0)::int FROM "Lot" WHERE user_id=$1) lot_quantity,
+        (SELECT count(*)::int FROM "Reservation" WHERE seller_id=$1) reservations`, [f.ids.seller])).rows[0]).toEqual(protectedBefore);
+      expect((await f.db.c.query(
+        'SELECT report_id,operator_id,action,effect,reason FROM "ModerationAction" WHERE id=$1',
+        [act.current.action_id],
+      )).rows[0]).toEqual({
+        report_id: rep.current.report_id,
+        operator_id: f.operator,
+        action: "HIDE_LISTING",
+        effect: "HIDE_LISTING",
+        reason: "hide it",
+      });
+      expect((await f.db.c.query(
+        'SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'ModerationAct.v1\' AND resource_id=$1',
+        [act.current.action_id],
+      )).rows[0].n).toBe(1);
+      expect((await f.operatorModeration.listReports(rep.current.report_id)).actions).toEqual([act.current]);
+      if (marketplace) {
+        await expect(marketplace.read(f.ids.listing)).rejects.toThrow("NOT_FOUND");
+        expect((await marketplace.browse({ game: "ALL", q: "", page: 1, page_size: 24 })).rows)
+          .not.toEqual(expect.arrayContaining([expect.objectContaining({ listing_id: f.ids.listing })]));
+      }
+    } finally { await f.close(); }
+  });
+
+  test("hiding an already-closed listing is denied atomically", async () => {
+    const f = await socialFixture();
+    try {
+      await f.db.c.query('ALTER TABLE "Listing" DISABLE TRIGGER guard_admit');
+      await f.db.c.query('UPDATE "Listing" SET quantity=0,status=\'CLOSED\',version=9 WHERE id=$1', [f.ids.listing]);
+      await f.db.c.query('ALTER TABLE "Listing" ENABLE TRIGGER guard_admit');
+      const report = await f.buyerModeration.createReport({ target_kind: "LISTING", target_id: f.ids.listing, reason: "already hidden", idempotency_key: "closed-report" });
+      await expect(f.operatorModeration.act({ report_id: report.current.report_id, action: "HIDE_LISTING", reason: "confirm hidden", idempotency_key: "closed-action" }))
+        .rejects.toThrow("moderation scope denied");
+      expect((await f.db.c.query('SELECT quantity,status,version FROM "Listing" WHERE id=$1', [f.ids.listing])).rows[0])
+        .toEqual({ quantity: 0, status: "CLOSED", version: 9 });
+      expect((await f.db.c.query('SELECT status FROM "Report" WHERE id=$1', [report.current.report_id])).rows[0].status).toBe("OPEN");
+      expect((await f.db.c.query('SELECT count(*)::int n FROM "ModerationAction"')).rows[0].n).toBe(0);
+      expect((await f.db.c.query('SELECT count(*)::int n FROM "MutationReceipt" WHERE command=\'ModerationAct.v1\'')).rows[0].n).toBe(0);
     } finally { await f.close(); }
   });
 
