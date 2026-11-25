@@ -51,13 +51,14 @@ BEGIN
    OR pg_catalog.jsonb_typeof(selection->'photo_ids')<>'array'
    OR jsonb_array_length(selection->'photo_ids')>15
   THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='PHOTO_RECONCILE_INPUT'; END IF;
-  SELECT coalesce(array_agg(value::uuid ORDER BY value),ARRAY[]::uuid[]) INTO ids FROM jsonb_array_elements_text(selection->'photo_ids') x(value);
+  SELECT coalesce(array_agg(value::uuid),ARRAY[]::uuid[]) INTO ids FROM jsonb_array_elements_text(selection->'photo_ids') x(value);
   IF cardinality(ids)<>(SELECT count(DISTINCT x) FROM unnest(ids)x)
    OR ids IS DISTINCT FROM (SELECT coalesce(array_agg(x ORDER BY x),ARRAY[]::uuid[]) FROM unnest(ids)x)
   THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='PHOTO_RECONCILE_INPUT'; END IF;
   mutation:=selection->'mutation';
-  IF mutation<>'null'::jsonb AND (pg_catalog.jsonb_typeof(mutation)<>'object' OR mutation-(ARRAY['command','idempotency_key'])<>'{}'::jsonb
+  IF mutation<>'null'::jsonb AND (mutation IS NULL OR pg_catalog.jsonb_typeof(mutation)<>'object' OR mutation-(ARRAY['command','idempotency_key'])<>'{}'::jsonb
    OR NOT (mutation ? 'command') OR NOT (mutation ? 'idempotency_key')
+   OR pg_catalog.jsonb_typeof(mutation->'command')<>'string' OR pg_catalog.jsonb_typeof(mutation->'idempotency_key')<>'string'
    OR mutation->>'command' NOT IN ('ListingPhotoPresign.v1','ListingPhotoFinalize.v1','ListingPhotosSave.v1','ListingPhotoAbandon.v1')
    OR length(mutation->>'idempotency_key')<1 OR length(mutation->>'idempotency_key')>128)
   THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='PHOTO_RECONCILE_INPUT'; END IF;
@@ -75,8 +76,14 @@ BEGIN
    LEFT JOIN @a@."PhysicalCleanupPendingUploadBarrier" b ON b.receipt_id=r.id
    LEFT JOIN @a@."PhysicalCleanupQueue" q ON q.id=b.queue_id
    WHERE p.user_id=actor AND r.command=mutation->>'command' AND r.client_key=mutation->>'idempotency_key'
-    AND (r.resource_id=listing OR EXISTS(SELECT 1 FROM @a@."ListingPhoto" lp WHERE lp.id=r.resource_id AND lp.listing_id=listing)
-      OR q.opaque_ref IS NOT NULL);
+    AND (r.resource_id=listing
+      OR EXISTS(SELECT 1 FROM @a@."ListingPhoto" lp WHERE lp.id=r.resource_id AND lp.listing_id=listing)
+      OR (r.command IN ('ListingPhotoPresign.v1','ListingPhotoFinalize.v1') AND EXISTS(
+        SELECT 1 FROM @a@."PhysicalCleanupQueue" history_q
+        JOIN @a@."PhysicalCleanupPendingUploadBarrier" history_b ON history_b.queue_id=history_q.id
+        JOIN @a@."MutationReceipt" history_r ON history_r.id=history_b.receipt_id
+        WHERE history_q.kind='OBJECT' AND history_q.opaque_ref=r.resource_id::text
+          AND history_r.command='ListingPhotoAbandon.v1' AND history_r.resource_kind='Listing' AND history_r.resource_id=listing)));
   END IF;
   WITH l AS (SELECT id,version,status::text status FROM @a@."Listing" WHERE id=listing AND seller_id=actor),
   p AS (SELECT * FROM @a@."ListingPhoto" WHERE listing_id=listing),
@@ -217,14 +224,25 @@ BEGIN
    ELSIF r.resource_kind=''ListingPhoto'' THEN');
  EXECUTE base;
 
- -- Old worker paths must fail closed for marked jobs.
+ -- Old worker paths must fail closed for marked jobs.  Keep the accepted 027
+ -- bodies byte-for-byte except for one asserted predicate insertion each.
  SELECT pg_catalog.pg_get_functiondef(p.oid) INTO STRICT base FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname=current_schema() AND p.proname='retention_authorize_object_cleanup_v1' AND p.pronargs=3;
- base:=pg_catalog.replace(base,'AND (NOT (EXISTS ( SELECT 1','AND NOT EXISTS (SELECT 1 FROM '||a||'."PhysicalCleanupPendingUploadBarrier" b WHERE b.queue_id=q.id) AND (NOT (EXISTS ( SELECT 1');
+ IF pg_catalog.strpos(base,'PhysicalCleanupPendingUploadBarrier')<>0
+   OR pg_catalog.strpos(base,'AND NOT EXISTS(SELECT 1 FROM '||a||'."ListingPhoto" p WHERE p.id=q.opaque_ref::uuid);')=0
+ THEN RAISE EXCEPTION '028 legacy authorize source mismatch'; END IF;
+ base:=pg_catalog.replace(base,
+  'AND NOT EXISTS(SELECT 1 FROM '||a||'."ListingPhoto" p WHERE p.id=q.opaque_ref::uuid);',
+  'AND NOT EXISTS(SELECT 1 FROM '||a||'."ListingPhoto" p WHERE p.id=q.opaque_ref::uuid) AND NOT EXISTS(SELECT 1 FROM '||a||'."PhysicalCleanupPendingUploadBarrier" b WHERE b.queue_id=q.id);');
  EXECUTE base;
  SELECT pg_catalog.pg_get_functiondef(p.oid) INTO STRICT base FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname=current_schema() AND p.proname='retention_finish_object_cleanup_verified_v1' AND p.pronargs=3;
- base:=pg_catalog.replace(base,'OR (EXISTS ( SELECT 1','OR EXISTS (SELECT 1 FROM '||a||'."PhysicalCleanupPendingUploadBarrier" b WHERE b.queue_id=v.id) OR (EXISTS ( SELECT 1');
+ IF pg_catalog.strpos(base,'PhysicalCleanupPendingUploadBarrier')<>0
+   OR pg_catalog.strpos(base,'OR EXISTS(SELECT 1 FROM '||a||'."ListingPhoto" p WHERE p.id=v.opaque_ref::uuid)')=0
+ THEN RAISE EXCEPTION '028 legacy finish source mismatch'; END IF;
+ base:=pg_catalog.replace(base,
+  'OR EXISTS(SELECT 1 FROM '||a||'."ListingPhoto" p WHERE p.id=v.opaque_ref::uuid)',
+  'OR EXISTS(SELECT 1 FROM '||a||'."ListingPhoto" p WHERE p.id=v.opaque_ref::uuid) OR EXISTS(SELECT 1 FROM '||a||'."PhysicalCleanupPendingUploadBarrier" b WHERE b.queue_id=v.id)');
  EXECUTE base;
 END $install$;
 COMMIT;

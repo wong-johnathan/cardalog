@@ -7,7 +7,9 @@ import { resolve } from "node:path";
 import { chromium, type Browser } from "@playwright/test";
 import pg from "pg";
 import { listingsFixture } from "../db/listings/fixture";
+import { photosFixture, jpeg } from "../db/photos/fixture";
 import { hashOpaqueToken } from "../../src/server/auth/token";
+import type { PresignConfig } from "../../src/server/photos/s3";
 
 // Only the fixture imports server-only code into Vitest. The built server is a
 // separate process, with no mocks, interception, module aliases or test flags.
@@ -31,7 +33,7 @@ async function stop(child: ChildProcess) {
   try { await closed; } finally { clearTimeout(timer); }
 }
 
-async function start(url: string, key: Buffer, port: number) {
+async function start(url: string, key: Buffer, port: number, s3?: PresignConfig) {
   const child = spawn(resolve("node_modules/.bin/next"), ["start", "--hostname", "127.0.0.1", "--port", String(port)], {
     env: {
       ...process.env,
@@ -39,9 +41,18 @@ async function start(url: string, key: Buffer, port: number) {
       DATABASE_URL: url,
       LISTINGS_PREVIEW_KEY: key.toString("hex"),
       CARDALOG_TRUSTED_ORIGIN: `http://127.0.0.1:${port}`,
+      ...(s3 ? {
+        OBJECT_STORAGE_ENDPOINT: s3.endpoint,
+        OBJECT_STORAGE_REGION: s3.region,
+        OBJECT_STORAGE_BUCKET: s3.bucket,
+        OBJECT_STORAGE_ACCESS_KEY_ID: s3.accessKeyId,
+        OBJECT_STORAGE_SECRET_ACCESS_KEY: s3.secretAccessKey,
+      } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  child.stdout.pipe(process.stdout);
+  child.stderr.pipe(process.stderr);
   try {
     await new Promise<void>((done, reject) => {
       const timer = setTimeout(() => reject(new Error("Built server readiness timeout")), 15000);
@@ -121,6 +132,66 @@ test("built listing route preserves verification, authentication, CSRF and restr
     expect(await counts(f.db.c)).toEqual(before);
   } finally {
     await browser?.close();
+    if (child) await stop(child);
+    await f.close();
+  }
+});
+
+test("built photo recovery routes use authenticated same-origin HTTP and the restricted LOGIN", async () => {
+  const token = `photo-production-${randomUUID()}`;
+  const f = await photosFixture({ seed: async (client, ids) => {
+    await client.query('UPDATE "Session" SET token_hash=$1 WHERE user_id=$2', [hashOpaqueToken(token), ids.seller]);
+  } });
+  let child: ChildProcess | undefined;
+  try {
+    const pending = await f.service.presign({
+      listing_id: f.ids.listing,
+      content_type: "image/jpeg",
+      size_bytes: jpeg(16).byteLength,
+      label: "built-route-pending",
+      idempotency_key: randomUUID(),
+    });
+    const runtime = new URL(f.runtimeConnectionString);
+    runtime.searchParams.set("options", `-c search_path=${f.db.schema}`);
+    const port = await freePort();
+    child = await start(runtime.toString(), f.key, port, f.s3);
+    const origin = `http://127.0.0.1:${port}`;
+    const headers = { origin, cookie: `cardalog_session=${token}` };
+
+    const uploads = await fetch(`${origin}/api/listings/${f.ids.listing}/photo-uploads`, { headers });
+    const uploadsBody = await uploads.json();
+    console.log(JSON.stringify({ boundary: "built photo recovery GET", status: uploads.status, body: uploadsBody }));
+    expect(uploads.status).toBe(200);
+    expect(uploadsBody).toMatchObject({ ok: true, data: { listing_id: f.ids.listing, pending: [{ photo_id: pending.photo_id }] } });
+
+    const reconcile = await fetch(`${origin}/api/photos/reconcile`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ listing_id: f.ids.listing, photo_ids: [pending.photo_id], mutation: null, probe_photo_id: null }),
+    });
+    expect(reconcile.status).toBe(200);
+    expect(await reconcile.json()).toMatchObject({ ok: true, data: { selected: [{ photo_id: pending.photo_id, state: "PENDING" }] } });
+
+    const abandon = await fetch(`${origin}/api/photos/abandon`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 0, confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() }),
+    });
+    expect(abandon.status).toBe(200);
+    expect(await abandon.json()).toMatchObject({ ok: true, data: { abandoned_photo_id: pending.photo_id, current: { selected: [{ photo_id: pending.photo_id, state: "ABANDONED" }] } } });
+    const effects = await f.db.c.query(`SELECT
+      (SELECT count(*)::int FROM "ListingPhoto" WHERE id=$1) photos,
+      (SELECT count(*)::int FROM "PhysicalCleanupQueue" WHERE opaque_ref=$1::text) queues,
+      (SELECT count(*)::int FROM "PhysicalCleanupPendingUploadBarrier" b JOIN "PhysicalCleanupQueue" q ON q.id=b.queue_id WHERE q.opaque_ref=$1::text) barriers`, [pending.photo_id]);
+    expect(effects.rows[0]).toEqual({ photos: 0, queues: 1, barriers: 1 });
+
+    const anonymous = await fetch(`${origin}/api/photos/reconcile`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ listing_id: f.ids.listing, photo_ids: [], mutation: null, probe_photo_id: null }),
+    });
+    expect(anonymous.status).toBe(401);
+  } finally {
     if (child) await stop(child);
     await f.close();
   }
