@@ -1,6 +1,6 @@
 import "server-only";
 
-const invalidAuthority = /[\s\\/?#@,]/;
+const invalidAuthority = /[\s\\/?#@,*]/;
 
 function trustedOrigin(): URL | null {
   const configured = process.env.CARDALOG_TRUSTED_ORIGIN;
@@ -9,19 +9,19 @@ function trustedOrigin(): URL | null {
     const url = new URL(configured);
     if ((url.protocol !== "http:" && url.protocol !== "https:")
       || url.username || url.password || url.pathname !== "/" || url.search || url.hash
-      || configured !== url.origin) return null;
+      || configured !== url.origin || invalidAuthority.test(url.host)) return null;
     return url;
   } catch {
     return null;
   }
 }
 
-function receivedHost(request: Request): string | null {
-  const host = request.headers.get("host");
-  if (host === null) return new URL(request.url).host;
+function receivedHost(request: Request, configuredProtocol: string): string | null {
+  const header = request.headers.get("host");
+  const host = header === null ? new URL(request.url).host : header;
   if (!host || invalidAuthority.test(host)) return null;
   try {
-    const parsed = new URL(`http://${host}`);
+    const parsed = new URL(`${configuredProtocol}//${host}`);
     return parsed.pathname === "/" && !parsed.search && !parsed.hash ? parsed.host : null;
   } catch {
     return null;
@@ -37,5 +37,6 @@ export function isSameOriginMutation(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!configured || !origin || request.headers.get("sec-fetch-site") === "cross-site") return false;
 
-  return origin === configured.origin && receivedHost(request) === configured.host;
+  return origin === configured.origin
+    && receivedHost(request, configured.protocol) === configured.host;
 }
