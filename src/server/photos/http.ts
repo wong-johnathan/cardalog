@@ -4,6 +4,7 @@ import { PhotoFinalizeRequestSchema, PhotoPresignRequestSchema, PhotoSaveRequest
 import { IdSchema } from "../../contracts/common";
 import type { PhotosService } from "./service";
 import { AuthorizationError } from "../auth/authorize";
+import { isSameOriginMutation } from "../http/same-origin";
 
 export type PhotosAction = "PRESIGN" | "FINALIZE" | "SAVE";
 export type PhotosHttpDependencies = { resolve: (request: Request) => Promise<PhotosService | null> };
@@ -13,8 +14,7 @@ const failure = (status: number, code: string) => response(status, { ok: false, 
 export async function handlePhotosRequest(request: Request, action: PhotosAction, deps: PhotosHttpDependencies): Promise<Response> {
   try {
     if (request.method !== "GET") {
-      const origin = request.headers.get("origin");
-      if (!origin || origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") return failure(403, "FORBIDDEN");
+      if (!isSameOriginMutation(request)) return failure(403, "FORBIDDEN");
     }
     const service = await deps.resolve(request);
     if (!service) return failure(401, "UNAUTHENTICATED");

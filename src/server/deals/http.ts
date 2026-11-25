@@ -7,6 +7,7 @@ import {
 } from "../../contracts/deals";
 import { IdSchema } from "../../contracts/common";
 import type { DealsService } from "./service";
+import { isSameOriginMutation } from "../http/same-origin";
 
 export type DealsAction =
   | "STATUS" | "RESERVE_PREVIEW" | "RESERVE"
@@ -19,8 +20,7 @@ const failure = (status: number, code: string) => response(status, { ok: false, 
 
 export async function handleDealsRequest(request: Request, action: DealsAction, deps: DealsHttpDependencies): Promise<Response> {
   try {
-    const origin = request.headers.get("origin");
-    if (request.method !== "GET" && (!origin || origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site")) return failure(403, "FORBIDDEN");
+    if (request.method !== "GET" && !isSameOriginMutation(request)) return failure(403, "FORBIDDEN");
     const service = await deps.resolve(request);
     if (!service) return failure(401, "UNAUTHENTICATED");
     if (action === "STATUS") {

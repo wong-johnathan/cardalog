@@ -16,6 +16,7 @@ const localInventory = new Set([
   ...roots, "src/server/messages/runtime.ts", "src/server/messages/http.ts", "src/server/messages/service.ts",
   "src/server/moderation/runtime.ts", "src/server/moderation/http.ts", "src/server/moderation/service.ts",
   "src/server/trust/runtime.ts", "src/server/trust/http.ts", "src/server/trust/service.ts",
+  "src/server/http/same-origin.ts",
   "src/server/auth/cookie.ts", "src/server/auth/token.ts", "src/server/transactions/kernel.ts",
   "src/server/transactions/locks.ts", "src/contracts/common.ts", "src/contracts/social.ts",
   "src/contracts/domain/mutations.ts",

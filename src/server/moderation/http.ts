@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { ModerationActionRequestSchema, ReportRequestSchema } from "../../contracts/social";
 import { IdSchema } from "../../contracts/common";
 import type { ModerationService } from "./service";
+import { isSameOriginMutation } from "../http/same-origin";
 
 export type ModerationAction = "REPORT" | "REPORTS" | "ACT";
 
@@ -12,8 +13,7 @@ const failure = (status: number, code: string) => response(status, { ok: false, 
 
 export async function handleModerationRequest(request: Request, action: ModerationAction, deps: ModerationHttpDependencies): Promise<Response> {
   try {
-    const origin = request.headers.get("origin");
-    if (request.method !== "GET" && (!origin || origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site")) return failure(403, "FORBIDDEN");
+    if (request.method !== "GET" && !isSameOriginMutation(request)) return failure(403, "FORBIDDEN");
     const service = await deps.resolve(request);
     if (!service) return failure(401, "UNAUTHENTICATED");
     if (action === "REPORTS") {
