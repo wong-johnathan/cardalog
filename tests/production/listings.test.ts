@@ -185,12 +185,41 @@ test("built photo recovery routes use authenticated same-origin HTTP and the res
       (SELECT count(*)::int FROM "PhysicalCleanupPendingUploadBarrier" b JOIN "PhysicalCleanupQueue" q ON q.id=b.queue_id WHERE q.opaque_ref=$1::text) barriers`, [pending.photo_id]);
     expect(effects.rows[0]).toEqual({ photos: 0, queues: 1, barriers: 1 });
 
-    const anonymous = await fetch(`${origin}/api/photos/reconcile`, {
-      method: "POST",
-      headers: { origin, "content-type": "application/json" },
-      body: JSON.stringify({ listing_id: f.ids.listing, photo_ids: [], mutation: null, probe_photo_id: null }),
-    });
-    expect(anonymous.status).toBe(401);
+    const beforeRefusals = await f.db.c.query(`SELECT
+      (SELECT count(*)::int FROM "ListingPhoto") photos,
+      (SELECT count(*)::int FROM "PhysicalCleanupQueue") queues,
+      (SELECT count(*)::int FROM "PhysicalCleanupPendingUploadBarrier") barriers,
+      (SELECT count(*)::int FROM "MutationReceipt") receipts,
+      (SELECT version FROM "Listing" WHERE id=$1) listing_version`, [f.ids.listing]);
+    const mutationBodies = {
+      reconcile: { listing_id: f.ids.listing, photo_ids: [], mutation: null, probe_photo_id: null },
+      abandon: { listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 1, confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() },
+    };
+    const anonymousGet = await fetch(`${origin}/api/listings/${f.ids.listing}/photo-uploads`, { headers: { origin } });
+    expect(anonymousGet.status).toBe(401);
+    for (const route of ["reconcile", "abandon"] as const) {
+      const anonymous = await fetch(`${origin}/api/photos/${route}`, {
+        method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(mutationBodies[route]),
+      });
+      expect(anonymous.status).toBe(401);
+    }
+    const hostile = "http://127.0.0.1:9";
+    const crossOriginGet = await fetch(`${origin}/api/listings/${f.ids.listing}/photo-uploads`, { headers: { origin: hostile, cookie: headers.cookie } });
+    // Reads are cookie-authorized and do not mutate, so CSRF origin filtering is
+    // intentionally mutation-only. Anonymous GET above is the refusal control.
+    expect(crossOriginGet.status).toBe(200);
+    for (const route of ["reconcile", "abandon"] as const) {
+      const denied = await fetch(`${origin}/api/photos/${route}`, {
+        method: "POST", headers: { origin: hostile, cookie: headers.cookie, "content-type": "application/json" }, body: JSON.stringify(mutationBodies[route]),
+      });
+      expect(denied.status).toBe(403);
+    }
+    expect(await f.db.c.query(`SELECT
+      (SELECT count(*)::int FROM "ListingPhoto") photos,
+      (SELECT count(*)::int FROM "PhysicalCleanupQueue") queues,
+      (SELECT count(*)::int FROM "PhysicalCleanupPendingUploadBarrier") barriers,
+      (SELECT count(*)::int FROM "MutationReceipt") receipts,
+      (SELECT version FROM "Listing" WHERE id=$1) listing_version`, [f.ids.listing])).toEqual(beforeRefusals);
   } finally {
     if (child) await stop(child);
     await f.close();
