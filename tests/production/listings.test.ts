@@ -33,7 +33,13 @@ async function stop(child: ChildProcess) {
 
 async function start(url: string, key: Buffer, port: number) {
   const child = spawn(resolve("node_modules/.bin/next"), ["start", "--hostname", "127.0.0.1", "--port", String(port)], {
-    env: { ...process.env, NODE_ENV: "production", DATABASE_URL: url, LISTINGS_PREVIEW_KEY: key.toString("hex") },
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      DATABASE_URL: url,
+      LISTINGS_PREVIEW_KEY: key.toString("hex"),
+      CARDALOG_TRUSTED_ORIGIN: `http://127.0.0.1:${port}`,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   try {
