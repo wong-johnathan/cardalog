@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import baseObjects from './protected-objects.json';
 import addedObjects from './protected-objects-025.json';
+import retirementObjects from './protected-objects-028.json';
 import { assertFunctionBodies } from './function-body-contract';
 import { deletionEntries, deletionInternals, deletionPredicate } from './deletion-contract';
 const q=(s:string)=>`"${s.replaceAll('"','""')}"`;
@@ -11,7 +12,7 @@ export const deletionWrites: Readonly<Record<string,readonly string[]>> = {
  User:['UPDATE'], DeletionRecord:['INSERT','UPDATE'],
  Session:['DELETE'], AuthToken:['DELETE'], UserProfile:['DELETE'],ShareSetting:['DELETE'],PreferredGame:['DELETE'],KeepOverride:['DELETE'],VariantPolicy:['DELETE'],
  CounterpartAcquisition:['INSERT','DELETE'],CounterpartBusiness:['INSERT','DELETE'],CounterpartConversation:['INSERT','DELETE'],CounterpartMessage:['INSERT','DELETE'],CounterpartReadWatermark:['INSERT','UPDATE','DELETE'],
- DeletionEnvelope:['INSERT','DELETE'],FinalizationJournalEvent:['INSERT','UPDATE'],RetainedEvidence:['INSERT','DELETE'],PhysicalCleanupQueue:['INSERT','UPDATE'],PhysicalCleanupReplayAudit:['INSERT'],PhysicalCleanupObjectFinishEvidence:['INSERT'],
+ DeletionEnvelope:['INSERT','DELETE'],FinalizationJournalEvent:['INSERT','UPDATE'],RetainedEvidence:['INSERT','DELETE'],PhysicalCleanupQueue:['INSERT','UPDATE'],PhysicalCleanupReplayAudit:['INSERT'],PhysicalCleanupObjectFinishEvidence:['INSERT'],PhysicalCleanupPendingUploadBarrier:['INSERT'],
  RetentionReadAudit:['INSERT'],RetentionInventory:['INSERT','UPDATE'],RetentionInventorySeal:['INSERT','UPDATE','DELETE'],RestoreSuppression:['INSERT','UPDATE'],
  Listing:['DELETE'],ListingPhoto:['DELETE'],Lot:['UPDATE','DELETE'],CostCorrection:['DELETE'],FinancialCorrection:['DELETE'],LedgerEntry:['UPDATE','DELETE'],
  Reservation:['DELETE'],ReservationRevision:['DELETE'],ReservationAllocation:['DELETE'],Transfer:['DELETE'],SaleAllocation:['DELETE'],StockAdjustment:['DELETE'],StockAdjustmentAllocation:['DELETE'],StockVersion:['DELETE'],
@@ -19,7 +20,7 @@ export const deletionWrites: Readonly<Record<string,readonly string[]>> = {
 };
 export async function provisionDeletionOwner(c:pg.Client,schema:string,owner:string) {
  if(c.getTransactionStatus()!=='I') throw new Error('PROVISION_REQUIRES_IDLE_CONNECTION');
- const objects:Record<string,{columns:string[]}>= {...baseObjects,...addedObjects};
+ const objects:Record<string,{columns:string[]}>= {...baseObjects,...addedObjects,...retirementObjects};
  const g=q(schema+'_guard'),j=q(schema+'_jobs'),a=q(schema),r=q(owner);
  await c.query('BEGIN');
  try {

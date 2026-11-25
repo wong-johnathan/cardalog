@@ -4,9 +4,12 @@ import type { PrismaClient } from "../generated/prisma/client";
 import { executeGuarded } from "../transactions/kernel";
 import type { LockPlan, Tx } from "../transactions/locks";
 import {
-  PhotoFinalizeRequestSchema, PhotoPresignRequestSchema, PhotoSaveRequestSchema,
+  PhotoAbandonRequestSchema, PhotoFinalizeRequestSchema, PhotoPresignRequestSchema,
+  PhotoReconcileRequestSchema, PhotoSaveRequestSchema, PhotoUploadReconciliationSchema,
+  type PhotoAbandonRequest, type PhotoAbandonResult,
   type PhotoFinalizeRequest, type PhotoFinalizeResult, type PhotoPresign,
-  type PhotoPresignRequest, type ListingPhoto, type PhotoSaveRequest, type PhotoSaveResult,
+  type PhotoPresignRequest, type ListingPhoto, type PhotoReconcileRequest,
+  type PhotoSaveRequest, type PhotoSaveResult, type PhotoUploadReconciliation,
 } from "../../contracts/listings";
 import { sniffImageMime } from "../listings/pricing";
 import { presignPut, PRESIGN_TTL_SECONDS, type PresignConfig } from "./s3";
@@ -14,6 +17,8 @@ import { presignPut, PRESIGN_TTL_SECONDS, type PresignConfig } from "./s3";
 export const PHOTO_PRESIGN_COMMAND = "ListingPhotoPresign.v1";
 export const PHOTO_FINALIZE_COMMAND = "ListingPhotoFinalize.v1";
 export const PHOTO_SAVE_COMMAND = "ListingPhotosSave.v1";
+export const PHOTO_RECONCILE_COMMAND = "ListingPhotoReconcile.v1";
+export const PHOTO_ABANDON_COMMAND = "ListingPhotoAbandon.v1";
 const MAX_PHOTOS = 15;
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 // Short-lived upload capability TTL (named constant, not scattered). A presigned
@@ -32,6 +37,7 @@ export type FetchedObject = Readonly<{ bytes: Uint8Array; etag: string; size: nu
 export type ObjectFetcher = (key: string) => Promise<FetchedObject | null>;
 export type ObjectDeleter = (key: string) => Promise<void>;
 export type ObjectPromoter = (sourceKey: string, finalKey: string, expectedEtag: string, expectedSize: number) => Promise<FetchedObject | null>;
+export type ObjectProbe = (key: string) => Promise<"PRESENT_UNVERIFIED" | "MISSING" | "UNKNOWN">;
 
 type PhotoRow = {
   id: string; listing_id: string; object_key: string; position: number; label: string;
@@ -49,6 +55,7 @@ export class PhotosService {
     private readonly fetchObject: ObjectFetcher,
     private readonly promoteObject: ObjectPromoter,
     private readonly deleteObject: ObjectDeleter,
+    private readonly probeObject: ObjectProbe = async () => "UNKNOWN",
   ) {
     if (key.length < 32) throw new Error("LISTINGS_KEY_REQUIRED");
   }
@@ -109,6 +116,145 @@ export class PhotosService {
     return rows.map((r) => ({ photo_id: r.id, image_url: `/api/photos/${r.id}`, position: r.position, label: r.label }));
   }
 
+  private async reconciliationProjection(
+    tx: Tx,
+    listingId: string,
+    selectedIds: readonly string[],
+    mutation: PhotoUploadReconciliation["mutation"] = null,
+  ): Promise<PhotoUploadReconciliation> {
+    const [listing] = await tx.$queryRawUnsafe<{ version: number; status: "ACTIVE" | "CLOSED" }[]>(
+      'SELECT version,status::text status FROM "Listing" WHERE id=$1::uuid AND seller_id=$2::uuid',
+      listingId, this.actor.user_id,
+    );
+    if (!listing) throw new Error("NOT_FOUND");
+    const rows = await tx.$queryRawUnsafe<PhotoRow[]>(
+      'SELECT id,listing_id,object_key,position,label,etag,byte_size::bigint,finalized_at,upload_token_hash,upload_token_expires_at,upload_token_consumed_at,upload_revoked_at FROM "ListingPhoto" WHERE listing_id=$1::uuid ORDER BY position,id',
+      listingId,
+    );
+    const photos = rows.filter((row) => row.finalized_at !== null)
+      .map((row) => ({ photo_id: row.id, image_url: `/api/photos/${row.id}`, position: row.position, label: row.label }));
+    const pending = rows.filter((row) => row.finalized_at === null).map((row) => ({
+      photo_id: row.id,
+      position: row.position,
+      label: row.label,
+      expires_at: row.upload_token_expires_at?.toISOString() ?? null,
+      state: row.upload_revoked_at !== null ? "REVOKED" as const
+        : row.upload_token_consumed_at !== null || row.upload_token_expires_at === null ? "INVALID" as const
+          : row.upload_token_expires_at.getTime() <= Date.now() ? "EXPIRED" as const : "ACTIVE" as const,
+      bytes: "UNOBSERVED" as const,
+    }));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const abandoned = mutation?.state === "COMMITTED" && mutation.accepted?.command === PHOTO_ABANDON_COMMAND
+      ? mutation.photo_id : null;
+    return PhotoUploadReconciliationSchema.parse({
+      listing_id: listingId,
+      version: listing.version,
+      status: listing.status,
+      photos,
+      pending,
+      selected: selectedIds.map((photoId) => ({
+        photo_id: photoId,
+        state: byId.get(photoId)?.finalized_at !== null && byId.has(photoId) ? "FINALIZED"
+          : byId.has(photoId) ? "PENDING" : abandoned === photoId ? "ABANDONED" : "ABSENT",
+      })),
+      capacity: { limit: MAX_PHOTOS, occupied: rows.length, available: MAX_PHOTOS - rows.length },
+      mutation,
+    });
+  }
+
+  async reconcile(raw: PhotoReconcileRequest): Promise<PhotoUploadReconciliation> {
+    const input = PhotoReconcileRequestSchema.parse(raw);
+    const read = async () => this.db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      await this.authorize(tx);
+      const [row] = await tx.$queryRawUnsafe<{ value: unknown }[]>(
+        'SELECT listing_photo_reconcile_v1($1::uuid,$2::uuid,$3::uuid,$4::jsonb) value',
+        this.actor.user_id,
+        this.actor.session_id,
+        input.listing_id,
+        JSON.stringify({ photo_ids: input.photo_ids, mutation: input.mutation }),
+      );
+      return PhotoUploadReconciliationSchema.parse(row?.value);
+    }, { isolationLevel: "ReadCommitted" });
+    const initial = await read();
+    if (input.probe_photo_id === null) return initial;
+    const key = await this.db.$transaction(async (tx) => {
+      await this.authorize(tx);
+      const [row] = await tx.$queryRawUnsafe<{ object_key: string }[]>(
+        `SELECT p.object_key FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id
+         WHERE p.id=$1::uuid AND p.listing_id=$2::uuid AND l.seller_id=$3::uuid AND p.finalized_at IS NULL`,
+        input.probe_photo_id, input.listing_id, this.actor.user_id,
+      );
+      return row?.object_key ?? null;
+    }, { isolationLevel: "RepeatableRead" });
+    if (!key) return read();
+    const observed = await this.probeObject(key).catch(() => "UNKNOWN" as const);
+    const current = await read();
+    return {
+      ...current,
+      pending: current.pending.map((photo) => photo.photo_id === input.probe_photo_id ? { ...photo, bytes: observed } : photo),
+    };
+  }
+
+  async abandon(raw: PhotoAbandonRequest): Promise<PhotoAbandonResult> {
+    const input = PhotoAbandonRequestSchema.parse(raw);
+    const result = await executeGuarded(this.db, {
+      command: PHOTO_ABANDON_COMMAND,
+      schema: PhotoAbandonRequestSchema,
+      identity: { kind: "USER", ...this.actor },
+      discover: (tx) => this.plan(tx, input.listing_id),
+      authorize: (tx) => this.authorize(tx),
+      validateNew: async (tx) => {
+        await this.requireVerifiedSeller(tx);
+        const [listing] = await tx.$queryRawUnsafe<{ version: number; status: string }[]>(
+          'SELECT version,status FROM "Listing" WHERE id=$1::uuid AND seller_id=$2::uuid', input.listing_id, this.actor.user_id,
+        );
+        const [photo] = await tx.$queryRawUnsafe<Pick<PhotoRow, "finalized_at" | "upload_token_consumed_at">[]>(
+          'SELECT finalized_at,upload_token_consumed_at FROM "ListingPhoto" WHERE id=$1::uuid AND listing_id=$2::uuid FOR UPDATE',
+          input.photo_id, input.listing_id,
+        );
+        if (photo?.finalized_at !== null && photo) throw new Error("PHOTO_ALREADY_FINALIZED");
+        if (!listing || listing.status !== "ACTIVE" || !photo) throw new Error("NOT_FOUND");
+        if (listing.version !== input.expected_version) throw new Error("PREVIEW_STALE");
+        if (photo.upload_token_consumed_at !== null) throw new Error("PHOTO_ALREADY_FINALIZED");
+      },
+      mutate: async (tx) => {
+        const [retired] = await tx.$queryRawUnsafe<{ id: string }[]>(
+          'SELECT listing_photo_pending_retire_v1($1::uuid,$2::uuid,$3::bigint,$4::uuid) id',
+          input.listing_id, input.photo_id, input.expected_version, this.actor.session_id,
+        );
+        if (retired?.id !== input.photo_id) throw new Error("PHOTO_REMOVE_FAILED");
+        const [listing] = await tx.$queryRawUnsafe<{ version: number; variant_id: string }[]>(
+          `UPDATE "Listing" SET version=version+1 WHERE id=$1::uuid AND seller_id=$2::uuid
+           AND version=$3::bigint AND status='ACTIVE' RETURNING version,variant_id`,
+          input.listing_id, this.actor.user_id, input.expected_version,
+        );
+        if (!listing) throw new Error("PREVIEW_STALE");
+        await tx.$executeRawUnsafe(
+          'UPDATE "StockVersion" SET version=version+1 WHERE user_id=$1::uuid AND variant_id=$2::uuid',
+          this.actor.user_id, listing.variant_id,
+        );
+        return { resource_kind: "Listing", resource_id: input.listing_id, result_version: listing.version, outcome: "ACCEPTED" };
+      },
+      project: async (tx, accepted) => {
+        const acceptedProjection = {
+          command: PHOTO_ABANDON_COMMAND,
+          resource_kind: "Listing" as const,
+          resource_id: accepted.resource_id,
+          result_version: accepted.result_version,
+          outcome: "ACCEPTED" as const,
+        } as const;
+        const current = await this.reconciliationProjection(tx, input.listing_id, [input.photo_id], {
+          state: "COMMITTED",
+          accepted: acceptedProjection,
+          photo_id: input.photo_id,
+        });
+        return { accepted: acceptedProjection, abandoned_photo_id: input.photo_id, current };
+      },
+    }, input.idempotency_key, input);
+    return result.current;
+  }
+
   // presign creates the photo row (pending capability) under the guarded kernel.
   // Position is SERVER-OWNED (next free slot); the client cannot set it. One
   // outstanding capability per photo row; the row is frozen at finalize.
@@ -132,7 +278,10 @@ export class PhotosService {
         const position = await this.nextPosition(tx, input.listing_id);
         const objectKey = this.finalKey(input.listing_id, id);
         const stagingKey = this.stagingKey(input.listing_id, id);
-        const expiresAt = new Date(Date.now() + UPLOAD_TTL_MS);
+        // SigV4 records signing time at whole-second precision. Persist the same
+        // precision so every exact-key projection can sign to one immutable
+        // absolute deadline instead of extending it by another TTL.
+        const expiresAt = new Date(Math.floor(Date.now() / 1_000) * 1_000 + UPLOAD_TTL_MS);
         const token: FinalizeToken = {
           kind: "PHOTO", owner: this.actor.user_id, listing_id: input.listing_id,
           photo_id: id, object_key: stagingKey, content_type: input.content_type, size_bytes: input.size_bytes,
@@ -151,6 +300,8 @@ export class PhotosService {
           accepted.resource_id, input.listing_id,
         );
         if (!row) throw new Error("NOT_FOUND");
+        if (row.finalized_at !== null || row.upload_token_consumed_at !== null) throw new Error("PHOTO_OVERWRITE");
+        if (row.upload_revoked_at !== null || !row.upload_token_expires_at || row.upload_token_expires_at.getTime() <= Date.now()) throw new Error("PREVIEW_EXPIRED");
         // Deterministic token reconstruction (no nonce/clock in the payload):
         // on idempotent recovery the re-signed token is byte-identical to the
         // original, so the stored upload_token_hash still matches at finalize.
@@ -159,7 +310,14 @@ export class PhotosService {
           photo_id: row.id, object_key: this.stagingKey(row.listing_id, row.id), content_type: input.content_type, size_bytes: input.size_bytes,
         };
         const finalizeToken = this.sign(token);
-        const put = presignPut(this.s3, token.object_key, input.content_type, input.size_bytes, Date.now(), PRESIGN_TTL_SECONDS);
+        const put = presignPut(
+          this.s3,
+          token.object_key,
+          input.content_type,
+          input.size_bytes,
+          row.upload_token_expires_at.getTime() - UPLOAD_TTL_MS,
+          PRESIGN_TTL_SECONDS,
+        );
         return {
           photo_id: row.id, listing_id: row.listing_id,
           upload_url: put.url, upload_method: "PUT" as const, content_type: input.content_type,

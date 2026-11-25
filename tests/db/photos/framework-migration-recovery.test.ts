@@ -10,10 +10,11 @@ const names = {
   m25: "202610290025_deletion_compaction",
   m26: "202610290026_listingphoto_position_deferrable",
   m27: "202610290027_listingphoto_cleanup_enqueue",
+  m28: "202611250028_photo_pending_retirement",
 } as const;
 const checksum = (sql: string) => createHash("sha256").update(sql).digest("hex");
 
-test("Prisma framework recovers targeted 025 to 026 to 027 lock failures with ledger and fixture reconciliation", async () => {
+test("Prisma framework recovers targeted 025 through 028 lock failures with ledger and fixture reconciliation", async () => {
   await mkdir(".verification", { recursive: true });
   const directory = await mkdtemp(resolve(".verification/f3-framework-"));
   const schema = `f3fw_${randomUUID().replaceAll("-", "")}`;
@@ -64,10 +65,10 @@ test("Prisma framework recovers targeted 025 to 026 to 027 lock failures with le
     await c.query("COMMIT");
     const before = (await c.query('SELECT id,listing_id,object_key,position,label,etag,byte_size::text,finalized_at,upload_token_hash,upload_token_expires_at FROM "ListingPhoto" ORDER BY id')).rows;
 
-    for (const migration of [names.m26, names.m27]) {
+    for (const migration of [names.m26, names.m27, names.m28]) {
       await cp(`prisma/migrations/${migration}`, `${directory}/migrations/${migration}`, { recursive: true });
       await blocker.query("BEGIN");
-      await blocker.query(`LOCK TABLE ${migration === names.m26 ? '"ListingPhoto"' : '"PhysicalCleanupQueue"'} IN ACCESS SHARE MODE`);
+      await blocker.query(`LOCK TABLE ${migration === names.m27 ? '"PhysicalCleanupQueue"' : '"ListingPhoto"'} IN ACCESS SHARE MODE`);
       expect(cli("migrate", "deploy").code).not.toBe(0);
       expect((await c.query('SELECT count(*)::int n FROM "_prisma_migrations" WHERE migration_name=$1 AND finished_at IS NULL AND rolled_back_at IS NULL', [migration])).rows[0].n).toBe(1);
       await blocker.query("ROLLBACK");
@@ -80,7 +81,7 @@ test("Prisma framework recovers targeted 025 to 026 to 027 lock failures with le
     }
 
     const expected = new Map<string, string>();
-    for (const migration of [names.m25, names.m26, names.m27]) expected.set(migration, checksum(await readFile(`prisma/migrations/${migration}/migration.sql`, "utf8")));
+    for (const migration of [names.m25, names.m26, names.m27, names.m28]) expected.set(migration, checksum(await readFile(`prisma/migrations/${migration}/migration.sql`, "utf8")));
     const ledger = (await c.query<{ migration_name: string; checksum: string }>('SELECT migration_name,checksum FROM "_prisma_migrations" WHERE migration_name=ANY($1::text[]) AND finished_at IS NOT NULL ORDER BY migration_name', [[...expected.keys()]])).rows;
     expect(ledger).toEqual([...expected].map(([migration_name, value]) => ({ migration_name, checksum: value })));
     expect((await c.query('SELECT listing_id,count(*)::int n,count(finalized_at)::int finalized FROM "ListingPhoto" GROUP BY listing_id ORDER BY n DESC,listing_id')).rows)

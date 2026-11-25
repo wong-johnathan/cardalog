@@ -25,7 +25,7 @@ test('seeded 001-024 upgrade to 025 preserves terminal business bytes and instal
   };
   const before=await snapshot();await c.query(await readFile(`prisma/migrations/${through025[24]}/migration.sql`,'utf8'));expect(await snapshot()).toEqual(before);
   expect((await c.query(`SELECT to_regprocedure('deletion_project_v1(uuid,uuid,bigint,bigint,integer,jsonb)') IS NOT NULL installed`)).rows[0].installed).toBe(true);
-  for(const signature of [...deletionEntries.filter((signature)=>!signature.startsWith('listing_photo_remove_enqueue_v1')&&!signature.startsWith('retention_authorize_object_cleanup_v1')&&!signature.startsWith('retention_replay_object_cleanup_v1')&&!signature.startsWith('retention_finish_object_cleanup_verified_v1')&&!signature.startsWith('retention_report_object_cleanup_v1')),...deletionInternals]) {
+  for(const signature of [...deletionEntries.filter((signature)=>!['listing_photo_remove_enqueue_v1','listing_photo_reconcile_v1','listing_photo_pending_retire_v1','retention_authorize_object_cleanup_v1','retention_authorize_object_cleanup_v2','retention_replay_object_cleanup_v1','retention_finish_pending_upload_cleanup_verified_v1','retention_finish_object_cleanup_verified_v1','retention_report_object_cleanup_v1'].some((name)=>signature.startsWith(name))),...deletionInternals]) {
    expect((await c.query('SELECT to_regprocedure($1) IS NOT NULL installed',[signature])).rows[0].installed,signature).toBe(true);
   }
   for(const table of ['RetentionReadAudit','RetentionInventorySeal','RestoreSuppression']) {

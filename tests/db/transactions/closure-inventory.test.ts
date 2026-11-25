@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { expect, test } from "vitest";
 import protectedObjects from "../../../prisma/protected-objects.json";
 import added025 from "../../../prisma/protected-objects-025.json";
+import added028 from "../../../prisma/protected-objects-028.json";
 import { entrySignatures,guardHelperSignatures } from "../../../prisma/provision-guard-owner";
 import { jobSignatures } from "../../../prisma/provision-job-owner";
 import { deletionEntries,deletionInternals,deletionPredicate } from "../../../prisma/deletion-contract";
@@ -13,7 +14,7 @@ test('installed table/operation/recipe inventory is closed to observed objects a
   const f=await runtimeFixture();try {
     const permissions=(await f.db.c.query<{recipe:string;relation_name:string;operation:string}>(`SELECT * FROM "${f.db.schema}_guard".permission ORDER BY 1,2,3`)).rows;
     const objects=(await f.db.c.query<{table:string;kind:string}>(`SELECT c.relname "table",c.relkind::text kind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind IN ('r','p','v','m','f') ORDER BY 1`,[f.db.schema])).rows;
-    expect(objects.map(o=>o.table).sort()).toEqual(Object.keys({...protectedObjects,...added025}).sort());
+    expect(objects.map(o=>o.table).sort()).toEqual(Object.keys({...protectedObjects,...added025,...added028}).sort());
     const recipes=[...new Set(permissions.map(p=>p.recipe))].sort();
     const immutable=['MutationReceipt','MutationPrincipal','ReservationRevision','ReservationAllocation','Transfer','SaleAllocation','LedgerEntry','CostCorrection','FinancialCorrection','StockAdjustment','StockAdjustmentAllocation'];
     const references:Record<string,string[]>={

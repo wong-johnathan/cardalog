@@ -72,6 +72,76 @@ describe("B5 photos service (ListingPhoto via LISTING recipe)", () => {
     } finally { await f.close(); }
   });
 
+  test("same-key presign recovery keeps the original absolute upload deadline", async () => {
+    const f = await photosFixture();
+    try {
+      const request = {
+        listing_id: f.ids.listing,
+        content_type: "image/jpeg" as const,
+        size_bytes: jpeg(16).byteLength,
+        idempotency_key: randomUUID(),
+      };
+      const first = await f.service.presign(request);
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      const recovered = await f.service.presign(request);
+      const signedDeadline = (url: string) => {
+        const parsed = new URL(url);
+        const raw = parsed.searchParams.get("X-Amz-Date")!;
+        const signedAt = Date.parse(`${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}T${raw.slice(9, 11)}:${raw.slice(11, 13)}:${raw.slice(13, 15)}Z`);
+        return signedAt + Number(parsed.searchParams.get("X-Amz-Expires")) * 1_000;
+      };
+      expect(recovered.photo_id).toBe(first.photo_id);
+      expect(recovered.finalize_token).toBe(first.finalize_token);
+      expect(recovered.expires_at).toBe(first.expires_at);
+      expect(signedDeadline(recovered.upload_url)).toBe(signedDeadline(first.upload_url));
+      expect(signedDeadline(recovered.upload_url)).toBe(Date.parse(first.expires_at));
+    } finally { await f.close(); }
+  });
+
+  test("owner can reconcile and explicitly abandon exactly one pending upload", async () => {
+    const f = await photosFixture();
+    try {
+      const pending = await f.service.presign({
+        listing_id: f.ids.listing,
+        content_type: "image/jpeg",
+        size_bytes: jpeg(16).byteLength,
+        label: "unfinished",
+        idempotency_key: randomUUID(),
+      });
+      const before = await f.service.reconcile({
+        listing_id: f.ids.listing,
+        photo_ids: [pending.photo_id],
+        mutation: null,
+        probe_photo_id: null,
+      });
+      expect(before.pending).toEqual([expect.objectContaining({ photo_id: pending.photo_id, state: "ACTIVE", bytes: "UNOBSERVED" })]);
+      expect(before.capacity).toEqual({ limit: 15, occupied: 1, available: 14 });
+
+      const request = {
+        listing_id: f.ids.listing,
+        photo_id: pending.photo_id,
+        expected_version: 0,
+        confirmation: "ABANDON_UNFINISHED_UPLOAD" as const,
+        idempotency_key: randomUUID(),
+      };
+      const abandoned = await f.service.abandon(request);
+      expect(abandoned.abandoned_photo_id).toBe(pending.photo_id);
+      expect(abandoned.accepted).toMatchObject({ command: "ListingPhotoAbandon.v1", resource_kind: "Listing", resource_id: f.ids.listing, result_version: 1, outcome: "ACCEPTED" });
+      expect(abandoned.current.capacity).toEqual({ limit: 15, occupied: 0, available: 15 });
+      expect(abandoned.current.selected).toEqual([{ photo_id: pending.photo_id, state: "ABANDONED" }]);
+
+      const replay = await f.service.abandon(request);
+      expect(replay).toEqual(abandoned);
+      const effects = await f.db.c.query(`SELECT
+        (SELECT count(*)::int FROM "ListingPhoto" WHERE id=$1::uuid) photos,
+        (SELECT count(*)::int FROM "PhysicalCleanupQueue" WHERE kind='OBJECT' AND opaque_ref=$1::text) queues,
+        (SELECT count(*)::int FROM "PhysicalCleanupPendingUploadBarrier" b JOIN "PhysicalCleanupQueue" q ON q.id=b.queue_id WHERE q.opaque_ref=$1::text) barriers,
+        (SELECT count(*)::int FROM "MutationReceipt" WHERE command='ListingPhotoAbandon.v1' AND resource_id=$2) receipts,
+        (SELECT version FROM "Listing" WHERE id=$2) listing_version`, [pending.photo_id, f.ids.listing]);
+      expect(effects.rows[0]).toEqual({ photos: 0, queues: 1, barriers: 1, receipts: 1, listing_version: 1 });
+    } finally { await f.close(); }
+  });
+
   test("a late PUT can mutate only staging and cannot change the published object", async () => {
     const f = await photosFixture();
     try {

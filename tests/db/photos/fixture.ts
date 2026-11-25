@@ -135,10 +135,10 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     await provisionJobOwner(f.db.c, f.db.schema, job, guard);
     await provisionDeletionOwner(f.db.c, f.db.schema, deletion);
     await f.db.c.query("BEGIN");
-    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingPhotoPresign.v1','ListingPhotoFinalize.v1','ListingPhotosSave.v1','ListingClose.v1']) cmd`, [role]);
+    await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingPhotoPresign.v1','ListingPhotoFinalize.v1','ListingPhotosSave.v1','ListingPhotoReconcile.v1','ListingPhotoAbandon.v1','ListingClose.v1']) cmd`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),${entrySignatures.join(",")} TO "${role}"`);
-    await f.db.c.query(`GRANT EXECUTE ON FUNCTION listing_photo_remove_enqueue_v1(uuid,uuid[]) TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION listing_photo_remove_enqueue_v1(uuid,uuid[]),listing_photo_reconcile_v1(uuid,uuid,uuid,jsonb),listing_photo_pending_retire_v1(uuid,uuid,bigint,uuid) TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "Session","User","AuthToken","Variant","Printing","Card","VariantPolicy","KeepOverride","Listing","ListingPhoto","StockVersion","MutationPrincipal","MutationReceipt","Reservation","ReservationAllocation","Lot","PricePoint" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","ListingPhoto" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "Listing","StockVersion","ListingPhoto" TO "${role}"`);

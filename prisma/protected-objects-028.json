@@ -1,0 +1,11 @@
+{
+  "PhysicalCleanupPendingUploadBarrier": {
+    "kind": "r",
+    "columns": [
+      "not_before",
+      "queue_id",
+      "receipt_id",
+      "verification_contract"
+    ]
+  }
+}

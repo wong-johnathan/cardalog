@@ -244,6 +244,70 @@ export const PhotoSaveResultSchema = z.strictObject({
   photos: z.array(ListingPhotoSchema),
 });
 
+export const PhotoRecoveryCommandSchema = z.enum([
+  "ListingPhotoPresign.v1",
+  "ListingPhotoFinalize.v1",
+  "ListingPhotosSave.v1",
+  "ListingPhotoAbandon.v1",
+]);
+export const PhotoReconcileRequestSchema = z.strictObject({
+  listing_id: IdSchema,
+  photo_ids: z.array(IdSchema).max(15)
+    .refine((ids) => new Set(ids).size === ids.length, "duplicate photo id")
+    .refine((ids) => ids.every((id, index) => index === 0 || ids[index - 1]! < id), "photo ids must be sorted"),
+  mutation: z.strictObject({ command: PhotoRecoveryCommandSchema, idempotency_key: IdempotencyKeySchema }).nullable(),
+  probe_photo_id: IdSchema.nullable(),
+}).superRefine((value, context) => {
+  if (value.probe_photo_id !== null && !value.photo_ids.includes(value.probe_photo_id)) {
+    context.addIssue({ code: "custom", message: "probe photo must be selected", path: ["probe_photo_id"] });
+  }
+});
+export const PhotoAbandonRequestSchema = z.strictObject({
+  listing_id: IdSchema,
+  photo_id: IdSchema,
+  expected_version: VersionSchema,
+  confirmation: z.literal("ABANDON_UNFINISHED_UPLOAD"),
+  idempotency_key: IdempotencyKeySchema,
+});
+export const PhotoUploadReconciliationSchema = z.strictObject({
+  listing_id: IdSchema,
+  version: VersionSchema,
+  status: z.enum(["ACTIVE", "CLOSED"]),
+  photos: z.array(ListingPhotoSchema),
+  pending: z.array(z.strictObject({
+    photo_id: IdSchema,
+    position: z.number().int().min(0).max(14),
+    label: z.string().max(200),
+    expires_at: UtcInstantSchema.nullable(),
+    state: z.enum(["ACTIVE", "EXPIRED", "REVOKED", "INVALID"]),
+    bytes: z.enum(["UNOBSERVED", "PRESENT_UNVERIFIED", "MISSING", "UNKNOWN"]),
+  })).max(15),
+  selected: z.array(z.strictObject({ photo_id: IdSchema, state: z.enum(["PENDING", "FINALIZED", "ABANDONED", "ABSENT"]) })).max(15),
+  capacity: z.strictObject({ limit: z.literal(15), occupied: z.number().int().min(0).max(15), available: z.number().int().min(0).max(15) }),
+  mutation: z.strictObject({
+    state: z.enum(["COMMITTED", "NOT_COMMITTED_OBSERVED"]),
+    accepted: z.strictObject({
+      command: PhotoRecoveryCommandSchema,
+      resource_kind: z.string().min(1),
+      resource_id: IdSchema,
+      result_version: VersionSchema,
+      outcome: z.string().min(1),
+    }).nullable(),
+    photo_id: IdSchema.nullable(),
+  }).nullable(),
+});
+export const PhotoAbandonResultSchema = z.strictObject({
+  accepted: z.strictObject({
+    command: z.literal("ListingPhotoAbandon.v1"),
+    resource_kind: z.literal("Listing"),
+    resource_id: IdSchema,
+    result_version: VersionSchema,
+    outcome: z.literal("ACCEPTED"),
+  }),
+  abandoned_photo_id: IdSchema,
+  current: PhotoUploadReconciliationSchema,
+});
+
 export type ListingCreateRequest = Readonly<z.infer<typeof ListingCreateRequestSchema>>;
 export type ListingEditRequest = Readonly<z.infer<typeof ListingEditRequestSchema>>;
 export type ListingCloseRequest = Readonly<z.infer<typeof ListingCloseRequestSchema>>;
@@ -267,3 +331,7 @@ export type MarketplaceListing = Readonly<z.infer<typeof MarketplaceListingSchem
 export type MarketplacePage = Readonly<z.infer<typeof MarketplacePageSchema>>;
 export type PhotoSaveRequest = Readonly<z.infer<typeof PhotoSaveRequestSchema>>;
 export type PhotoSaveResult = Readonly<z.infer<typeof PhotoSaveResultSchema>>;
+export type PhotoReconcileRequest = Readonly<z.infer<typeof PhotoReconcileRequestSchema>>;
+export type PhotoUploadReconciliation = Readonly<z.infer<typeof PhotoUploadReconciliationSchema>>;
+export type PhotoAbandonRequest = Readonly<z.infer<typeof PhotoAbandonRequestSchema>>;
+export type PhotoAbandonResult = Readonly<z.infer<typeof PhotoAbandonResultSchema>>;

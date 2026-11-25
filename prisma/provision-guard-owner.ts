@@ -1,6 +1,7 @@
 import type pg from "pg";
 import protectedObjects from "./protected-objects.json";
 import deletionObjects from "./protected-objects-025.json";
+import retirementObjects from "./protected-objects-028.json";
 import { assertFunctionBodies } from './function-body-contract';
 import { deletionPredicate } from './deletion-contract';
 
@@ -63,14 +64,16 @@ export const guardColumns = {
   Report: ["id", "reporter_id", "target_kind", "target_id", "reason", "status"],
   ModerationAction: ["id", "report_id", "operator_id"],
   PhysicalCleanupReplayAudit: ["request_id", "queue_id", "prior_fence", "replay_fence", "run_id", "actor", "reason", "replayed_at", "transaction_id"],
+  PhysicalCleanupQueue: ["id", "kind", "opaque_ref", "cutoff", "state", "next_attempt", "run_id", "lease_until", "fence", "attempts", "last_error"],
   PhysicalCleanupObjectFinishEvidence: ["queue_id", "run_id", "fence", "finished_at", "verification_contract"],
+  PhysicalCleanupPendingUploadBarrier: ["queue_id", "receipt_id", "not_before", "verification_contract"],
 } as const;
 
 const protectedTables = ["Game","Card","Printing","Variant","SourceIdentity","Quarantine","User","Session","AuthToken","UserProfile","ShareSetting","PreferredGame","MutationPrincipal","MutationReceipt","StockVersion","VariantPolicy","KeepOverride","Lot","PricePoint","Listing","ListingPhoto","Conversation","Message","ReadWatermark","Reservation","CostCorrection","ReservationRevision","ReservationAllocation","Transfer","SaleAllocation","LedgerEntry","FinancialCorrection","StockAdjustment","StockAdjustmentAllocation","Review","Reference","Report","ModerationAction","WorkerJob","Outbox","DeletionRecord","RetainedEvidence"] as const;
 
 async function assertTriggerInventory(c: pg.Client, schema: string, priv: string) {
   const jobs=`${schema}_jobs`;
-  const expected: {schema:string;table:string;name:string;fn:string;type:number;deferred:boolean}[] = [...protectedTables,...Object.keys(deletionObjects).filter(t=>!(t in protectedObjects))].map((table) => ({ schema, table, name:"guard_admit", fn:table==='MutationPrincipal'?'principal_v2':table==='DeletionRecord'?'subject_admit_v1':['User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame'].includes(table)?'auth_admit_v1':"admit_v1", type:31, deferred:false }));
+  const expected: {schema:string;table:string;name:string;fn:string;type:number;deferred:boolean}[] = [...protectedTables,...Object.keys(deletionObjects).filter(t=>!(t in protectedObjects)),...Object.keys(retirementObjects)].map((table) => ({ schema, table, name:"guard_admit", fn:table==='MutationPrincipal'?'principal_v2':table==='DeletionRecord'?'subject_admit_v1':['User','Session','AuthToken','UserProfile','ShareSetting','PreferredGame'].includes(table)?'auth_admit_v1':"admit_v1", type:31, deferred:false }));
   expected.push({ schema, table:"MutationReceipt", name:"guard_fresh_receipt", fn:"fresh_receipt_v1", type:5, deferred:false });
   for (const table of ["Card","Printing","Variant","PricePoint","Quarantine","Listing","ListingPhoto","StockVersion","StockAdjustment","Outbox","Reservation","ReservationRevision","ReservationAllocation","CostCorrection","Lot","Transfer","SaleAllocation","LedgerEntry","DeletionRecord","Conversation","Message","Review","Reference","Report","ModerationAction"]) expected.push({ schema, table: table as typeof protectedTables[number], name:"guard_effect", fn:"effect_v1", type:29, deferred:false });
   expected.push({ schema, table:"ReadWatermark", name:"guard_effect", fn:"read_watermark_effect_v1", type:29, deferred:false });
@@ -162,7 +165,7 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
       ARRAY(SELECT attname::text FROM pg_catalog.pg_attribute WHERE attrelid=r.oid AND attnum>0 AND NOT attisdropped ORDER BY attname) columns
       FROM pg_catalog.pg_class r JOIN pg_catalog.pg_namespace n ON n.oid=r.relnamespace
       WHERE n.nspname=$1 AND r.relkind IN ('r','p','v','m','f','S') AND r.relname<>'_prisma_migrations' ORDER BY r.relname`,[schema])).rows;
-    const frozen = Object.entries({...protectedObjects,...deletionObjects}).map(([name,value])=>({name,kind:value.kind,columns:[...value.columns].sort()})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+    const frozen = Object.entries({...protectedObjects,...deletionObjects,...retirementObjects}).map(([name,value])=>({name,kind:value.kind,columns:[...value.columns].sort()})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
     if (JSON.stringify(objects)!==JSON.stringify(frozen)) throw new Error("GUARD_OBJECT_DRIFT");
     await assertPhotoSchemaReadiness(c, schema);
     const roles = await c.query<{ unsafe: boolean }>(`SELECT (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls

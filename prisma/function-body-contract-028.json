@@ -1,0 +1,74 @@
+{
+  "app.deletion_ticket_v1(text,text,jsonb,jsonb)": {
+    "result": "boolean",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "af4a74ca3b0cca806b6c1638b572d80c95a970fac66146d922f5dba2f8ad1fce"
+  },
+  "app.deletion_write_v1(text,jsonb,jsonb)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "e1734e9b745fc9218a45eaa779ffcf86a353bf14ba67f1b43bd468d19b4dca97"
+  },
+  "app.listing_photo_pending_retire_v1(uuid,uuid,bigint,uuid)": {
+    "result": "uuid",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "bd3c5f58b69fa4b43d35263a92dee76bc4c3f7b95acd237ccd8138e94421f842"
+  },
+  "app.listing_photo_reconcile_v1(uuid,uuid,uuid,jsonb)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "279e771f9163d06b6b489a6573dc81a3710eeaf7dae3c20b8b06e2520acb5376"
+  },
+  "app.retention_authorize_object_cleanup_v2(uuid,uuid,bigint)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "9aa3090681bad27c021edfdc2b306d697deedd3e5d9ce61714a35c45c594f868"
+  },
+  "app.retention_finish_pending_upload_cleanup_verified_v1(uuid,uuid,bigint)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "30eaa5e001150a235e68a07606b6d36d0592c849e828c2c3c088652f3bb5b79a"
+  },
+  "app.seal_domain_v1(uuid)": {
+    "result": "void",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "3ed6399b343a589ceceb99fef9f411cf34122593047b7469aa41d6ef073b55fe"
+  },
+  "guard.admit_v1()": {
+    "result": "trigger",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "b472d871dfec07ca0c73d18a17f4047069fdffaa51d68f532a7f34afd3dd2ef0"
+  }
+}

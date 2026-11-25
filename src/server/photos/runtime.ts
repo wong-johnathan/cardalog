@@ -64,6 +64,14 @@ async function deleteObject(endpoint: string, bucket: string, key: string): Prom
   if (!res.ok && res.status !== 404) throw new Error("DELETE_FAILED");
 }
 
+export async function probeObject(endpoint: string, bucket: string, key: string): Promise<"PRESENT_UNVERIFIED" | "MISSING" | "UNKNOWN"> {
+  try {
+    const res = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${key}`, { method: "HEAD", signal: AbortSignal.timeout(3_000) });
+    if (res.ok) return "PRESENT_UNVERIFIED";
+    return res.status === 404 ? "MISSING" : "UNKNOWN";
+  } catch { return "UNKNOWN"; }
+}
+
 async function promoteObject(cfg: PresignConfig, sourceKey: string, finalKey: string, expectedEtag: string, expectedSize: number): Promise<FetchedObject | null> {
   const copy = presignConditionalCopy(cfg, sourceKey, finalKey, expectedEtag);
   const copied = await fetch(copy.url, { method: "PUT", headers: copy.headers });
@@ -93,7 +101,7 @@ export function photosRoute(request: Request, action: PhotosAction) {
     if (!readSessionToken(req.headers.get("cookie"))) return null;
     const { db, key, s3 } = getRuntime();
     const actor = await resolvePhotosActor(db, req);
-    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k), (source, final, etag, size) => promoteObject(s3, source, final, etag, size), (k) => deleteObject(s3.endpoint, s3.bucket, k)) : null;
+    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k), (source, final, etag, size) => promoteObject(s3, source, final, etag, size), (k) => deleteObject(s3.endpoint, s3.bucket, k), (k) => probeObject(s3.endpoint, s3.bucket, k)) : null;
   } });
 }
 

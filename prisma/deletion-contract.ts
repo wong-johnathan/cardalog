@@ -19,8 +19,12 @@ export const deletionEntries = [
  'restore_suppress_v1(uuid,uuid,timestamp with time zone,timestamp with time zone,integer)', 'restore_finish_v1(uuid,uuid,bigint,bigint)',
  'retention_purge_v1(uuid,uuid,bigint,bigint,integer)', 'retention_abandon_staging_v1(uuid,uuid,bigint,bigint,integer)',
  'retention_inventory_state_v1(uuid)', 'retention_due_v1(integer)',
- 'listing_photo_remove_enqueue_v1(uuid,uuid[])', 'retention_authorize_object_cleanup_v1(uuid,uuid,bigint)',
+ 'listing_photo_remove_enqueue_v1(uuid,uuid[])', 'listing_photo_reconcile_v1(uuid,uuid,uuid,jsonb)',
+ 'listing_photo_pending_retire_v1(uuid,uuid,bigint,uuid)',
+ 'retention_authorize_object_cleanup_v1(uuid,uuid,bigint)',
+ 'retention_authorize_object_cleanup_v2(uuid,uuid,bigint)',
  'retention_replay_object_cleanup_v1(uuid,bigint,uuid,text)',
+ 'retention_finish_pending_upload_cleanup_verified_v1(uuid,uuid,bigint)',
  'retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint)', 'retention_report_object_cleanup_v1()',
 ] as const;
 export const deletionInternals = [
