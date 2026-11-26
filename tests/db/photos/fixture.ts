@@ -30,7 +30,7 @@ export type SyntheticOperationLedger = Readonly<{
 // memory, serves them back on GET with a content-derived ETag, and supports
 // DELETE for orphan control. This is the "real upload boundary" the B5 contract
 // requires before claiming the object-storage port passed.
-function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[]; deletes: () => string[]; bytes: (key: string) => Buffer | undefined; promote: (source: string, final: string, expectedEtag: string, expectedSize: number) => FetchedObject | null; operationLedger: SyntheticOperationLedger }> {
+function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[]; deletes: () => string[]; bytes: (key: string) => Buffer | undefined; seedObject: (key:string,bytes:Buffer) => void; promote: (source: string, final: string, expectedEtag: string, expectedSize: number) => FetchedObject | null; operationLedger: SyntheticOperationLedger }> {
   const store = new Map<string, Buffer>();
   const deleted: string[] = [];
   const holds: ("PUT" | "COPY")[] = [];
@@ -125,6 +125,7 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
         keys: () => [...store.keys()],
         deletes: () => [...deleted],
         bytes: (key) => store.get(key),
+        seedObject: (key,bytes) => store.set(key,Buffer.from(bytes)),
         promote: (source, final, expectedEtag, expectedSize) => {
           const body = store.get(source);
           if (!body || etag(body) !== expectedEtag || body.byteLength !== expectedSize) return null;
@@ -149,22 +150,25 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
             const mapped = generations.get(generationId(handle, generation));
             if (!mapped || mapped.keys.size === 0) throw new Error("SYNTHETIC_GENERATION_UNKNOWN");
             if ([...active.values()].some((operation) => mapped.keys.has(operation.key))) throw new Error("SYNTHETIC_WRITER_STILL_ADMITTED");
-            const closedAt = mapped.closedAt ?? new Date().toISOString(); mapped.closedAt = closedAt;
-            return { closed_at: closedAt, proof: sign("WRITERS_CLOSED", handle, generation, nonce, closedAt) };
+            // Admission closure is permanent, but every challenge receives a new
+            // current observation. A recovered worker must not reuse stale proof.
+            mapped.closedAt ??= new Date().toISOString();
+            const observedAt = new Date().toISOString();
+            return { closed_at: observedAt, proof: sign("WRITERS_CLOSED", handle, generation, nonce, observedAt) };
           },
           verifyClosure: (handle, generation, nonce, closedAt, proof) => {
             const mapped = generations.get(generationId(handle, generation));
-            return mapped?.closedAt === closedAt && proof === sign("WRITERS_CLOSED", handle, generation, nonce, closedAt);
+            return mapped?.closedAt !== undefined && proof === sign("WRITERS_CLOSED", handle, generation, nonce, closedAt);
           },
           completeAbsence: (handle, generation, nonce, closedAt) => {
             const mapped = generations.get(generationId(handle, generation));
-            if (!mapped || mapped.closedAt !== closedAt || [...mapped.keys].some((key) => store.has(key))) throw new Error("SYNTHETIC_INVENTORY_NOT_ABSENT");
+            if (!mapped?.closedAt || [...mapped.keys].some((key) => store.has(key))) throw new Error("SYNTHETIC_INVENTORY_NOT_ABSENT");
             const observedAt = new Date().toISOString();
             return { observed_at: observedAt, proof: sign("COMPLETE_ABSENCE", handle, generation, nonce, closedAt, observedAt) };
           },
           verifyAbsence: (handle, generation, nonce, closedAt, observedAt, proof) => {
             const mapped = generations.get(generationId(handle, generation));
-            return mapped?.closedAt === closedAt && [...mapped.keys].every((key) => !store.has(key)) && proof === sign("COMPLETE_ABSENCE", handle, generation, nonce, closedAt, observedAt);
+            return mapped?.closedAt !== undefined && [...mapped.keys].every((key) => !store.has(key)) && proof === sign("COMPLETE_ABSENCE", handle, generation, nonce, closedAt, observedAt);
           },
           releaseAll: () => { for (const operation of [...active.values()]) operation.release(); },
         },
@@ -173,7 +177,7 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
   });
 }
 
-export type PhotosFixtureOptions = { seed?: (c: pg.Client, ids: Awaited<ReturnType<typeof kernelFixture>>["ids"]) => Promise<void> };
+export type PhotosFixtureOptions = { seed?: (c: pg.Client, ids: Awaited<ReturnType<typeof kernelFixture>>["ids"], context: Readonly<{ sellerSession: string }>) => Promise<void> };
 
 export async function photosFixture(options: PhotosFixtureOptions = {}) {
   const f = await kernelFixture();
@@ -182,7 +186,7 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
   // B5: the seller is verified by default (Google identity); the shared seed
   // leaves google_sub NULL so unverified-refusal tests can drop it back.
   await f.db.c.query('UPDATE "User" SET google_sub=$1 WHERE id=$2', [`google-${f.ids.seller}`, f.ids.seller]);
-  await options.seed?.(f.db.c, f.ids);
+  await options.seed?.(f.db.c, f.ids, { sellerSession: f.session });
   const suffix = randomUUID().replaceAll("-", "");
   const role = `pr_${suffix}`, guard = `gu_${suffix}`, job = `pj_${suffix}`, deletion = `px_${suffix}`;
   const validators = { domain: `pd_${suffix}`, catalogue: `pc_${suffix}`, retention: `pt_${suffix}` };
@@ -240,7 +244,8 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     const promoteObject = async (source: string, final: string, expectedEtag: string, expectedSize: number) => store.promote(source, final, expectedEtag, expectedSize);
     const service = new PhotosService(runtime, { user_id: f.ids.seller, session_id: f.session }, key, s3Config, fetchObject, promoteObject, deleteObject);
     const buyerService = new PhotosService(runtime, { user_id: f.ids.buyer, session_id: buyerSession }, key, s3Config, fetchObject, promoteObject, deleteObject);
-    return { ...f, runtime, runtimeConnectionString: url.toString(), pool, role, guard, job, deletion, key, service, buyerService, s3: s3Config, store, close };
+    return { ...f, runtime, runtimeConnectionString: url.toString(), pool, role, guard, job, deletion, key, service, buyerService, s3: s3Config, store,
+      ports: { fetchObject, promoteObject, deleteObject }, close };
   } catch (error) { await close(); throw error; }
 }
 

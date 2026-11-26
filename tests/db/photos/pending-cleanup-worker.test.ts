@@ -5,6 +5,7 @@ import pg from "pg";
 import { expect, test, vi } from "vitest";
 import { PgRetentionRepository } from "../../../src/server/lifecycle/projection";
 import { payloadHash } from "../../../src/server/transactions/kernel";
+import { PhotosService } from "../../../src/server/photos/service";
 import { runPhysicalCleanupBatch, type PhysicalCleanupBackend } from "../../../src/worker/deletion/purge";
 import type { PendingUploadCleanupBackend } from "../../../src/worker/deletion/pending-cleanup";
 import { presignConditionalCopy } from "../../../src/server/photos/s3";
@@ -75,7 +76,11 @@ test("loopback HTTP response loss after real abandonment commit recovers the sam
 }, 30_000);
 
 test("actual abandonment COMMIT acknowledgement loss recovers the original target without duplicate effects", async () => {
-  const f = await photosFixture();
+  const freshSession=randomUUID();
+  const f = await photosFixture({seed:async(client,ids,{sellerSession})=>{
+    await client.query(`UPDATE "Session" SET expires_at=clock_timestamp()+interval '12 seconds' WHERE id=$1`,[sellerSession]);
+    await client.query(`INSERT INTO "Session" VALUES($1,$2,$3,clock_timestamp()+interval '1 hour',NULL)`,[freshSession,ids.seller,`fresh-${freshSession}`]);
+  }});
   const pending = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: jpeg(8).byteLength, idempotency_key: randomUUID() });
   const key = randomUUID();
   let proxy: Awaited<ReturnType<typeof commitAckProxy>> | undefined;
@@ -106,7 +111,13 @@ test("actual abandonment COMMIT acknowledgement loss recovers the original targe
     process.stdout.write(`abandonment-ack-loss=${acknowledgementError instanceof Error?acknowledgementError.message:String(acknowledgementError)}\n`);
     expect(acknowledgementError).toBeInstanceOf(Error);
     expect(proxy.dropped()).toBe(1);
-    const recovered = await f.service.abandon({ listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 0,
+    const remaining=(await f.db.c.query<{ms:string}>(`SELECT greatest(0,ceil(extract(epoch FROM (expires_at-clock_timestamp()))*1000))::bigint::text ms FROM "Session" WHERE id=$1`,[f.session])).rows[0]!;
+    await new Promise(resolve=>setTimeout(resolve,Number(remaining.ms)+25));
+    await expect(f.service.abandon({ listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 0,
+      confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: key })).rejects.toThrow("FORBIDDEN");
+    const freshService=new PhotosService(f.runtime,{user_id:f.ids.seller,session_id:freshSession},f.key,f.s3,
+      f.ports.fetchObject,f.ports.promoteObject,f.ports.deleteObject);
+    const recovered = await freshService.abandon({ listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 0,
       confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: key });
     expect(recovered).toMatchObject({ abandoned_photo_id: pending.photo_id, accepted: { command: "ListingPhotoAbandon.v1", result_version: 1 } });
     expect((await f.db.c.query(`SELECT

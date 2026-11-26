@@ -78,6 +78,23 @@ test.each([
  expect(await runPhysicalCleanupBatch(repository,backend as never,1,{allowNonSecurity:true,now:()=>clock})).toMatchObject({completed:0,failed:1});
  expect(finishPendingUploadCleanup).not.toHaveBeenCalled();
 });
+test.each([
+ ['later microsecond','2026-01-01T00:00:10.000003Z',true],
+ ['equal microsecond','2026-01-01T00:00:10.000002Z',true],
+ ['earlier microsecond','2026-01-01T00:00:10.000001Z',false],
+] as const)('marked pending cleanup accepts only causal %s absence evidence',async(_name,observedAt,accepted)=>{
+ const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};
+ const finishPendingUploadCleanup=vi.fn(async()=>{}),finishCleanup=vi.fn(async()=>{});
+ const repository={claimCleanup:async()=>[cleanup],authorizeObjectCleanupV2:async()=>({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD' as const,not_before:'2025-12-31T23:59:59.000001Z'}),finishPendingUploadCleanup,finishCleanup};
+ const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove:vi.fn(),verify:vi.fn(),
+  closeWriters:async(_:unknown,nonce:string)=>({id:'job',opaque_ref:'opaque',generation:'mapping-v1',nonce,closed_at:'2026-01-01T00:00:10.000002Z',contract:'WRITERS_CLOSED' as const,proof:'SYNTHETIC'}),
+  verifyWritersClosed:async()=>true,
+  removePending:async(_:unknown,nonce:string,_closure:unknown,reauthorize:()=>Promise<void>)=>{await reauthorize();return {id:'job',kind:'OBJECT',opaque_ref:'opaque',generation:'mapping-v1',nonce,deleted:true as const,observed_at:observedAt,contract:'COMPLETE_ABSENCE' as const,proof:'SYNTHETIC'};},
+  verifyCompleteAbsence:async()=>true};
+ expect(await runPhysicalCleanupBatch(repository,backend as never,1,{allowNonSecurity:true,now:()=> '2026-01-01T00:00:20.000001Z'}))
+  .toMatchObject(accepted?{completed:1,failed:0}:{completed:0,failed:1});
+ expect(finishPendingUploadCleanup).toHaveBeenCalledTimes(accepted?1:0);
+});
 test('marked pending cleanup requires typed writer closure and complete absence before pending finish',async()=>{
  const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};
  const authorizeObjectCleanupV2=vi.fn(async()=>({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD' as const,not_before:'2025-12-31T23:59:59.000001Z'}));

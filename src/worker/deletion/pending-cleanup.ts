@@ -1,4 +1,4 @@
-import type { AuthorityDependency } from '../../server/lifecycle/key-deadline.js';
+import { deadlineMicros, type AuthorityDependency } from '../../server/lifecycle/key-deadline.js';
 
 export type PendingCleanupJob=Readonly<{id:string;run_id:string;fence:string;kind:string;opaque_ref:string;attempts:number}>;
 export type ObjectCleanupAuthorization=
@@ -31,6 +31,16 @@ const record=(value:unknown):value is Record<string,unknown>=>typeof value==='ob
 const exact=(value:Record<string,unknown>,keys:readonly string[])=>Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 const text=(value:unknown):value is string=>typeof value==='string'&&value.length>0;
 const timestamp=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+function timestampMicros(value:string):bigint {
+ const match=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|([+-])(\d{2}):(\d{2}))$/.exec(value);
+ if(!match) throw new Error('INVALID_CLEANUP_TIME');
+ const local=deadlineMicros(`${match[1]}${match[2]?`.${match[2]}`:''}Z`);
+ if(match[3]==='Z') return local;
+ const hours=Number(match[5]),minutes=Number(match[6]);
+ if(hours>23||minutes>59) throw new Error('INVALID_CLEANUP_TIME');
+ const offset=BigInt(hours*60+minutes)*60_000_000n;
+ return match[4]==='+'?local-offset:local+offset;
+}
 
 export function parseObjectCleanupAuthorization(value:unknown):ObjectCleanupAuthorization {
  if(!record(value)||!exact(value,['opaque_ref','cleanup_class','not_before'])||!text(value.opaque_ref)) throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_CLEANUP_AUTHORIZATION');
@@ -59,7 +69,7 @@ export function validateCompleteAbsence(value:unknown,job:PendingCleanupJob,nonc
   value.id!==job.id||value.kind!==job.kind||value.opaque_ref!==job.opaque_ref||value.generation!==closure.generation||value.nonce!==nonce||
   value.deleted!==true||value.contract!=='COMPLETE_ABSENCE'||!timestamp(value.observed_at)||!text(value.proof)) throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_COMPLETE_ABSENCE');
  let observed:bigint,closed:bigint;
- try {observed=BigInt(Date.parse(value.observed_at))*1000n;closed=BigInt(Date.parse(closure.closed_at))*1000n;} catch {throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_COMPLETE_ABSENCE');}
+ try {observed=timestampMicros(value.observed_at);closed=timestampMicros(closure.closed_at);} catch {throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_COMPLETE_ABSENCE');}
  if(observed<closed) throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_COMPLETE_ABSENCE');
  return value as CompleteAbsenceEvidence;
 }

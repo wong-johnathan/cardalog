@@ -3,6 +3,8 @@ import { request } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
 import { PgRetentionRepository } from "../../../src/server/lifecycle/projection";
+import { PhotosService } from "../../../src/server/photos/service";
+import { presignConditionalCopy } from "../../../src/server/photos/s3";
 import { runPhysicalCleanupBatch, type PhysicalCleanupBackend } from "../../../src/worker/deletion/purge";
 import { PendingCleanupFailure, type PendingUploadCleanupBackend } from "../../../src/worker/deletion/pending-cleanup";
 import { jpeg, photosFixture } from "./fixture";
@@ -17,19 +19,45 @@ function heldPut(url:string,body:Buffer):Promise<number> {
     req.on("error",reject);req.end(body);
   });
 }
+function heldCopy(url:string,headers:Record<string,string>):Promise<number> {
+  return new Promise((resolve,reject) => {
+    const req=request(url,{method:"PUT",headers},(response) => {
+      response.resume();response.on("end",()=>resolve(response.statusCode ?? 0));
+    });
+    req.on("error",reject);req.end();
+  });
+}
 
-test("genuine 600-second boundary retains an admitted PUT until writer drain then verifies complete absence", async () => {
+test("genuine 600-second boundary retains failed-finalize PUT/COPY writers until drain then verifies complete absence", async () => {
   const f = await photosFixture();
   try {
     const bytes = jpeg(64);
     const pending = await f.service.presign({ listing_id: f.ids.listing, content_type: "image/jpeg", size_bytes: bytes.byteLength, idempotency_key: randomUUID() });
+    expect((await fetch(pending.upload_url,{method:"PUT",headers:{"content-type":"image/jpeg"},body:Buffer.from(bytes)})).status).toBe(200);
+    const stagingKey=f.store.keys()[0]!;
     f.store.operationLedger.holdNext("PUT");
     const upload = heldPut(pending.upload_url,Buffer.from(bytes));
     await f.store.operationLedger.waitForAdmission("PUT");
     expect(f.store.operationLedger.active()).toEqual([{ kind: "PUT", key: expect.any(String) }]);
-    const stagingKey = f.store.operationLedger.active()[0]!.key;
+    const finalKey=`${f.ids.seller}/${f.ids.listing}/final/${pending.photo_id}`;
+    let copyResponse:Promise<number>|undefined;
+    const failedFinalize=new PhotosService(f.runtime,{user_id:f.ids.seller,session_id:f.session},f.key,f.s3,f.ports.fetchObject,
+      async(source,final,expectedEtag)=>{
+        expect([source,final]).toEqual([stagingKey,finalKey]);
+        const copy=presignConditionalCopy(f.s3,source,final,expectedEtag);
+        f.store.operationLedger.holdNext("COPY");
+        copyResponse=heldCopy(copy.url,copy.headers);
+        await f.store.operationLedger.waitForAdmission("COPY");
+        throw new Error("INJECTED_FINALIZE_ACK_LOSS");
+      },f.ports.deleteObject);
+    await expect(failedFinalize.finalize({listing_id:f.ids.listing,finalize_token:pending.finalize_token,idempotency_key:randomUUID()}))
+      .rejects.toThrow("INJECTED_FINALIZE_ACK_LOSS");
+    expect(f.store.operationLedger.active()).toEqual(expect.arrayContaining([{kind:"PUT",key:stagingKey},{kind:"COPY",key:finalKey}]));
+    expect((await f.db.c.query(`SELECT finalized_at,(SELECT count(*)::int FROM "MutationReceipt" WHERE command='ListingPhotoFinalize.v1' AND resource_id=$1) receipts
+      FROM "ListingPhoto" WHERE id=$1`,[pending.photo_id])).rows).toEqual([{finalized_at:null,receipts:0}]);
+    expect(f.store.bytes(stagingKey)).toBeUndefined();
     const generation = "synthetic-map-v1";
-    f.store.operationLedger.mapGeneration(pending.photo_id, generation, [stagingKey]);
+    f.store.operationLedger.mapGeneration(pending.photo_id, generation, [stagingKey,finalKey]);
 
     await f.service.abandon({ listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 0,
       confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() });
@@ -63,8 +91,10 @@ test("genuine 600-second boundary retains an admitted PUT until writer drain the
         await reauthorize();
         const denied = await fetch(pending.upload_url, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: Buffer.from(bytes) });
         if (denied.status !== 403 && denied.status !== 409) throw new Error("SYNTHETIC_FUTURE_WRITE_ADMITTED");
-        await reauthorize();
-        await fetch(`${f.store.endpoint}/${f.s3.bucket}/${stagingKey}`, { method: "DELETE" });
+        for(const key of [stagingKey,finalKey]) {
+          await reauthorize();
+          await fetch(`${f.store.endpoint}/${f.s3.bucket}/${key}`, { method: "DELETE" });
+        }
         const evidence = f.store.operationLedger.completeAbsence(job.opaque_ref, closure.generation, nonce, closure.closed_at);
         return { id: job.id, kind: job.kind, opaque_ref: job.opaque_ref, generation: closure.generation, nonce,
           deleted: true, observed_at: evidence.observed_at, contract: "COMPLETE_ABSENCE", proof: evidence.proof };
@@ -78,7 +108,8 @@ test("genuine 600-second boundary retains an admitted PUT until writer drain the
 
     f.store.operationLedger.releaseAll();
     expect(await upload).toBe(200);
-    expect(f.store.keys()).toHaveLength(1);
+    expect(await copyResponse!).toBe(200);
+    expect(f.store.keys().sort()).toEqual([finalKey,stagingKey].sort());
     const retry = (await f.db.c.query<{ remaining_ms:string; fence:string; attempts:number }>(`SELECT
       greatest(0,ceil(extract(epoch FROM (next_attempt-clock_timestamp()))*1000))::bigint::text remaining_ms,
       fence::text,attempts FROM "PhysicalCleanupQueue" WHERE opaque_ref=$1`, [pending.photo_id])).rows[0]!;
