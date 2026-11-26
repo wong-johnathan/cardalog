@@ -2,6 +2,7 @@ import { expect,test,vi } from 'vitest';
 import { reconcileRetentionInventory, RetentionFinalizationAuthority, type RetentionJournalBackend } from '../../src/server/lifecycle/retention';
 import { runRetentionJournalBatch } from '../../src/worker/deletion/retention';
 import { runPhysicalCleanupBatch,runRetentionPurgeBatch } from '../../src/worker/deletion/purge';
+import { parseObjectCleanupAuthorization,validateCompleteAbsence,validateWriterClosure } from '../../src/worker/deletion/pending-cleanup';
 import type { SubjectKeyDeadlineBackend } from '../../src/server/lifecycle/key-deadline';
 vi.mock('server-only',()=>({}));
 // NON-SECURITY doubles: no signing, encryption or irreversible authority exists.
@@ -49,6 +50,58 @@ test('cleanup authenticates exact receipt; foreign ref quarantines without loggi
  const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove:async(_:unknown,nonce:string)=>({id:'job',kind:'OBJECT',opaque_ref:'foreign',nonce,deleted:true as const,observed_at:now,proof:'NON-SECURITY'}),verify:async()=>true};
  expect(await runPhysicalCleanupBatch({claimCleanup:async()=>[cleanup],finishCleanup},backend,1,options)).toMatchObject({completed:0,failed:1});
  expect(finishCleanup).toHaveBeenCalledWith(cleanup,false,'INVARIANT_FAILURE');
+});
+test('marked pending cleanup requires typed writer closure and complete absence before pending finish',async()=>{
+ const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};
+ const authorizeObjectCleanupV2=vi.fn(async()=>({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD' as const,not_before:'2025-12-31T23:59:59.000001Z'}));
+ const finishPendingUploadCleanup=vi.fn(async()=>{});const finishCleanup=vi.fn(async()=>{});
+ const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,
+  closeWriters:vi.fn(async(_:unknown,nonce:string)=>({id:'job',opaque_ref:'opaque',generation:'mapping-v1',nonce,closed_at:now,contract:'WRITERS_CLOSED' as const,proof:'SYNTHETIC_CLOSED'})),
+  verifyWritersClosed:vi.fn(async()=>true),
+  removePending:vi.fn(async(_:unknown,nonce:string,_closure:unknown,reauthorize:()=>Promise<void>)=>{await reauthorize();return {id:'job',kind:'OBJECT',opaque_ref:'opaque',generation:'mapping-v1',nonce,deleted:true as const,observed_at:now,contract:'COMPLETE_ABSENCE' as const,proof:'SYNTHETIC_ABSENCE'};}),
+  verifyCompleteAbsence:vi.fn(async()=>true),
+  remove:vi.fn(async()=>{throw new Error('LEGACY_REMOVE_MUST_NOT_RUN');}),verify:vi.fn(async()=>false)};
+ expect(await runPhysicalCleanupBatch({claimCleanup:async()=>[cleanup],authorizeObjectCleanupV2,finishPendingUploadCleanup,finishCleanup} as never,backend as never,1,options))
+  .toMatchObject({completed:1,failed:0});
+ expect(authorizeObjectCleanupV2).toHaveBeenCalledTimes(4);
+ expect(finishPendingUploadCleanup).toHaveBeenCalledWith(cleanup);
+ expect(finishCleanup).not.toHaveBeenCalled();
+});
+test('marked pending cleanup fails closed when writer closure is unavailable',async()=>{
+ const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};const finishCleanup=vi.fn(async()=>{});
+ const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove:vi.fn(),verify:vi.fn()};
+ expect(await runPhysicalCleanupBatch({claimCleanup:async()=>[cleanup],authorizeObjectCleanupV2:async()=>({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD',not_before:'2025-12-31T23:59:59.000001Z'}),finishPendingUploadCleanup:vi.fn(),finishCleanup} as never,backend as never,1,options))
+  .toMatchObject({completed:0,failed:1});
+ expect(backend.remove).not.toHaveBeenCalled();
+ expect(finishCleanup).toHaveBeenCalledWith(cleanup,false,'UNAVAILABLE');
+});
+test('marked cleanup binds the authorization class and immutable lower bound across reauthorization',async()=>{
+ const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};const finishCleanup=vi.fn(async()=>{});
+ const authorizeObjectCleanupV2=vi.fn().mockResolvedValueOnce({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD',not_before:'2025-12-31T23:59:59.000001Z'})
+  .mockResolvedValue({opaque_ref:'opaque',cleanup_class:'EXISTING_OBJECT',not_before:null});
+ const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove:vi.fn(),verify:vi.fn(),
+  closeWriters:async(_:unknown,nonce:string)=>({id:'job',opaque_ref:'opaque',generation:'mapping-v1',nonce,closed_at:now,contract:'WRITERS_CLOSED' as const,proof:'SYNTHETIC'}),
+  verifyWritersClosed:async()=>true,removePending:vi.fn(),verifyCompleteAbsence:vi.fn()};
+ expect(await runPhysicalCleanupBatch({claimCleanup:async()=>[cleanup],authorizeObjectCleanupV2,finishPendingUploadCleanup:vi.fn(),finishCleanup} as never,backend as never,1,options))
+  .toMatchObject({completed:0,failed:1});
+ expect(backend.removePending).not.toHaveBeenCalled();
+ expect(finishCleanup).toHaveBeenCalledWith(cleanup,false,'INVARIANT_FAILURE');
+});
+test('pending cleanup rejects open authorization and forged, stale-generation, truncated or extended evidence shapes',()=>{
+ const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};
+ expect(()=>parseObjectCleanupAuthorization({opaque_ref:'opaque',cleanup_class:'UNKNOWN',not_before:null})).toThrow('INVALID_CLEANUP_AUTHORIZATION');
+ expect(()=>parseObjectCleanupAuthorization({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD',not_before:'future'})).toThrow('INVALID_CLEANUP_AUTHORIZATION');
+ expect(parseObjectCleanupAuthorization({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD',not_before:'2026-01-01T00:00:00.000001+00:00'})).toMatchObject({cleanup_class:'PENDING_UPLOAD'});
+ expect(()=>parseObjectCleanupAuthorization({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD',not_before:now,extra:true})).toThrow('INVALID_CLEANUP_AUTHORIZATION');
+ const closure={id:'job',opaque_ref:'opaque',generation:'mapping-v1',nonce:'closure-nonce',closed_at:now,contract:'WRITERS_CLOSED',proof:'SYNTHETIC'} as const;
+ expect(()=>validateWriterClosure({...closure,opaque_ref:'foreign'},cleanup,'closure-nonce')).toThrow('INVALID_WRITER_CLOSURE');
+ expect(()=>validateWriterClosure({...closure,proof:''},cleanup,'closure-nonce')).toThrow('INVALID_WRITER_CLOSURE');
+ expect(()=>validateWriterClosure({...closure,extra:'payload'},cleanup,'closure-nonce')).toThrow('INVALID_WRITER_CLOSURE');
+ const absence={id:'job',kind:'OBJECT',opaque_ref:'opaque',generation:'mapping-v1',nonce:'delete-nonce',deleted:true,observed_at:now,contract:'COMPLETE_ABSENCE',proof:'SYNTHETIC'} as const;
+ expect(()=>validateCompleteAbsence({...absence,generation:'stale'},cleanup,'delete-nonce',closure)).toThrow('INVALID_COMPLETE_ABSENCE');
+ expect(()=>validateCompleteAbsence({...absence,contract:'PARTIAL'},cleanup,'delete-nonce',closure)).toThrow('INVALID_COMPLETE_ABSENCE');
+ expect(()=>validateCompleteAbsence({...absence,proof:''},cleanup,'delete-nonce',closure)).toThrow('INVALID_COMPLETE_ABSENCE');
+ expect(()=>validateCompleteAbsence({...absence,raw_key:'forbidden'},cleanup,'delete-nonce',closure)).toThrow('INVALID_COMPLETE_ABSENCE');
 });
 test('due abandoned staging uses quarantine cleanup, never completed-retention purge',async()=>{
  const checkpoint={subject_id:'subject',run_id:'run',fence:'2',checkpoint_version:'3',phase:'PROJECTING',failure_status:'QUARANTINED'};

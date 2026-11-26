@@ -22,7 +22,7 @@ async function createOperator(f: Awaited<ReturnType<typeof photosFixture>>, regi
   await f.db.c.query(`CREATE ROLE "${role}" LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`);
   if (registered) await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command VALUES($1,'PhysicalCleanupReplay.v1','SUBJECT_EFFECT',1)`, [role]);
   await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
-  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint) TO "${role}"`);
+  await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_replay_object_cleanup_v1(uuid,bigint,uuid,text),retention_authorize_object_cleanup_v1(uuid,uuid,bigint),retention_authorize_object_cleanup_v2(uuid,uuid,bigint),retention_finish_cleanup_v1(uuid,uuid,bigint,boolean,text),retention_finish_object_cleanup_verified_v1(uuid,uuid,bigint),retention_finish_pending_upload_cleanup_verified_v1(uuid,uuid,bigint) TO "${role}"`);
   const url = new URL(process.env.TEST_DATABASE_URL!); url.username = role; url.password = password;
   const pool = new pg.Pool({ connectionString: url.toString(), options: `-c search_path=${f.db.schema}` });
   return { role, pool, url: url.toString() };
@@ -277,7 +277,8 @@ test("operator process death, expiry, invalid receipt and finish ACK loss requir
     let dropAck = true;
     const ackDroppingRepository = {
       replayObjectCleanup: replay.replayObjectCleanup.bind(replay),
-      authorizeObjectCleanup: replay.authorizeObjectCleanup.bind(replay),
+      authorizeObjectCleanupV2: replay.authorizeObjectCleanupV2.bind(replay),
+      finishPendingUploadCleanup: replay.finishPendingUploadCleanup.bind(replay),
       finishCleanup: async (...args: Parameters<PgRetentionRepository["finishCleanup"]>) => {
         await replay.finishCleanup(...args);
         if (args[1] && dropAck) { dropAck = false; throw new Error("INJECTED_FINISH_ACK_LOSS"); }

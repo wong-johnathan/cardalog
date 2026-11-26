@@ -12,14 +12,33 @@ import { provisionJobOwner } from "../../../prisma/provision-job-owner";
 import { provisionDeletionOwner } from "../../../prisma/provision-deletion-owner";
 import { kernelFixture } from "../transactions/kernel-fixture";
 
+export type SyntheticOperationLedger = Readonly<{
+  holdNext: (kind: "PUT" | "COPY") => void;
+  waitForAdmission: (kind: "PUT" | "COPY") => Promise<void>;
+  active: () => readonly Readonly<{ kind: "PUT" | "COPY"; key: string }>[];
+  releaseAll: () => void;
+}>;
+
 // Disposable S3-compatible object store: verifies SigV4 presigned PUTs against
 // the real verifyPresignedPut implementation (not a stub), stores bodies in
 // memory, serves them back on GET with a content-derived ETag, and supports
 // DELETE for orphan control. This is the "real upload boundary" the B5 contract
 // requires before claiming the object-storage port passed.
-function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[]; deletes: () => string[]; bytes: (key: string) => Buffer | undefined; promote: (source: string, final: string, expectedEtag: string, expectedSize: number) => FetchedObject | null }> {
+function startObjectStore(cfg: { endpoint: string; region: string; bucket: string; accessKeyId: string; secretAccessKey: string }): Promise<{ server: Server; endpoint: string; keys: () => string[]; deletes: () => string[]; bytes: (key: string) => Buffer | undefined; promote: (source: string, final: string, expectedEtag: string, expectedSize: number) => FetchedObject | null; operationLedger: SyntheticOperationLedger }> {
   const store = new Map<string, Buffer>();
   const deleted: string[] = [];
+  const holds: ("PUT" | "COPY")[] = [];
+  const active = new Map<string, { kind: "PUT" | "COPY"; key: string; release: () => void }>();
+  const admissionWaiters = new Map<"PUT" | "COPY", (() => void)[]>();
+  const hold = (kind: "PUT" | "COPY", key: string, release: () => void) => {
+    const index = holds.indexOf(kind);
+    if (index < 0) { release(); return; }
+    holds.splice(index, 1);
+    const id = randomUUID();
+    active.set(id, { kind, key, release: () => { active.delete(id); release(); } });
+    for (const resolve of admissionWaiters.get(kind) ?? []) resolve();
+    admissionWaiters.delete(kind);
+  };
   const etag = (buf: Buffer) => `"${createHash("sha256").update(buf).digest("hex")}"`;
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", cfg.endpoint);
@@ -31,8 +50,8 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
         const sourceKey = decodeURIComponent(copySource).slice(`/${cfg.bucket}/`.length);
         const source = store.get(sourceKey);
         if (!source || copyMatch !== etag(source)) { res.writeHead(412); res.end(); return; }
-        store.set(key, Buffer.from(source));
-        res.writeHead(200, { etag: etag(source) }); res.end(); return;
+        hold("COPY", key, () => { store.set(key, Buffer.from(source)); res.writeHead(200, { etag: etag(source) }); res.end(); });
+        return;
       }
       const fullUrl = `${cfg.endpoint.replace(/\/$/, "")}${req.url}`;
       if (!verifyPresignedPut(cfg, fullUrl, key, Date.now())) {
@@ -44,9 +63,7 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
         const body = Buffer.concat(chunks);
-        store.set(key, body);
-        res.writeHead(200, { etag: etag(body) });
-        res.end();
+        hold("PUT", key, () => { store.set(key, body); res.writeHead(200, { etag: etag(body) }); res.end(); });
       });
       return;
     }
@@ -87,6 +104,14 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
           store.set(final, frozen);
           return { bytes: new Uint8Array(frozen), etag: etag(frozen), size: frozen.byteLength };
         },
+        operationLedger: {
+          holdNext: (kind) => { holds.push(kind); },
+          waitForAdmission: (kind) => active.size > 0 && [...active.values()].some((operation) => operation.kind === kind)
+            ? Promise.resolve()
+            : new Promise<void>((admitted) => admissionWaiters.set(kind, [...(admissionWaiters.get(kind) ?? []), admitted])),
+          active: () => [...active.values()].map(({ kind, key }) => ({ kind, key })),
+          releaseAll: () => { for (const operation of [...active.values()]) operation.release(); },
+        },
       });
     });
   });
@@ -120,7 +145,7 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
   const close = async () => {
     await runtime.$disconnect();
     await pool.end();
-    if (store) await store.server.close();
+    if (store) { store.operationLedger.releaseAll(); await store.server.close(); }
     await f.db.c.query("ROLLBACK"); await f.close();
     try { for (const r of roles) { await admin.query(`DROP OWNED BY "${r}"`); await admin.query(`DROP ROLE "${r}"`); } } finally { await admin.end(); }
   };
@@ -139,6 +164,7 @@ export async function photosFixture(options: PhotosFixtureOptions = {}) {
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),${entrySignatures.join(",")} TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION listing_photo_remove_enqueue_v1(uuid,uuid[]),listing_photo_reconcile_v1(uuid,uuid,uuid,jsonb),listing_photo_pending_retire_v1(uuid,uuid,bigint,uuid) TO "${role}"`);
+    await f.db.c.query(`GRANT EXECUTE ON FUNCTION retention_authorize_object_cleanup_v2(uuid,uuid,bigint),retention_finish_pending_upload_cleanup_verified_v1(uuid,uuid,bigint) TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "Session","User","AuthToken","Variant","Printing","Card","VariantPolicy","KeepOverride","Listing","ListingPhoto","StockVersion","MutationPrincipal","MutationReceipt","Reservation","ReservationAllocation","Lot","PricePoint" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "MutationReceipt","ListingPhoto" TO "${role}"`);
     await f.db.c.query(`GRANT UPDATE ON "Listing","StockVersion","ListingPhoto" TO "${role}"`);

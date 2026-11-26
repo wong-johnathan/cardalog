@@ -103,6 +103,16 @@ export type RetentionInventoryItem=Readonly<{
  status:'UNKNOWN'|'PRESENT'|'DELETED'|'QUARANTINED';fence:string;
 }>;
 export type RetainedCiphertext=Readonly<{subject_id:string;opaque_evidence_id:string;key_ref:string;ciphertext:string;purge_at:string}>;
+export type ObjectCleanupAuthorization=Readonly<{opaque_ref:string;cleanup_class:'EXISTING_OBJECT';not_before:null}>|Readonly<{opaque_ref:string;cleanup_class:'PENDING_UPLOAD';not_before:string}>;
+const authorityTimestamp=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+function parseObjectCleanupAuthorization(value:unknown):ObjectCleanupAuthorization {
+ if(typeof value!=='object'||value===null||Array.isArray(value)) throw new Error('INVALID_CLEANUP_AUTHORIZATION');
+ const row=value as Record<string,unknown>;
+ if(Object.keys(row).length!==3||!Object.hasOwn(row,'opaque_ref')||!Object.hasOwn(row,'cleanup_class')||!Object.hasOwn(row,'not_before')||typeof row.opaque_ref!=='string'||!row.opaque_ref) throw new Error('INVALID_CLEANUP_AUTHORIZATION');
+ if(row.cleanup_class==='EXISTING_OBJECT'&&row.not_before===null) return {opaque_ref:row.opaque_ref,cleanup_class:row.cleanup_class,not_before:null};
+ if(row.cleanup_class==='PENDING_UPLOAD'&&authorityTimestamp(row.not_before)) return {opaque_ref:row.opaque_ref,cleanup_class:row.cleanup_class,not_before:row.not_before};
+ throw new Error('INVALID_CLEANUP_AUTHORIZATION');
+}
 // g02-key-access-r1: admission is a NEW current-clock decision on every read.
 // A previously admitted/buffered ciphertext can arrive after purge_at; it carries
 // no key/plaintext or reusable permission. key_ref is an opaque identifier only.
@@ -147,6 +157,12 @@ export class PgRetentionRepository {
   return this.call('SELECT retention_replay_object_cleanup_v1($1::uuid,$2::bigint,$3::uuid,$4::text) result',[input.id,input.expected_fence,input.request_id,input.reason]);
  }
  async authorizeObjectCleanup(job:Readonly<{id:string;run_id:string;fence:string}>):Promise<string> {const row=await this.call<string>('SELECT retention_authorize_object_cleanup_v1($1::uuid,$2::uuid,$3::bigint) result',[job.id,job.run_id,job.fence]);return row;}
+ async authorizeObjectCleanupV2(job:Readonly<{id:string;run_id:string;fence:string}>):Promise<ObjectCleanupAuthorization> {
+  return parseObjectCleanupAuthorization(await this.call<unknown>('SELECT retention_authorize_object_cleanup_v2($1::uuid,$2::uuid,$3::bigint) result',[job.id,job.run_id,job.fence]));
+ }
+ async finishPendingUploadCleanup(job:Readonly<{id:string;run_id:string;fence:string}>):Promise<void> {
+  await this.primary.query('SELECT retention_finish_pending_upload_cleanup_verified_v1($1::uuid,$2::uuid,$3::bigint)',[job.id,job.run_id,job.fence]);
+ }
  async finishCleanup(job:Readonly<{id:string;run_id:string;fence:string;kind?:string}>,success:boolean,code:'TRANSIENT'|'UNAVAILABLE'|'INVARIANT_FAILURE'|null=null):Promise<void> {
   if(success && job.kind==='OBJECT') await this.primary.query('SELECT retention_finish_object_cleanup_verified_v1($1::uuid,$2::uuid,$3::bigint)',[job.id,job.run_id,job.fence]);
   else await this.primary.query('SELECT retention_finish_cleanup_v1($1::uuid,$2::uuid,$3::bigint,$4::boolean,$5::text)',[job.id,job.run_id,job.fence,success,code]);

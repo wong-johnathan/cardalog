@@ -115,7 +115,7 @@ test("authorization refusal has zero external effects and invalid receipt cannot
     };
     const denied = {
       claimCleanup: repository.claimCleanup.bind(repository),
-      authorizeObjectCleanup: async () => { throw new Error("FORGED_AUTHORIZATION"); },
+      authorizeObjectCleanupV2: async () => { throw new Error("FORGED_AUTHORIZATION"); },
       finishCleanup: repository.finishCleanup.bind(repository),
     };
     expect(await runPhysicalCleanupBatch(denied, backend, 1, options)).toMatchObject({ claimed: 1, completed: 0, failed: 1 });
@@ -136,7 +136,8 @@ test("lost finish acknowledgement preserves committed DONE and cannot cause dupl
     let drop = true;
     const ackDroppingRepository = {
       claimCleanup: repository.claimCleanup.bind(repository),
-      authorizeObjectCleanup: repository.authorizeObjectCleanup.bind(repository),
+      authorizeObjectCleanupV2: repository.authorizeObjectCleanupV2.bind(repository),
+      finishPendingUploadCleanup: repository.finishPendingUploadCleanup.bind(repository),
       finishCleanup: async (...args: Parameters<PgRetentionRepository["finishCleanup"]>) => {
         await repository.finishCleanup(...args);
         if (drop) { drop = false; throw new Error("INJECTED_FINISH_ACK_LOSS"); }
