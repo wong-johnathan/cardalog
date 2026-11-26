@@ -47,9 +47,36 @@ test('inventory cannot seal a partial registered set while external manifest con
 });
 test('cleanup authenticates exact receipt; foreign ref quarantines without logging error payload',async()=>{
  const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:3};const finishCleanup=vi.fn(async()=>{});
- const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove:async(_:unknown,nonce:string)=>({id:'job',kind:'OBJECT',opaque_ref:'foreign',nonce,deleted:true as const,observed_at:now,proof:'NON-SECURITY'}),verify:async()=>true};
- expect(await runPhysicalCleanupBatch({claimCleanup:async()=>[cleanup],finishCleanup},backend,1,options)).toMatchObject({completed:0,failed:1});
+ const remove=vi.fn(async(_:unknown,nonce:string)=>({id:'job',kind:'OBJECT',opaque_ref:'foreign',nonce,deleted:true as const,observed_at:now,proof:'NON-SECURITY'}));
+ const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove,verify:async()=>true};
+ const authorizeObjectCleanupV2=vi.fn(async()=>({opaque_ref:'opaque',cleanup_class:'EXISTING_OBJECT' as const,not_before:null}));
+ expect(await runPhysicalCleanupBatch({claimCleanup:async()=>[cleanup],authorizeObjectCleanupV2,finishCleanup},backend,1,options)).toMatchObject({completed:0,failed:1});
+ expect(remove).toHaveBeenCalledOnce();
  expect(finishCleanup).toHaveBeenCalledWith(cleanup,false,'INVARIANT_FAILURE');
+});
+test('valid unmarked cleanup retains the legacy verified finish path',async()=>{
+ const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};const finishCleanup=vi.fn(async()=>{});
+ const remove=vi.fn(async(_:unknown,nonce:string)=>({id:'job',kind:'OBJECT',opaque_ref:'opaque',nonce,deleted:true as const,observed_at:now,proof:'NON-SECURITY'}));
+ const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove,verify:async()=>true};
+ const repository={claimCleanup:async()=>[cleanup],authorizeObjectCleanupV2:async()=>({opaque_ref:'opaque',cleanup_class:'EXISTING_OBJECT' as const,not_before:null}),finishCleanup};
+ expect(await runPhysicalCleanupBatch(repository,backend,1,options)).toMatchObject({completed:1,failed:0});
+ expect(remove).toHaveBeenCalledOnce();expect(finishCleanup).toHaveBeenCalledWith(cleanup,true);
+});
+test.each([
+ ['absence predates writer closure',false,true],
+ ['absence becomes stale while its verifier is awaited',true,false],
+] as const)('marked pending cleanup rejects %s',async(_name,delayVerification,absenceBeforeClosure)=>{
+ let clock='2026-01-01T00:00:20.000Z';
+ const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};
+ const finishPendingUploadCleanup=vi.fn(async()=>{}),finishCleanup=vi.fn(async()=>{});
+ const repository={claimCleanup:async()=>[cleanup],authorizeObjectCleanupV2:async()=>({opaque_ref:'opaque',cleanup_class:'PENDING_UPLOAD' as const,not_before:'2025-12-31T23:59:59.000Z'}),finishPendingUploadCleanup,finishCleanup};
+ const backend={evidence:'NON_SECURITY_TEST_DOUBLE' as const,readiness:async()=>true,remove:vi.fn(),verify:vi.fn(),
+  closeWriters:async(_:unknown,nonce:string)=>({id:'job',opaque_ref:'opaque',generation:'mapping-v1',nonce,closed_at:'2026-01-01T00:00:10.000Z',contract:'WRITERS_CLOSED' as const,proof:'SYNTHETIC'}),
+  verifyWritersClosed:async()=>true,
+  removePending:async(_:unknown,nonce:string,_closure:unknown,reauthorize:()=>Promise<void>)=>{await reauthorize();return {id:'job',kind:'OBJECT',opaque_ref:'opaque',generation:'mapping-v1',nonce,deleted:true as const,observed_at:absenceBeforeClosure?'2026-01-01T00:00:09.000Z':'2026-01-01T00:00:20.000Z',contract:'COMPLETE_ABSENCE' as const,proof:'SYNTHETIC'};},
+  verifyCompleteAbsence:async()=>{if(delayVerification)clock='2026-01-01T00:00:51.000Z';return true;}};
+ expect(await runPhysicalCleanupBatch(repository,backend as never,1,{allowNonSecurity:true,now:()=>clock})).toMatchObject({completed:0,failed:1});
+ expect(finishPendingUploadCleanup).not.toHaveBeenCalled();
 });
 test('marked pending cleanup requires typed writer closure and complete absence before pending finish',async()=>{
  const cleanup={id:'job',run_id:'run',fence:'3',kind:'OBJECT',opaque_ref:'opaque',attempts:1};

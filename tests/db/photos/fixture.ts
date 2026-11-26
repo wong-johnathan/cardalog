@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { AddressInfo } from "node:net";
 import pg from "pg";
@@ -16,6 +16,12 @@ export type SyntheticOperationLedger = Readonly<{
   holdNext: (kind: "PUT" | "COPY") => void;
   waitForAdmission: (kind: "PUT" | "COPY") => Promise<void>;
   active: () => readonly Readonly<{ kind: "PUT" | "COPY"; key: string }>[];
+  admissions: () => readonly Readonly<{ kind: "PUT" | "COPY"; key: string; state: "ACTIVE" | "COMPLETED" }>[];
+  mapGeneration: (handle: string, generation: string, keys: readonly string[]) => void;
+  closeGeneration: (handle: string, generation: string, nonce: string) => Readonly<{ closed_at: string; proof: string }>;
+  verifyClosure: (handle: string, generation: string, nonce: string, closedAt: string, proof: string) => boolean;
+  completeAbsence: (handle: string, generation: string, nonce: string, closedAt: string) => Readonly<{ observed_at: string; proof: string }>;
+  verifyAbsence: (handle: string, generation: string, nonce: string, closedAt: string, observedAt: string, proof: string) => boolean;
   releaseAll: () => void;
 }>;
 
@@ -29,15 +35,33 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
   const deleted: string[] = [];
   const holds: ("PUT" | "COPY")[] = [];
   const active = new Map<string, { kind: "PUT" | "COPY"; key: string; release: () => void }>();
+  const admissions: { kind: "PUT" | "COPY"; key: string; state: "ACTIVE" | "COMPLETED" }[] = [];
   const admissionWaiters = new Map<"PUT" | "COPY", (() => void)[]>();
-  const hold = (kind: "PUT" | "COPY", key: string, release: () => void) => {
+  const generations = new Map<string, { handle: string; generation: string; keys: Set<string>; closedAt?: string }>();
+  const proofKey = randomBytes(32);
+  const generationId = (handle: string, generation: string) => `${handle}\0${generation}`;
+  const sign = (...parts: string[]) => createHmac("sha256", proofKey).update(parts.join("\0")).digest("hex");
+  const isClosed = (key: string) => [...generations.values()].some((generation) => generation.closedAt && generation.keys.has(key));
+  const begin = (kind: "PUT" | "COPY", key: string) => {
+    if (isClosed(key)) return null;
     const index = holds.indexOf(kind);
-    if (index < 0) { release(); return; }
-    holds.splice(index, 1);
+    const held = index >= 0;
+    if (held) holds.splice(index, 1);
     const id = randomUUID();
-    active.set(id, { kind, key, release: () => { active.delete(id); release(); } });
+    const record: { kind: "PUT" | "COPY"; key: string; state: "ACTIVE" | "COMPLETED" } = { kind, key, state: "ACTIVE" };
+    admissions.push(record);
+    let work: (() => void) | undefined, releaseRequested = !held;
+    const release = () => {
+      releaseRequested = true;
+      if (!work) return;
+      active.delete(id);
+      record.state = "COMPLETED";
+      const execute = work; work = undefined; execute();
+    };
+    active.set(id, { kind, key, release });
     for (const resolve of admissionWaiters.get(kind) ?? []) resolve();
     admissionWaiters.delete(kind);
+    return (complete: () => void) => { work = complete; if (releaseRequested) release(); };
   };
   const etag = (buf: Buffer) => `"${createHash("sha256").update(buf).digest("hex")}"`;
   const server = createServer((req, res) => {
@@ -50,7 +74,9 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
         const sourceKey = decodeURIComponent(copySource).slice(`/${cfg.bucket}/`.length);
         const source = store.get(sourceKey);
         if (!source || copyMatch !== etag(source)) { res.writeHead(412); res.end(); return; }
-        hold("COPY", key, () => { store.set(key, Buffer.from(source)); res.writeHead(200, { etag: etag(source) }); res.end(); });
+        const finish = begin("COPY", key);
+        if (!finish) { res.writeHead(409); res.end("GenerationClosed"); return; }
+        finish(() => { store.set(key, Buffer.from(source)); res.writeHead(200, { etag: etag(source) }); res.end(); });
         return;
       }
       const fullUrl = `${cfg.endpoint.replace(/\/$/, "")}${req.url}`;
@@ -59,11 +85,13 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
         res.end("SignatureDoesNotMatch");
         return;
       }
+      const finish = begin("PUT", key);
+      if (!finish) { res.writeHead(409); res.end("GenerationClosed"); return; }
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
         const body = Buffer.concat(chunks);
-        hold("PUT", key, () => { store.set(key, body); res.writeHead(200, { etag: etag(body) }); res.end(); });
+        finish(() => { store.set(key, body); res.writeHead(200, { etag: etag(body) }); res.end(); });
       });
       return;
     }
@@ -110,6 +138,34 @@ function startObjectStore(cfg: { endpoint: string; region: string; bucket: strin
             ? Promise.resolve()
             : new Promise<void>((admitted) => admissionWaiters.set(kind, [...(admissionWaiters.get(kind) ?? []), admitted])),
           active: () => [...active.values()].map(({ kind, key }) => ({ kind, key })),
+          admissions: () => admissions.map(({ kind, key, state }) => ({ kind, key, state })),
+          mapGeneration: (handle, generation, keys) => {
+            const id = generationId(handle, generation);
+            const prior = generations.get(id);
+            if (prior?.closedAt) throw new Error("SYNTHETIC_GENERATION_ALREADY_CLOSED");
+            generations.set(id, { handle, generation, keys: new Set(keys) });
+          },
+          closeGeneration: (handle, generation, nonce) => {
+            const mapped = generations.get(generationId(handle, generation));
+            if (!mapped || mapped.keys.size === 0) throw new Error("SYNTHETIC_GENERATION_UNKNOWN");
+            if ([...active.values()].some((operation) => mapped.keys.has(operation.key))) throw new Error("SYNTHETIC_WRITER_STILL_ADMITTED");
+            const closedAt = mapped.closedAt ?? new Date().toISOString(); mapped.closedAt = closedAt;
+            return { closed_at: closedAt, proof: sign("WRITERS_CLOSED", handle, generation, nonce, closedAt) };
+          },
+          verifyClosure: (handle, generation, nonce, closedAt, proof) => {
+            const mapped = generations.get(generationId(handle, generation));
+            return mapped?.closedAt === closedAt && proof === sign("WRITERS_CLOSED", handle, generation, nonce, closedAt);
+          },
+          completeAbsence: (handle, generation, nonce, closedAt) => {
+            const mapped = generations.get(generationId(handle, generation));
+            if (!mapped || mapped.closedAt !== closedAt || [...mapped.keys].some((key) => store.has(key))) throw new Error("SYNTHETIC_INVENTORY_NOT_ABSENT");
+            const observedAt = new Date().toISOString();
+            return { observed_at: observedAt, proof: sign("COMPLETE_ABSENCE", handle, generation, nonce, closedAt, observedAt) };
+          },
+          verifyAbsence: (handle, generation, nonce, closedAt, observedAt, proof) => {
+            const mapped = generations.get(generationId(handle, generation));
+            return mapped?.closedAt === closedAt && [...mapped.keys].every((key) => !store.has(key)) && proof === sign("COMPLETE_ABSENCE", handle, generation, nonce, closedAt, observedAt);
+          },
           releaseAll: () => { for (const operation of [...active.values()]) operation.release(); },
         },
       });

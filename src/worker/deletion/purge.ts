@@ -44,13 +44,17 @@ async function runPhysicalCleanupJobs(repository:CleanupRepository,
     const closure=validateWriterClosure(await pending.closeWriters(job,closureNonce),job,closureNonce);
     fresh(closure.closed_at,options);
     if(await pending.verifyWritersClosed(closure,job,closureNonce)!==true) throw new PendingCleanupFailure('UNAVAILABLE','WRITER_CLOSURE_UNVERIFIED');
+    fresh(closure.closed_at,options);
     await reauthorize(repository,job,authorization);
+    fresh(closure.closed_at,options);
     const nonce=randomUUID();let deleteAuthorizations=0;
     const receipt=validateCompleteAbsence(await pending.removePending(job,nonce,closure,async()=>{await reauthorize(repository,job,authorization);deleteAuthorizations++;}),job,nonce,closure);
     if(deleteAuthorizations<1) throw new PendingCleanupFailure('INVARIANT_FAILURE','DELETE_REAUTHORIZATION_MISSING');
     fresh(receipt.observed_at,options);
     if(await pending.verifyCompleteAbsence(receipt,job,nonce,closure)!==true) throw new PendingCleanupFailure('UNAVAILABLE','COMPLETE_ABSENCE_UNVERIFIED');
+    fresh(receipt.observed_at,options);
     await reauthorize(repository,job,authorization);
+    fresh(receipt.observed_at,options);
     await repository.finishPendingUploadCleanup(job);completed++;continue;
    }
    const nonce=randomUUID();const receipt=await backend.remove(job,nonce);

@@ -58,5 +58,8 @@ export function validateCompleteAbsence(value:unknown,job:PendingCleanupJob,nonc
  if(!record(value)||!exact(value,['id','kind','opaque_ref','generation','nonce','deleted','observed_at','contract','proof'])||
   value.id!==job.id||value.kind!==job.kind||value.opaque_ref!==job.opaque_ref||value.generation!==closure.generation||value.nonce!==nonce||
   value.deleted!==true||value.contract!=='COMPLETE_ABSENCE'||!timestamp(value.observed_at)||!text(value.proof)) throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_COMPLETE_ABSENCE');
+ let observed:bigint,closed:bigint;
+ try {observed=BigInt(Date.parse(value.observed_at))*1000n;closed=BigInt(Date.parse(closure.closed_at))*1000n;} catch {throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_COMPLETE_ABSENCE');}
+ if(observed<closed) throw new PendingCleanupFailure('INVARIANT_FAILURE','INVALID_COMPLETE_ABSENCE');
  return value as CompleteAbsenceEvidence;
 }

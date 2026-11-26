@@ -27,6 +27,9 @@ test("genuine 600-second boundary retains an admitted PUT until writer drain the
     const upload = heldPut(pending.upload_url,Buffer.from(bytes));
     await f.store.operationLedger.waitForAdmission("PUT");
     expect(f.store.operationLedger.active()).toEqual([{ kind: "PUT", key: expect.any(String) }]);
+    const stagingKey = f.store.operationLedger.active()[0]!.key;
+    const generation = "synthetic-map-v1";
+    f.store.operationLedger.mapGeneration(pending.photo_id, generation, [stagingKey]);
 
     await f.service.abandon({ listing_id: f.ids.listing, photo_id: pending.photo_id, expected_version: 0,
       confirmation: "ABANDON_UNFINISHED_UPLOAD", idempotency_key: randomUUID() });
@@ -49,18 +52,24 @@ test("genuine 600-second boundary retains an admitted PUT until writer drain the
       remove: async () => { throw new Error("LEGACY_REMOVE_MUST_NOT_RUN"); }, verify: async () => false,
       closeWriters: async (job, nonce) => {
         closureAttempts += 1;
-        if (f.store.operationLedger.active().some((operation) => operation.key)) throw new PendingCleanupFailure("UNAVAILABLE", "SYNTHETIC_WRITER_STILL_ADMITTED");
-        return { id: job.id, opaque_ref: job.opaque_ref, generation: "synthetic-map-v1", nonce,
-          closed_at: new Date().toISOString(), contract: "WRITERS_CLOSED", proof: "SYNTHETIC_LEDGER_DRAINED" };
+        let evidence: ReturnType<typeof f.store.operationLedger.closeGeneration>;
+        try { evidence = f.store.operationLedger.closeGeneration(job.opaque_ref, generation, nonce); }
+        catch { throw new PendingCleanupFailure("UNAVAILABLE", "SYNTHETIC_WRITER_STILL_ADMITTED"); }
+        return { id: job.id, opaque_ref: job.opaque_ref, generation, nonce,
+          closed_at: evidence.closed_at, contract: "WRITERS_CLOSED", proof: evidence.proof };
       },
-      verifyWritersClosed: async () => f.store.operationLedger.active().length === 0,
+      verifyWritersClosed: async (closure, job, nonce) => f.store.operationLedger.verifyClosure(job.opaque_ref, closure.generation, nonce, closure.closed_at, closure.proof),
       removePending: async (job, nonce, closure, reauthorize) => {
         await reauthorize();
-        for (const key of f.store.keys()) await fetch(`${f.store.endpoint}/${f.s3.bucket}/${key}`, { method: "DELETE" });
+        const denied = await fetch(pending.upload_url, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: Buffer.from(bytes) });
+        if (denied.status !== 403 && denied.status !== 409) throw new Error("SYNTHETIC_FUTURE_WRITE_ADMITTED");
+        await reauthorize();
+        await fetch(`${f.store.endpoint}/${f.s3.bucket}/${stagingKey}`, { method: "DELETE" });
+        const evidence = f.store.operationLedger.completeAbsence(job.opaque_ref, closure.generation, nonce, closure.closed_at);
         return { id: job.id, kind: job.kind, opaque_ref: job.opaque_ref, generation: closure.generation, nonce,
-          deleted: true, observed_at: new Date().toISOString(), contract: "COMPLETE_ABSENCE", proof: "SYNTHETIC_ALL_KEYS_ABSENT" };
+          deleted: true, observed_at: evidence.observed_at, contract: "COMPLETE_ABSENCE", proof: evidence.proof };
       },
-      verifyCompleteAbsence: async () => f.store.keys().length === 0,
+      verifyCompleteAbsence: async (absence, job, nonce, closure) => f.store.operationLedger.verifyAbsence(job.opaque_ref, closure.generation, nonce, closure.closed_at, absence.observed_at, absence.proof),
     };
     const options = { allowNonSecurity: true, now: () => new Date().toISOString() } as const;
     expect(await runPhysicalCleanupBatch(repository, backend, 1, options)).toMatchObject({ claimed: 1, completed: 0, failed: 1 });
@@ -70,9 +79,11 @@ test("genuine 600-second boundary retains an admitted PUT until writer drain the
     f.store.operationLedger.releaseAll();
     expect(await upload).toBe(200);
     expect(f.store.keys()).toHaveLength(1);
-    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" DISABLE TRIGGER guard_admit');
-    await f.db.c.query(`UPDATE "PhysicalCleanupQueue" SET next_attempt=clock_timestamp()-interval '1 second' WHERE opaque_ref=$1`, [pending.photo_id]);
-    await f.db.c.query('ALTER TABLE "PhysicalCleanupQueue" ENABLE TRIGGER guard_admit');
+    const retry = (await f.db.c.query<{ remaining_ms:string; fence:string; attempts:number }>(`SELECT
+      greatest(0,ceil(extract(epoch FROM (next_attempt-clock_timestamp()))*1000))::bigint::text remaining_ms,
+      fence::text,attempts FROM "PhysicalCleanupQueue" WHERE opaque_ref=$1`, [pending.photo_id])).rows[0]!;
+    expect(retry).toMatchObject({ fence: "1", attempts: 1 });
+    await pause(Number(retry.remaining_ms) + 25);
     expect(await runPhysicalCleanupBatch(repository, backend, 1, options)).toMatchObject({ claimed: 1, completed: 1, failed: 0 });
     expect(closureAttempts).toBe(2);
     expect(f.store.keys()).toEqual([]);
@@ -81,4 +92,4 @@ test("genuine 600-second boundary retains an admitted PUT until writer drain the
       WHERE q.opaque_ref=$1 GROUP BY q.id`, [pending.photo_id])).rows)
       .toEqual([{ state: "DONE", attempts: 2, evidence: 1 }]);
   } finally { await f.close(); }
-}, 660_000);
+}, 780_000);
