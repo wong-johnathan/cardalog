@@ -141,8 +141,11 @@ host; network exposure/firewall changes require separate operator authority.
 Session cookies remain HttpOnly, SameSite=Lax and Secure. Modern Chromium's
 localhost secure-context exception is used for the HTTP PoC; use the documented
 localhost address. LAN HTTP is not supported. Never globally remove Secure or
-trust arbitrary X-Forwarded-Host/Proto. Auth uses the accepted exact configured
-origin plus received Host check. Other existing app surfaces may have additional
+trust arbitrary X-Forwarded-Host/Proto. Auth, inventory mutations and listings use
+the accepted exact configured origin plus received Host check, not the internal
+Next request URL's origin. Missing/invalid trusted-origin configuration fails
+closed for inventory writes; preserve the browser-facing Host through the proxy.
+Other existing app surfaces may have additional
 HTTPS integration gaps; this PoC is not full reverse-proxy acceptance.
 
 ## Backup and explicit wipe
@@ -187,3 +190,13 @@ Local developer checks: `node scripts/poc/local-db.mjs`, `pnpm test`, `pnpm lint
 The implementation host has no usable Docker daemon; Docker/image/full-stack
 runtime acceptance remains NOT TESTED locally and pending exact-SHA hosted CI
 plus independent verification. No publication authority belongs to the author.
+
+The disposable local DB probe uses the real admin deployment provisioner and
+restricted web/worker logins across all 28 migrations. In addition to guarded
+auth and worker/idempotence checks, it exercises internal-URL inventory ADD,
+KEEP and listing CREATE using a real registered/verified session and synthetic
+worker catalogue. It checks persisted stock/receipts and rejects foreign Origin,
+Host, cross-site, anonymous and raw unguarded writes. It grants no fixture
+privileges. This direct-handler proof is NOT built browser, private object
+storage, SMTP or restart-persistence acceptance; the hosted journey retains all
+those gates.

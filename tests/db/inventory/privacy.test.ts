@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { InventoryService } from "../../../src/server/inventory/service";
 import { handleInventoryRequest, type InventoryAction } from "../../../src/server/inventory/http";
 import { resolveInventoryActor } from "../../../src/server/inventory/runtime";
 import { inventoryFixture } from "./fixture";
+
+beforeEach(() => vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "https://cardalog.test"));
+afterEach(() => vi.unstubAllEnvs());
 
 function request(path: string, token?: string, body?: unknown) {
   return new Request(`https://cardalog.test/api/collection/${path}`, { method: body === undefined ? "GET" : "POST", headers: { origin: "https://cardalog.test", "content-type": "application/json", ...(token ? { cookie: `cardalog_session=${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

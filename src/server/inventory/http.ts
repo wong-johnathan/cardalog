@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { AddLotRequestSchema, KeepRequestSchema, InventoryPreviewRequestSchema, InventoryCommitRequestSchema, CorrectCostRequestSchema } from "../../contracts/inventory";
 import { IdSchema } from "../../contracts/common";
 import type { InventoryService } from "./service";
+import { isSameOriginMutation } from "../http/same-origin";
 
 export type InventoryAction = "READ" | "ADD" | "KEEP" | "PREVIEW" | "REMOVE" | "TRIM" | "RECLASSIFY" | "COST_PREVIEW" | "COST";
 export type InventoryHttpDependencies = { resolve: (request: Request) => Promise<InventoryService | null> };
@@ -14,8 +15,7 @@ const failure = (status: number, code: string) => response(status, { ok: false, 
 export async function handleInventoryRequest(request: Request, action: InventoryAction, deps: InventoryHttpDependencies): Promise<Response> {
   try {
     if (request.method !== "GET") {
-      const origin = request.headers.get("origin");
-      if (!origin || origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") return failure(403, "FORBIDDEN");
+      if (!isSameOriginMutation(request)) return failure(403, "FORBIDDEN");
     }
     const service = await deps.resolve(request);
     if (!service) return failure(401, "UNAUTHENTICATED");
