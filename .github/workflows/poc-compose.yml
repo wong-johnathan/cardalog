@@ -1,0 +1,44 @@
+name: PoC Compose smoke (no publication)
+on:
+  push:
+    branches: [cardalog/poc-compose-password]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: poc-compose-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      COMPOSE_PROJECT_NAME: cardalog-poc-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+      POC_SMOKE_DISPOSABLE: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.5.1
+      - name: Install exact locked tooling
+        run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+      - name: Install CI-only browser
+        run: node_modules/.bin/playwright install --with-deps chromium
+      - name: Generate private disposable deployment secrets and explicit authored demo
+        run: node scripts/poc/setup.mjs --demo
+      - name: Actual image, stack and browser smoke
+        run: node scripts/poc/smoke.mjs
+      - name: Always tear down this job's unique disposable stack
+        if: always()
+        run: docker compose -f docker-compose.yml --project-name "$COMPOSE_PROJECT_NAME" down --volumes --remove-orphans --timeout 20
+      - name: Sanitized evidence only (never .env, traces or message bodies)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: poc-compose-${{ github.sha }}
+          path: .verification/poc/compose-execution.json
+          if-no-files-found: warn
+          retention-days: 7

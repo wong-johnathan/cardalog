@@ -46,7 +46,9 @@ export type AuthServiceDeps = Readonly<{
   db: TransactionalQueryable;
   config: PasswordAuthConfig;
   now?: () => Date;
+  deliver?: (mail: AuthMail) => Promise<void>;
 }>;
+export type AuthMail = Readonly<{ to: string; kind: 'VERIFY' | 'RESET'; token: string }>;
 
 export type RegisterResult = Readonly<{
   user_id: string;
@@ -72,11 +74,13 @@ export class AuthService {
   readonly #db: TransactionalQueryable;
   readonly #config: PasswordAuthConfig;
   readonly #now: () => Date;
+  readonly #deliver: ((mail: AuthMail) => Promise<void>) | undefined;
 
   constructor(deps: AuthServiceDeps) {
     this.#db = deps.db;
     this.#config = deps.config;
     this.#now = deps.now ?? (() => new Date());
+    this.#deliver = deps.deliver;
   }
 
   #passwordGate(): void {
@@ -92,6 +96,9 @@ export class AuthService {
   async register(input: RegistrationInput, options: RegistrationOptions): Promise<RegisterResult> {
     if (input.provider === "password") this.#passwordGate();
     const result = await registerUser(this.#db, input, { ...options, now: this.#now() });
+    // Identity is committed: SMTP failure must not claim rollback or discard
+    // the new session. No tokens or recipient addresses in diagnostic logs.
+    if (input.provider === 'password' && input.email) await this.#send({to:normalizeAndValidateEmail(input.email),kind:'VERIFY',token:result.verify_token});
     return {
       user_id: result.user_id,
       session_token: result.session.token,
@@ -176,7 +183,8 @@ export class AuthService {
     if (!user) return;
 
     const tokenId = randomUUID();
-    const tokenHash = hashOpaqueToken(generateOpaqueToken());
+    const token = generateOpaqueToken();
+    const tokenHash = hashOpaqueToken(token);
     const expiresAt = new Date(this.#now().getTime() + RESET_TOKEN_TTL_MS);
     const receiptId = randomUUID();
     await runAuthMutation(this.#db, {
@@ -196,6 +204,13 @@ export class AuthService {
           [tokenId, user.id, tokenHash, expiresAt],
         ),
     });
+    await this.#send({to:normalized,kind:'RESET',token});
+  }
+
+  async #send(mail: AuthMail): Promise<void> {
+    if (!this.#deliver) return;
+    try { await this.#deliver(mail); }
+    catch { console.warn('AUTH_MAIL_DELIVERY_FAILED: database outcome retained; check local mail service'); }
   }
 
   async resetConfirm(token: string, newPassword: string): Promise<void> {

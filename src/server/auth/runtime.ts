@@ -2,6 +2,7 @@ import "server-only";
 import { createDatabasePool } from "../db";
 import { readPasswordAuthConfig } from "./config";
 import { AuthService } from "./service";
+import { smtpDelivery } from "./smtp";
 import type { Pool } from "pg";
 import type { Queryable, TransactionalQueryable } from "./session";
 
@@ -50,7 +51,7 @@ export function getAuthService(): AuthService {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required to resolve the auth service");
   const pool = createDatabasePool(url);
-  service = new AuthService({ db: createPoolQueryable(pool), config: readPasswordAuthConfig() });
+  service = new AuthService({ db: createPoolQueryable(pool), config: readPasswordAuthConfig(), ...(process.env.AUTH_SMTP_HOST ? {deliver:smtpDelivery()} : {}) });
   return service;
 }
 

@@ -1,0 +1,116 @@
+name: cardalog-poc
+x-app: &app
+  image: cardalog-poc-app:local
+  build: .
+  init: true
+x-storage-env: &storage-env
+  OBJECT_STORAGE_ENDPOINT: http://storage:9000
+  OBJECT_STORAGE_PUBLIC_ENDPOINT: ${OBJECT_STORAGE_PUBLIC_ENDPOINT:?Run node scripts/poc/setup.mjs}
+  OBJECT_STORAGE_REGION: us-east-1
+  OBJECT_STORAGE_BUCKET: cardalog-poc-photos
+  OBJECT_STORAGE_ACCESS_KEY_ID: ${POC_STORAGE_ACCESS_KEY:?Run setup}
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: ${POC_STORAGE_SECRET_KEY:?Run setup}
+  CARDALOG_TRUSTED_ORIGIN: ${CARDALOG_TRUSTED_ORIGIN:?Run setup}
+services:
+  db:
+    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    environment:
+      POSTGRES_USER: cardalog_poc_admin
+      POSTGRES_PASSWORD: ${POC_ADMIN_PASSWORD:?Run setup}
+      POSTGRES_DB: cardalog_poc
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U cardalog_poc_admin -d cardalog_poc']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  storage:
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    command: [/data]
+    environment:
+      RUSTFS_ACCESS_KEY: ${POC_STORAGE_ACCESS_KEY:?Run setup}
+      RUSTFS_SECRET_KEY: ${POC_STORAGE_SECRET_KEY:?Run setup}
+      RUSTFS_ADDRESS: ':9000'
+      RUSTFS_CONSOLE_ENABLE: 'false'
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    volumes:
+      - photos-data:/data
+    ports:
+      - '127.0.0.1:9000:9000'
+    restart: unless-stopped
+  mailpit:
+    image: axllent/mailpit:v1.27.10@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: '100'
+    volumes:
+      - mail-data:/data
+    ports:
+      - '127.0.0.1:8025:8025'
+    restart: unless-stopped
+  init:
+    <<: *app
+    command: [node, --conditions=react-server, --import, tsx, ops/poc/init.ts]
+    environment:
+      POC_INIT_ADMIN: 'true'
+      PRISMA_DATABASE_URL: postgresql://cardalog_poc_admin:${POC_ADMIN_PASSWORD:?Run setup}@db:5432/cardalog_poc
+      POC_WEB_PASSWORD: ${POC_WEB_PASSWORD:?Run setup}
+      POC_WORKER_PASSWORD: ${POC_WORKER_PASSWORD:?Run setup}
+      POC_DEMO_CATALOGUE: ${POC_DEMO_CATALOGUE:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+  storage-init:
+    <<: *app
+    command: [node, --conditions=react-server, --import, tsx, ops/poc/storage-init.ts]
+    environment: *storage-env
+    depends_on:
+      storage:
+        condition: service_started
+    restart: 'no'
+  web:
+    <<: *app
+    environment:
+      <<: *storage-env
+      DATABASE_URL: postgresql://cardalog_poc_web:${POC_WEB_PASSWORD:?Run setup}@db:5432/cardalog_poc
+      AUTH_PASSWORD_ENABLED: 'true'
+      AUTH_GOOGLE_ENABLED: 'false'
+      POC_AUTH_RATE_LIMIT: 'true'
+      AUTH_SMTP_HOST: mailpit
+      AUTH_SMTP_PORT: '1025'
+      INVENTORY_PREVIEW_KEY: ${INVENTORY_PREVIEW_KEY:?Run setup}
+      LISTINGS_PREVIEW_KEY: ${LISTINGS_PREVIEW_KEY:?Run setup}
+      AI_MODE: simulation
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/auth/session').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  worker:
+    <<: *app
+    command: [node, --conditions=react-server, --import, tsx, src/worker/index.ts]
+    environment:
+      DATABASE_URL: postgresql://cardalog_poc_worker:${POC_WORKER_PASSWORD:?Run setup}@db:5432/cardalog_poc
+      POC_DEMO_CATALOGUE: ${POC_DEMO_CATALOGUE:-false}
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 20s
+volumes:
+  postgres-data:
+  photos-data:
+  mail-data:

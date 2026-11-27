@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import type { HandlerResponse, HandlerContext } from "./http";
 import type { AuthService } from "./service";
 import { CSRF_HEADER_NAME } from "./csrf";
+import { isSameOriginMutation } from "../http/same-origin";
 
 // Converts a plain handler result into a NextResponse. Kept separate so the
 // handler logic stays framework-free and directly testable.
@@ -29,6 +30,10 @@ export function contextFromRequest(service: AuthService, request: NextRequest): 
     secFetchSite: request.headers.get("sec-fetch-site"),
     contentType: request.headers.get("content-type"),
     csrfHeader: request.headers.get(CSRF_HEADER_NAME),
-    ownOrigin: new URL(request.url).origin,
+    // Reuse the accepted server-configured authority check behind Compose and
+    // HTTPS proxies; arbitrary forwarded scheme/host headers confer no trust.
+    ownOrigin: process.env.CARDALOG_TRUSTED_ORIGIN
+      ? (isSameOriginMutation(request) ? process.env.CARDALOG_TRUSTED_ORIGIN : null)
+      : new URL(request.url).origin,
   };
 }

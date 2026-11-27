@@ -311,7 +311,7 @@ export class PhotosService {
         };
         const finalizeToken = this.sign(token);
         const put = presignPut(
-          this.s3,
+          { ...this.s3, endpoint:this.s3.publicEndpoint ?? this.s3.endpoint },
           token.object_key,
           input.content_type,
           input.size_bytes,

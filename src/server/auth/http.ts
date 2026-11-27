@@ -12,6 +12,8 @@ import {
 } from "../../contracts/auth";
 import { AuthService } from "./service";
 import { AuthError } from "./errors";
+import { googleAuthEnabled } from "./config";
+import { allowPocAuthAttempt } from "./rate-limit";
 import { AuthorizationDenied } from "./authorize";
 import { REGISTRATION_COMMAND } from "./registration";
 import { SESSION_COOKIE_NAME, serializeSessionCookie, serializeSessionClearCookie, readSessionToken } from "./cookie";
@@ -92,6 +94,7 @@ function isJsonContentType(ctx: HandlerContext): boolean {
 function mutationGuard(ctx: HandlerContext, requestId: string): HandlerResponse | null {
   if (!originAllowed(ctx)) return errorResponse(403, "FORBIDDEN", requestId);
   if (!csrfTokenValid(readCsrfToken(ctx.cookieHeader), ctx.csrfHeader ?? null)) return errorResponse(403, "FORBIDDEN", requestId);
+  if (!allowPocAuthAttempt()) return errorResponse(429, "RATE_LIMITED", requestId);
   return null;
 }
 
@@ -223,6 +226,7 @@ export async function handleLogout(ctx: HandlerContext): Promise<HandlerResponse
 }
 
 export async function handleGoogleStart(): Promise<HandlerResponse> {
+  if (!googleAuthEnabled()) return errorResponse(403, "FORBIDDEN", randomUUID());
   // Local protocol stub only. No network, no live OAuth. Actual Google smoke
   // remains BLOCKED without an authorized client/environment.
   return ok(
@@ -240,6 +244,7 @@ export async function handleGoogleStart(): Promise<HandlerResponse> {
 }
 
 export async function handleGoogleCallback(): Promise<HandlerResponse> {
+  if (!googleAuthEnabled()) return errorResponse(403, "FORBIDDEN", randomUUID());
   return ok(
     200,
     {

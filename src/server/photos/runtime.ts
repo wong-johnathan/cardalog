@@ -5,7 +5,7 @@ import { readSessionToken } from "../auth/cookie";
 import { hashOpaqueToken } from "../auth/token";
 import { PhotosService, PHOTO_MAX_BYTES, type FetchedObject } from "./service";
 import { handlePhotosRequest, type PhotosAction } from "./http";
-import { presignConditionalCopy, type PresignConfig } from "./s3";
+import { presignConditionalCopy, presignOperation, type PresignConfig } from "./s3";
 import { handlePhotoRead } from "./read";
 
 let runtime: { db: PrismaClient; key: Buffer; s3: PresignConfig } | undefined;
@@ -23,7 +23,7 @@ export function getRuntime() {
   runtime = {
     db: new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) }),
     key: Buffer.from(secret, "hex"),
-    s3: { endpoint, region, bucket, accessKeyId, secretAccessKey },
+    s3: { endpoint, region, bucket, accessKeyId, secretAccessKey, ...(process.env.OBJECT_STORAGE_PUBLIC_ENDPOINT ? {publicEndpoint:process.env.OBJECT_STORAGE_PUBLIC_ENDPOINT} : {}) },
   };
   return runtime;
 }
@@ -31,8 +31,8 @@ export function getRuntime() {
 // Bounded streaming fetch: the object is read as a stream with a hard byte cap
 // (never a fully-buffered unbounded arrayBuffer). Returns the bytes, the
 // content-derived ETag (the storage-layer version binding), and the exact size.
-export async function fetchObject(endpoint: string, bucket: string, key: string): Promise<FetchedObject | null> {
-  const res = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${key}`);
+export async function fetchObject(endpoint: string, bucket: string, key: string, cfg?: PresignConfig): Promise<FetchedObject | null> {
+  const res = await fetch(cfg ? presignOperation(cfg,'GET',key) : `${endpoint.replace(/\/$/, "")}/${bucket}/${key}`, {signal:AbortSignal.timeout(10_000)});
   if (!res.ok) return null;
   const etag = res.headers.get("etag") ?? "";
   if (!res.body) {
@@ -59,14 +59,14 @@ export async function fetchObject(endpoint: string, bucket: string, key: string)
   return { bytes, etag, size: total };
 }
 
-async function deleteObject(endpoint: string, bucket: string, key: string): Promise<void> {
-  const res = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${key}`, { method: "DELETE" });
+async function deleteObject(endpoint: string, bucket: string, key: string, cfg?: PresignConfig): Promise<void> {
+  const res = await fetch(cfg ? presignOperation(cfg,'DELETE',key) : `${endpoint.replace(/\/$/, "")}/${bucket}/${key}`, { method: "DELETE",signal:AbortSignal.timeout(10_000) });
   if (!res.ok && res.status !== 404) throw new Error("DELETE_FAILED");
 }
 
-export async function probeObject(endpoint: string, bucket: string, key: string): Promise<"PRESENT_UNVERIFIED" | "MISSING" | "UNKNOWN"> {
+export async function probeObject(endpoint: string, bucket: string, key: string, cfg?: PresignConfig): Promise<"PRESENT_UNVERIFIED" | "MISSING" | "UNKNOWN"> {
   try {
-    const res = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${key}`, { method: "HEAD", signal: AbortSignal.timeout(3_000) });
+    const res = await fetch(cfg ? presignOperation(cfg,'HEAD',key) : `${endpoint.replace(/\/$/, "")}/${bucket}/${key}`, { method: "HEAD", signal: AbortSignal.timeout(3_000) });
     if (res.ok) return "PRESENT_UNVERIFIED";
     return res.status === 404 ? "MISSING" : "UNKNOWN";
   } catch { return "UNKNOWN"; }
@@ -77,13 +77,13 @@ async function promoteObject(cfg: PresignConfig, sourceKey: string, finalKey: st
   const copied = await fetch(copy.url, { method: "PUT", headers: copy.headers });
   if (!copied.ok) return null;
   try {
-    const frozen = await fetchObject(cfg.endpoint, cfg.bucket, finalKey);
+    const frozen = await fetchObject(cfg.endpoint, cfg.bucket, finalKey, cfg);
     if (frozen && frozen.etag === expectedEtag && frozen.size === expectedSize) return frozen;
   } catch {
     // Fall through to cleanup: a copied destination is never published unless
     // its provider facts can be verified against the conditionally read source.
   }
-  await deleteObject(cfg.endpoint, cfg.bucket, finalKey).catch(() => {});
+  await deleteObject(cfg.endpoint, cfg.bucket, finalKey, cfg).catch(() => {});
   return null;
 }
 
@@ -101,7 +101,7 @@ export function photosRoute(request: Request, action: PhotosAction) {
     if (!readSessionToken(req.headers.get("cookie"))) return null;
     const { db, key, s3 } = getRuntime();
     const actor = await resolvePhotosActor(db, req);
-    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k), (source, final, etag, size) => promoteObject(s3, source, final, etag, size), (k) => deleteObject(s3.endpoint, s3.bucket, k), (k) => probeObject(s3.endpoint, s3.bucket, k)) : null;
+    return actor ? new PhotosService(db, actor, key, s3, (k) => fetchObject(s3.endpoint, s3.bucket, k, s3), (source, final, etag, size) => promoteObject(s3, source, final, etag, size), (k) => deleteObject(s3.endpoint, s3.bucket, k, s3), (k) => probeObject(s3.endpoint, s3.bucket, k, s3)) : null;
   } });
 }
 
@@ -117,6 +117,6 @@ export function photoReadRoute(request: Request, photoId: string) {
       );
       return row ? { key: row.object_key, public: row.is_public, owner: row.is_owner } : null;
     },
-    fetch: async (objectKey) => (await fetchObject(s3.endpoint, s3.bucket, objectKey))?.bytes ?? null,
+    fetch: async (objectKey) => (await fetchObject(s3.endpoint, s3.bucket, objectKey, s3))?.bytes ?? null,
   });
 }
