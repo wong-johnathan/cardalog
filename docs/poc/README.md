@@ -91,6 +91,13 @@ origin, PUT/GET/HEAD and Content-Type, and exposes ETag. Final bytes are copied 
 a server-owned immutable key. A staging PUT can still be replayed until its
 capability expires; this is NOT proof of external writer closure. Physical
 cleanup, journal, key expiry and real-provider guarantees remain UNAVAILABLE.
+Owner-authorized pending-upload reconciliation observes the staging object, not
+the persisted final destination. `PRESENT_UNVERIFIED` means bytes were observed,
+not that MIME/size/finalize validation passed. Missing staging stays `MISSING`
+even if a final object exists; probe failure stays `UNKNOWN`, and no requested
+probe stays `UNOBSERVED`. Reconciliation creates no mutation receipt and refreshes
+the authorized projection after probing so finalize/abandon races do not revive
+a pending row. Storage keys and upload capabilities are not returned by it.
 This single-bucket PoC uses generated S3 administrator keys in the app, not a
 production least-privilege S3 IAM deployment. Database credentials ARE separate
 restricted logins. Do not reuse this storage instance for anything else.

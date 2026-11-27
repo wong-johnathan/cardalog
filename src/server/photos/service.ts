@@ -180,12 +180,14 @@ export class PhotosService {
     if (input.probe_photo_id === null) return initial;
     const key = await this.db.$transaction(async (tx) => {
       await this.authorize(tx);
-      const [row] = await tx.$queryRawUnsafe<{ object_key: string }[]>(
-        `SELECT p.object_key FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id
+      const [row] = await tx.$queryRawUnsafe<{ id: string; listing_id: string }[]>(
+        `SELECT p.id,p.listing_id FROM "ListingPhoto" p JOIN "Listing" l ON l.id=p.listing_id
          WHERE p.id=$1::uuid AND p.listing_id=$2::uuid AND l.seller_id=$3::uuid AND p.finalized_at IS NULL`,
         input.probe_photo_id, input.listing_id, this.actor.user_id,
       );
-      return row?.object_key ?? null;
+      // The persisted object_key is the final destination, not the pending
+      // upload. Derive staging only after authorizing this owner's pending row.
+      return row ? this.stagingKey(row.listing_id, row.id) : null;
     }, { isolationLevel: "RepeatableRead" });
     if (!key) return read();
     const observed = await this.probeObject(key).catch(() => "UNKNOWN" as const);
