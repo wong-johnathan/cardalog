@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { chromium } from '@playwright/test';
 import { mailToken } from './mail-token.mjs';
+import { apiData } from './api-response.mjs';
 
 // Real browser requests only: no interception, storageState, fixture session,
 // Cookie/Origin overrides or manually manufactured auth cookies.
@@ -13,10 +14,9 @@ export async function journey({query,restart,checkDeleted,origin='http://localho
     const result=await page.evaluate(async ({path,body,method})=>{
       const csrf=document.cookie.split(';').map(s=>s.trim()).find(s=>s.startsWith('cardalog_csrf='))?.split('=')[1];
       const response=await fetch(path,{method,headers:body===undefined?{}:{'Content-Type':'application/json',...(csrf?{'X-CSRF-Token':decodeURIComponent(csrf)}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
-      return {status:response.status,body:await response.json()};
+      return {status:response.status,text:await response.text()};
     },{path,body,method});
-    assert.ok(result.status<300 && result.body.ok,`${path}: HTTP ${result.status} ${result.body.error?.code??'unexpected response'}`);
-    return result.body.data;
+    return apiData(path,method,result);
   }
   async function token(subject) {
     for(let n=0;n<60;n++) {
@@ -59,7 +59,7 @@ export async function journey({query,restart,checkDeleted,origin='http://localho
     assert.equal(await query(`SELECT count(*) FROM cardalog_poc."PricePoint" WHERE value_cents IS NOT NULL`),'0');
     console.log('PASS real worker persisted synthetic checkpoint; no invented market price');
     await api('/api/collection/lots',{variant_id:variant,condition:'NM',quantity:2,expected_stock_version:0,idempotency_key:randomUUID()});
-    await api('/api/collection/keep',{variant_id:variant,keep:0,expected_stock_version:1,idempotency_key:randomUUID()});
+    await api('/api/collection/keep',{variant_id:variant,keep:0,expected_stock_version:1,idempotency_key:randomUUID()},'PUT');
     const listing=(await api('/api/listings',{variant_id:variant,condition:'NM',quantity:1,unit_price_cents:'100',expected_stock_version:2,idempotency_key:randomUUID(),note:'SYNTHETIC PoC browser fixture, not a market quote'})).current;
     assert.ok(listing.listing_id);
     // Authored one-pixel PNG, no external image/provider traffic.

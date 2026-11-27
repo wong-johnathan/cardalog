@@ -179,6 +179,14 @@ execution records are artifacts; .env, tokens, message bodies and browser traces
 are not uploaded. Legacy CI remains unchanged and may still fail open release
 gates (DB environment/load/security policy). PoC smoke success is not release CI.
 
+The browser journey uses the real route verbs (in particular KEEP is PUT,
+not POST); a unit invocation-contract check compares its calls with Next route
+exports so direct-handler tests cannot conceal a dispatch mismatch. Empty,
+non-JSON, malformed envelopes and unsuccessful JSON responses still fail smoke.
+API failure diagnostics contain only a known method, normalized route path and
+HTTP status, never raw bodies, server error codes, IDs, cookies or signed URLs.
+This harness check is not authenticated storage/persistence acceptance.
+
 On an authorized disposable Docker test host only (no existing .env):
 
     node scripts/poc/setup.mjs --demo
