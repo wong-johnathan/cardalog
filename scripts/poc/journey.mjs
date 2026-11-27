@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { chromium } from '@playwright/test';
+import { mailToken } from './mail-token.mjs';
 
 // Real browser requests only: no interception, storageState, fixture session,
 // Cookie/Origin overrides or manually manufactured auth cookies.
@@ -23,8 +24,9 @@ export async function journey({query,restart,checkDeleted,origin='http://localho
       const messages=await r.json();
       const found=messages.messages?.find(m=>m.Subject===subject&&m.To?.some(t=>t.Address===email));
       if(found) {
-        const full=await (await fetch(`${mailOrigin}/api/v1/message/${found.ID}`)).json();
-        const value=full.Text?.match(/\n\n([A-Za-z0-9_-]{32,})\n/)?.[1];assert.ok(value,'SMTP message missing opaque token');return value;
+        const detail=await fetch(`${mailOrigin}/api/v1/message/${found.ID}`);assert.ok(detail.ok,'Mailpit message API unavailable');
+        const full=await detail.json();
+        return mailToken(full.Text);
       }
       await new Promise(r=>setTimeout(r,500));
     }

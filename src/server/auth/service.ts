@@ -33,6 +33,7 @@ import {
   runAuthMutation,
 } from "./recipe";
 import type { SessionStatus, Preferences } from "../../contracts/auth";
+import { ResetMailSupervisor, type MailDelivery } from './reset-mail';
 
 // Application auth facade. Password-disable is enforced CENTRALLY here for the
 // entire password subtree (register/login/reset-request/reset-confirm/change):
@@ -46,7 +47,7 @@ export type AuthServiceDeps = Readonly<{
   db: TransactionalQueryable;
   config: PasswordAuthConfig;
   now?: () => Date;
-  deliver?: (mail: AuthMail) => Promise<void>;
+  deliver?: MailDelivery;
 }>;
 export type AuthMail = Readonly<{ to: string; kind: 'VERIFY' | 'RESET'; token: string }>;
 
@@ -75,12 +76,14 @@ export class AuthService {
   readonly #config: PasswordAuthConfig;
   readonly #now: () => Date;
   readonly #deliver: ((mail: AuthMail) => Promise<void>) | undefined;
+  readonly #resetMail: ResetMailSupervisor | undefined;
 
   constructor(deps: AuthServiceDeps) {
     this.#db = deps.db;
     this.#config = deps.config;
     this.#now = deps.now ?? (() => new Date());
     this.#deliver = deps.deliver;
+    this.#resetMail = deps.deliver ? new ResetMailSupervisor(deps.deliver) : undefined;
   }
 
   #passwordGate(): void {
@@ -175,8 +178,9 @@ export class AuthService {
 
   async resetRequest(email: string): Promise<void> {
     this.#passwordGate();
-    // Only issue a token when the account exists, but respond identically
-    // either way (no account enumeration).
+    // Only issue a token when the account exists. SMTP completion is never a
+    // public response dependency, including failure, saturation and shutdown.
+    // This removes the SMTP oracle, not every possible database timing signal.
     const normalized = normalizeAndValidateEmail(email);
     const rows = await this.#db.query(`SELECT id FROM "User" WHERE email_norm = $1`, [normalized]);
     const user = rows.rows[0] as { id: string } | undefined;
@@ -204,8 +208,10 @@ export class AuthService {
           [tokenId, user.id, tokenHash, expiresAt],
         ),
     });
-    await this.#send({to:normalized,kind:'RESET',token});
+    this.#resetMail?.submit({to:normalized,kind:'RESET',token});
   }
+
+  async closeMailDelivery(): Promise<void> { await this.#resetMail?.shutdown(); }
 
   async #send(mail: AuthMail): Promise<void> {
     if (!this.#deliver) return;

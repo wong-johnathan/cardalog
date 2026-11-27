@@ -91,10 +91,10 @@ function isJsonContentType(ctx: HandlerContext): boolean {
 
 // Returns a 403 response when the mutation fails the origin + CSRF gate, else
 // null. Applied to every mutating adapter (B2V-04).
-function mutationGuard(ctx: HandlerContext, requestId: string): HandlerResponse | null {
+function mutationGuard(ctx: HandlerContext, requestId: string, credentialBudget = true): HandlerResponse | null {
   if (!originAllowed(ctx)) return errorResponse(403, "FORBIDDEN", requestId);
   if (!csrfTokenValid(readCsrfToken(ctx.cookieHeader), ctx.csrfHeader ?? null)) return errorResponse(403, "FORBIDDEN", requestId);
-  if (!allowPocAuthAttempt()) return errorResponse(429, "RATE_LIMITED", requestId);
+  if (credentialBudget && !allowPocAuthAttempt()) return errorResponse(429, "RATE_LIMITED", requestId);
   return null;
 }
 
@@ -218,7 +218,8 @@ export async function handleVerifyEmail(ctx: HandlerContext, rawBody: unknown): 
 
 export async function handleLogout(ctx: HandlerContext): Promise<HandlerResponse> {
   const requestId = ctx.requestId ?? randomUUID();
-  const guard = mutationGuard(ctx, requestId);
+  // Anonymous credential traffic must never prevent session revocation.
+  const guard = mutationGuard(ctx, requestId, false);
   if (guard) return guard;
   const token = readSessionToken(ctx.cookieHeader ?? null);
   if (token) await ctx.service.logout(token);

@@ -5,6 +5,8 @@ import pg from 'pg';
 import { provision, roles, authCommands } from './provision';
 import { AuthService } from '../../src/server/auth/service';
 import { createPoolQueryable } from '../../src/server/auth/runtime';
+import { handleLogout, handlePasswordLogin, handlePasswordResetRequest } from '../../src/server/auth/http';
+import { hashOpaqueToken } from '../../src/server/auth/token';
 
 const base=process.env.TEST_DATABASE_URL!;
 if(process.env.CARDALOG_DISPOSABLE_DB!=='1'||!new URL(base).pathname.endsWith('_test')) throw new Error('DISPOSABLE_DB_REQUIRED');
@@ -33,10 +35,33 @@ try {
   const actor=await service.resolveSubject(login.session_token);assert.ok(actor);
   assert.equal(actor.email_verified,true);
   await service.updatePreferences(actor,{preferred_game:'MTG',profile_public:false,inventory_public:false});
-  await service.logout(login.session_token);
+  const context={service,ownOrigin:'https://cardalog.invalid',origin:'https://cardalog.invalid',contentType:'application/json',csrfHeader:'fixture',cookieHeader:`cardalog_csrf=fixture; cardalog_session=${login.session_token}`};
+  process.env.POC_AUTH_RATE_LIMIT='true';
+  for(let n=0;n<30;n++) assert.equal((await handlePasswordLogin(context,{})).status,422);
+  assert.equal((await handlePasswordLogin(context,{})).status,429);
+  assert.equal((await handleLogout({...context,origin:'https://attacker.invalid'})).status,403);
+  assert.equal((await handleLogout({...context,csrfHeader:null})).status,403);
+  assert.equal((await service.session(login.session_token)).authenticated,true);
+  const signedOut=await handleLogout(context);assert.equal(signedOut.status,200);assert.match(signedOut.setCookies[0]!,/Max-Age=0/);
+  assert.equal((await handlePasswordLogin(context,{})).status,429);
+  delete process.env.POC_AUTH_RATE_LIMIT;
   assert.equal((await service.session(login.session_token)).authenticated,false);
-  await service.resetRequest(email);
-  assert.equal(mail[1]?.kind,'RESET');
+  let release!:()=>void;
+  const gate=new Promise<void>(r=>{release=r;});
+  let started!:()=>void;
+  const sending=new Promise<void>(r=>{started=r;});
+  const resetService=new AuthService({db:createPoolQueryable(pool),config:{enabled:true},deliver:async m=>{
+    // A separate admin connection sees the real committed guarded token before delivery.
+    assert.equal((await admin.query(`SELECT count(*)::int n FROM "AuthToken" WHERE token_hash=$1 AND kind='RESET'`,[hashOpaqueToken(m.token)])).rows[0].n,1);
+    mail.push(m);started();await gate;
+  }});
+  try {
+    const existing=await handlePasswordResetRequest({...context,service:resetService},{email});
+    const missing=await handlePasswordResetRequest({...context,service:resetService},{email:`missing-${randomUUID()}@example.invalid`});
+    assert.deepEqual(existing,missing);assert.equal(existing.status,200);
+    await sending;assert.equal(mail[1]?.kind,'RESET');
+  } finally {release();await resetService.closeMailDelivery();}
+  console.log('PASS R2 guarded logout despite exhausted credential budget; CSRF/Origin retained; reset HTTP completes before gated post-commit delivery');
   await service.resetConfirm(mail[1]!.token,password+'new');
   await assert.rejects(service.login(email,password));
   const resetLogin=await service.login(email,password+'new');assert.ok(resetLogin.session_token);

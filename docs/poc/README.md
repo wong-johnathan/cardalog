@@ -54,11 +54,20 @@ Cardalog password” in Mailpit, then paste its token at
 password. Existing Google stubs remain unchanged outside explicit
 `AUTH_GOOGLE_ENABLED=false`; the PoC hides Google and both direct routes refuse.
 
-SMTP is synchronous and bounded (3s connection/greeting, 5s socket), no durable
-outbox guarantee. Database commit happens first. If SMTP fails, the account/token
-remains committed; the registration session is retained and reset returns the
-same non-enumerating accepted response. The fixed diagnostic
-`AUTH_MAIL_DELIVERY_FAILED` contains no address/token. Repair/restart Mailpit
+Registration SMTP remains synchronous (3s connection/greeting, 5s socket).
+Reset delivery is supervised AFTER token commit and NEVER awaited by the public
+response, for existing and missing accounts alike: SMTP success, latency, timeout,
+saturation or shutdown do not select response completion. This removes the SMTP
+account-existence oracle, not all possible database timing signals. A process-local
+supervisor permits at most four in-flight reset messages, with no queue or automatic
+retry. Each has a 10s overall deadline which destroys its SMTP socket; slots remain
+owned until the real transport settles. Saturated/closed supervision drops delivery,
+not the committed token, and still returns the same accepted response. SIGTERM/SIGINT
+abort active deliveries (bounded 1s drain); process termination can lose messages.
+This is VOLATILE best-effort mail, NOT a durable outbox/delivery acknowledgement.
+The registration session/account and reset token remain committed on mail failure.
+The fixed diagnostics `AUTH_MAIL_DELIVERY_FAILED` and `AUTH_RESET_MAIL_UNAVAILABLE`
+contain no address/token. Repair/restart Mailpit
 and retry a reset request to issue a fresh reset token. Verification has no
 resend recipe in this frozen schema: a lost verification delivery cannot be
 reissued by this PoC. Ensure Mailpit is running before signup; do not recreate
@@ -66,7 +75,9 @@ users, reset passwords or mark users verified via SQL as a workaround. Preserve
 this limitation when assessing acceptance. No external SMTP relay is supported.
 The PoC global single-process budget is 30 credential mutations/minute, after
 Origin+CSRF validation; it resets on process restart and is not distributed
-rate limiting or a production abuse guarantee.
+rate limiting or a production abuse guarantee. Logout is exempt from the credential
+budget so anonymous attempts cannot prevent revocation/cookie clearing; it retains
+the same required Origin and CSRF checks.
 
 ## Photos and synthetic walkthrough
 
