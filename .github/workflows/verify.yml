@@ -125,8 +125,15 @@ jobs:
         with:
           node-version: 26.5.1
       - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
-      - run: node_modules/.bin/prisma generate
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm build
       - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm test:load
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: load-${{ github.sha }}
+          path: .verification/load/results.json
+          if-no-files-found: error
+          retention-days: 7
   publish:
     needs: [quality, unit, postgres, browser, build, image, compose, load]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'wong-johnathan/cardalog' }}

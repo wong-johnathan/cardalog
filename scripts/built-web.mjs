@@ -15,7 +15,8 @@ export async function withBuiltWeb(action, env = process.env, options = {}) {
     });
   });
   const origin = `http://127.0.0.1:${port}`;
-  const childEnv = { ...env, PORT: String(port), TEST_BASE_URL: origin, NEXT_TELEMETRY_DISABLED: "1" };
+  const childEnv = { ...env, PORT: String(port), TEST_BASE_URL: origin, NEXT_TELEMETRY_DISABLED: "1",
+    ...(options.sameOriginMutations ? { CARDALOG_TRUSTED_ORIGIN: origin } : {}) };
   const child = spawn(options.binary ?? "node_modules/.bin/next",
     options.args ?? ["start", "--hostname", "127.0.0.1", "--port", String(port)],
     { env: childEnv, stdio: "ignore" });

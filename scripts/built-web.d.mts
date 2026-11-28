@@ -1,0 +1,1 @@
+export function withBuiltWeb<T>(action: (env: NodeJS.ProcessEnv) => Promise<T>, env?: NodeJS.ProcessEnv, options?: { binary?: string; args?: string[]; timeoutMs?: number; sameOriginMutations?: boolean }): Promise<T>;

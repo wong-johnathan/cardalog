@@ -63,6 +63,32 @@ test('add form rejects malformed cost and never posts; blank, zero and positive 
   expect(JSON.parse(posts[2]!).cost).toEqual({unit_cost:{amount_cents:'1050',currency:'USD'},cost_provenance:'RECORDED'});
 });
 
+test('pending add locks cost until the response and refresh settle',async({page})=>{
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>{release=resolve;});
+  const posts:unknown[]=[];
+  await page.route(/\/api\/collection\/lots/,async route=>{
+    if(route.request().method()==='POST'){
+      posts.push(route.request().postDataJSON());
+      await pending;
+      return route.fulfill({json:{ok:true,data:{receipt_id:'60000000-0000-4000-8000-000000000001',accepted:{},current:state}}});
+    }
+    return route.fulfill({json:{ok:true,data:state}});
+  });
+  await componentFixture(page,'tests/browser/collection/lots-harness.tsx','/__f1_lots');
+  const cost=page.getByLabel('Unit cost (USD, blank = unknown)');
+  await page.getByRole('button',{name:'Add copies'}).click();
+  await expect.poll(()=>posts.length).toBe(1);
+  await expect(cost).toBeDisabled();
+  release();
+  await expect(page.getByRole('button',{name:'Add copies',exact:true})).toBeEnabled();
+  await expect(cost).toBeEnabled();
+  await cost.fill('0');
+  await page.getByRole('button',{name:'Add copies',exact:true}).click();
+  await expect.poll(()=>posts.length).toBe(2);
+  expect(posts[1]).toMatchObject({cost:{unit_cost:{amount_cents:'0',currency:'USD'},cost_provenance:'RECORDED_ZERO'}});
+});
+
 test('trim preview discloses retained/reserved/removable counts and cancel discards',async({page})=>{
   await render(page);
   const trim=await page.route(/\/api\/collection\/preview$/,route=>route.fulfill({json:{ok:true,data:{
