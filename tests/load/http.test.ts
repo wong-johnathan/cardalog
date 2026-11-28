@@ -160,7 +160,10 @@ it("AC-041 real built HTTP: 100k catalogue, 10k owner holdings, 20 users, 600 se
           expect(r.requests, name).toBeGreaterThan(20);
           expect(r.p95_ms, name).toBeLessThanOrEqual(name.startsWith('private') || name === 'quantity_write' ? 2000 : 1000);
         }
-      }, { ...process.env, DATABASE_URL: runtimeUrl.toString(), CATALOGUE_MODE: 'fixture', INVENTORY_PREVIEW_KEY: randomBytes(32).toString('hex') }, { sameOriginMutations: true });
+      }, { ...process.env, DATABASE_URL: runtimeUrl.toString(), CATALOGUE_MODE: 'fixture', INVENTORY_PREVIEW_KEY: randomBytes(32).toString('hex') }, {
+        sameOriginMutations: true,
+        onDiagnostic: diagnostic => writeFile('.verification/load/readiness.json', JSON.stringify(diagnostic, null, 2)),
+      });
     } finally { await admin.end(); }
     return 0;
   });
