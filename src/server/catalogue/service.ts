@@ -7,6 +7,27 @@ import { priceHistory, rankMovers, setCompletion, type InsightPoint } from "../i
 import { catalogueColumns, catalogueFrom, cataloguePageSql } from "./query";
 
 export const catalogueNotice = "Authored synthetic fixtures only — not live provider data or complete five-game coverage.";
+type PublicCount = { total: number; unicode_fallback: boolean }[];
+// Public count queries dominated the retained plans of the failed 20-user load.
+// Share only identical queries already in flight, scoped to the actual client.
+// No result survives settlement; page rows, private data and failures are never
+// cached or retried. Bound retained keys even with many distinct search inputs.
+const pendingCounts = new WeakMap<object, Map<string, Promise<PublicCount>>>();
+function publicCount(db: Pick<PrismaClient, "$queryRawUnsafe">, sql: string, values: unknown[]) {
+  let pending = pendingCounts.get(db);
+  if (!pending) { pending = new Map(); pendingCounts.set(db, pending); }
+  const key = JSON.stringify([sql, values]);
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const query = db.$queryRawUnsafe<PublicCount>(sql, ...values);
+  if (pending.size >= 32) return query;
+  const shared = Promise.resolve(query).then(
+    result => { pending.delete(key); return result; },
+    error => { pending.delete(key); throw error; },
+  );
+  pending.set(key, shared);
+  return shared;
+}
 export class CatalogueReader {
   constructor(private readonly db: Pick<PrismaClient, "$queryRawUnsafe">, private readonly fixtureMode = false) {}
   private async records(): Promise<CatalogueRecord[]> {
@@ -33,7 +54,7 @@ export class CatalogueReader {
     if (!this.fixtureMode) return { ...browseCatalogue([], input), ...this.status() };
     const sql = cataloguePageSql(input);
     const [count, rows] = await Promise.all([
-      this.db.$queryRawUnsafe<{ total: number; unicode_fallback: boolean }[]>(sql.count, ...sql.countValues),
+      publicCount(this.db, sql.count, sql.countValues),
       this.db.$queryRawUnsafe<unknown[]>(sql.page, ...sql.values),
     ]);
     if (count[0]!.unicode_fallback) return { ...browseCatalogue(await this.records(), input), ...this.status() };

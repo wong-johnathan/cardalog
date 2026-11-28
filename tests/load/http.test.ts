@@ -12,12 +12,16 @@ import { cataloguePageSql } from "../../src/server/catalogue/query";
 import { CatalogueReader } from "../../src/server/catalogue/service";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../src/server/generated/prisma/client";
+import { fixtureUuid, fixtureUuidSql } from "./seed-ids";
 
 // Mandatory profile, no shortened/empty-fixture success path. Isolated synthetic
 // data only. Runner/NAS evidence is NOT production hardware or mobile acceptance.
 const ENTRIES = 100_000, HOLDINGS = 10_000, USERS = 20, STEADY_MS = 600_000;
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-const variantSql = "md5('r7-variant-'||n)::uuid";
+const variantSql = fixtureUuidSql("'r7-variant-'||n");
+const cardSql = fixtureUuidSql("'r7-card-'||n");
+const printingSql = fixtureUuidSql("'r7-print-'||n");
+const lotSql = fixtureUuidSql("$1::text||'-lot-'||n");
 type Metric = { latencies: number[]; errors: number; error_codes: Record<string, number> };
 
 it("AC-041 real built HTTP: 100k catalogue, 10k owner holdings, 20 users, 600 seconds", async () => {
@@ -29,7 +33,7 @@ it("AC-041 real built HTTP: 100k catalogue, 10k owner holdings, 20 users, 600 se
     expect(init.status, "real full migration + restricted provisioning must succeed").toBe(0);
     const admin = new pg.Client({ connectionString: url }); await admin.connect();
     const identities = Array.from({ length: USERS }, () => ({ user: randomUUID(), session: randomUUID(), token: randomBytes(32).toString("hex") }));
-    const variant = (await admin.query(`SELECT md5('r7-variant-1')::uuid id`)).rows[0].id as string;
+    const variant = fixtureUuid("r7-variant-1");
     try {
       await admin.query("SET search_path TO cardalog_poc");
       // Migrator-only synthetic seeding. Preserve every installed trigger's exact
@@ -39,16 +43,16 @@ it("AC-041 real built HTTP: 100k catalogue, 10k owner holdings, 20 users, 600 se
       await admin.query("BEGIN");
       try {
         for (const t of triggers) await admin.query(`ALTER TABLE ${quote(t.table_name)} DISABLE TRIGGER ${quote(t.trigger_name)}`);
-        await admin.query(`INSERT INTO "Card"(id,game_code,name,gameplay_fields) SELECT md5('r7-card-'||n)::uuid,(ARRAY['MTG','POKEMON','GA','RIFTBOUND','LORCANA']::"GameCode"[])[1+(n-1)%5],'Synthetic '||lpad(n::text,6,'0'),jsonb_build_object('rarity',CASE WHEN n%10=0 THEN 'rare' ELSE 'common' END,'type','fixture') FROM generate_series(1,$1::int) n`, [ENTRIES]);
-        await admin.query(`INSERT INTO "Printing"(id,card_id,set_code,collector_number,language,release_date,faces) SELECT md5('r7-print-'||n)::uuid,md5('r7-card-'||n)::uuid,'SYNTHETIC-R7',n::text,'en','2026-01-01','[]'::jsonb FROM generate_series(1,$1::int) n`, [ENTRIES]);
-        await admin.query(`INSERT INTO "Variant" SELECT ${variantSql},md5('r7-print-'||n)::uuid,'NORMAL','en' FROM generate_series(1,$1::int) n`, [ENTRIES]);
+        await admin.query(`INSERT INTO "Card"(id,game_code,name,gameplay_fields) SELECT ${cardSql},(ARRAY['MTG','POKEMON','GA','RIFTBOUND','LORCANA']::"GameCode"[])[1+(n-1)%5],'Synthetic '||lpad(n::text,6,'0'),jsonb_build_object('rarity',CASE WHEN n%10=0 THEN 'rare' ELSE 'common' END,'type','fixture') FROM generate_series(1,$1::int) n`, [ENTRIES]);
+        await admin.query(`INSERT INTO "Printing"(id,card_id,set_code,collector_number,language,release_date,faces) SELECT ${printingSql},${cardSql},'SYNTHETIC-R7',n::text,'en','2026-01-01','[]'::jsonb FROM generate_series(1,$1::int) n`, [ENTRIES]);
+        await admin.query(`INSERT INTO "Variant" SELECT ${variantSql},${printingSql},'NORMAL','en' FROM generate_series(1,$1::int) n`, [ENTRIES]);
         await admin.query(`INSERT INTO "SourceIdentity" SELECT (ARRAY['MTG','POKEMON','GA','RIFTBOUND','LORCANA']::"GameCode"[])[1+(n-1)%5],'SYNTHETIC:v1','r7-'||n,'VARIANT',${variantSql} FROM generate_series(1,$1::int) n`, [ENTRIES]);
         for (const [index, actor] of identities.entries()) {
           await admin.query('INSERT INTO "User"(id,google_sub) VALUES($1,$2)', [actor.user, `synthetic-r7-${index}`]);
           await admin.query('INSERT INTO "UserProfile"(user_id,display_name) VALUES($1,$2)', [actor.user, `Synthetic load ${index}`]);
           await admin.query('INSERT INTO "Session"(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,clock_timestamp()+interval \'1 hour\')', [actor.session, actor.user, hash(actor.token)]);
           await admin.query(`INSERT INTO "StockVersion"(user_id,variant_id) SELECT $1,${variantSql} FROM generate_series(1,$2::int) n`, [actor.user, index === 0 ? HOLDINGS : 1]);
-          await admin.query(`INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) SELECT md5($1::text||'-lot-'||n)::uuid,$1::uuid,${variantSql},'NM',1,NULL,'UNKNOWN','2026-01-01',md5($1::text||'-lot-'||n)::uuid FROM generate_series(1,$2::int) n`, [actor.user, index === 0 ? HOLDINGS : 1]);
+          await admin.query(`INSERT INTO "Lot"(id,user_id,variant_id,condition,quantity,unit_cost_cents,cost_provenance,acquired_at,fifo_tie_id) SELECT ${lotSql},$1::uuid,${variantSql},'NM',1,NULL,'UNKNOWN','2026-01-01',${lotSql} FROM generate_series(1,$2::int) n`, [actor.user, index === 0 ? HOLDINGS : 1]);
         }
         // No trigger mode or ACL is changed outside this disposable fixture.
         for (const t of triggers) await admin.query(`ALTER TABLE ${quote(t.table_name)} ENABLE ${t.mode === 'A' ? 'ALWAYS ' : t.mode === 'R' ? 'REPLICA ' : ''}TRIGGER ${quote(t.trigger_name)}`);
