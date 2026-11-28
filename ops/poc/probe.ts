@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import pg from 'pg';
 import { provision, roles, authCommands } from './provision';
+import { acceptedMigrations, assertAcceptedMigrationHistory } from './migration-history';
 import { AuthService } from '../../src/server/auth/service';
 import { createPoolQueryable } from '../../src/server/auth/runtime';
 import { handleLogout, handlePasswordLogin, handlePasswordResetRequest } from '../../src/server/auth/http';
@@ -144,6 +145,7 @@ try {
   init();
   assert.equal((await admin.query('SELECT count(*)::int n FROM "MutationReceipt"')).rows[0].n,before);
   assert.equal((await service.session(resetLogin.session_token)).authenticated,true);
-  assert.equal((await admin.query('SELECT count(*)::int n FROM _prisma_migrations WHERE finished_at IS NOT NULL')).rows[0].n,28);
-  console.log('PASS full-history migration and idempotent admin rerun preserve password/session/receipts and 28 migration rows');
+  const migrationRows=(await admin.query('SELECT migration_name,finished_at,rolled_back_at FROM _prisma_migrations')).rows;
+  assertAcceptedMigrationHistory(migrationRows);
+  console.log(`PASS full-history migration and idempotent admin rerun preserve password/session/receipts and ${migrationRows.length} completed migration rows: ${acceptedMigrations.join(', ')}`);
 } finally {worker?.kill('SIGTERM');await runtime.$disconnect();await pool.end();await workerDb.end();await admin.end();}
