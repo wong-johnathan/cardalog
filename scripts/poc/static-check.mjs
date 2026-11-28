@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp,readFile,rm,stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
+import { composeInvocation } from './compose-command.mjs';
 await mkdir('.verification',{recursive:true});
 const dir=await mkdtemp(resolve('.verification/poc-config-'));
 try {
@@ -16,8 +17,8 @@ try {
  assert.equal(new Set(secretNames.map(n=>values[n])).size,secretNames.length);
  assert.notEqual(spawnSync(process.execPath,[resolve('scripts/poc/setup.mjs')],{cwd:dir,encoding:'utf8'}).status,0);
  assert.equal(await readFile(file,'utf8'),text,'rerun overwrote stable credentials');
- const binary=process.env.POC_COMPOSE_BIN??'/opt/data/home/.local/bin/docker-compose';
- const config=spawnSync(binary,['-f',resolve('docker-compose.yml'),'--env-file',file,'config','--format','json'],{encoding:'utf8'});
+ const {binary,prefix}=composeInvocation(process.env.POC_COMPOSE_BIN);
+ const config=spawnSync(binary,[...prefix,'-f',resolve('docker-compose.yml'),'--env-file',file,'config','--format','json'],{encoding:'utf8'});
  assert.equal(config.status,0,'Compose rendering failed (no Docker runtime claimed)');
  const stack=JSON.parse(config.stdout),s=stack.services;
  assert.deepEqual(Object.keys(s).sort(),['db','init','mailpit','storage','storage-init','web','worker']);

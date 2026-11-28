@@ -10,22 +10,24 @@
     "web": "next start --hostname 0.0.0.0",
     "worker": "node --conditions=react-server --import tsx src/worker/index.ts",
     "build": "prisma generate && next build --webpack && tsc -p tsconfig.worker.json",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "node --max-old-space-size=768 node_modules/eslint/bin/eslint.js . --max-warnings 0",
     "typecheck": "prisma generate && tsc --noEmit",
+    "typecheck:worker": "tsc -p tsconfig.worker.json",
     "test": "vitest run --config vitest.config.ts",
+    "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:db": "prisma generate && node scripts/run-suite.mjs db",
     "test:browser": "node scripts/run-suite.mjs browser",
     "test:listings:production": "node scripts/test-listings-production.mjs",
     "test:load": "node scripts/run-suite.mjs load",
-    "probe:db": "tsx scripts/probe-db.ts",
+    "probe:db": "node scripts/probe-disposable-db.mjs",
     "verify": "node scripts/verify.mjs",
     "verify:local": "node scripts/verify.mjs --local"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "next": "16.4.3",
-    "nodemailer": "7.0.10",
+    "next": "16.4.6",
+    "nodemailer": "10.1.4",
     "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -35,20 +37,22 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@types/node": "26.6.5",
-    "@types/nodemailer": "7.0.4",
+    "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.2",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "embedded-postgres": "17.6.0-beta.15",
     "prisma": "7.10.1",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
-    "vitest": "4.0.18"
+    "yaml": "2.9.1",
+    "vitest": "4.1.12",
+    "@vitest/coverage-v8": "4.1.12"
   },
   "pnpm": {
     "onlyBuiltDependencies": ["@prisma/engines", "prisma", "esbuild", "sharp", "@embedded-postgres/linux-x64"],
-    "overrides": { "@embedded-postgres/linux-x64": "17.6.0-beta.15" }
+    "overrides": { "@embedded-postgres/linux-x64": "17.6.0-beta.15", "@prisma/config>effect": "3.22.1", "@typescript-eslint/typescript-estree>minimatch": "11.0.1" }
   }
 }

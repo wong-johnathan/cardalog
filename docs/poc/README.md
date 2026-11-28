@@ -174,8 +174,9 @@ Do not delete `.env` unless deliberately abandoning that installation.
 
 ## Hosted smoke / evidence
 
-The non-publishing `.github/workflows/poc-compose.yml` runs only pushes to the
-PoC branch (or explicit workflow_dispatch). It builds the real image and stack,
+The non-publishing `.github/workflows/poc-compose.yml` is called by verification
+on pull requests and main/PoC-branch pushes (or explicit workflow_dispatch).
+It builds the real image and stack,
 uses Chromium UI signup/login and actual SMTP/DB/private stock S3 APIs, checks
 worker persisted state, replays staging PUT without corrupting final bytes, and
 checks two saved objects/account across recreation and down/up WITHOUT -v.
@@ -183,8 +184,13 @@ It has contents:read only, a timeout, no registry push/PR/merge/deployment actio
 Its unique disposable project is always removed WITH volumes at job end; that
 exception is only for its synthetic test installation. Sanitized Compose
 execution records are artifacts; .env, tokens, message bodies and browser traces
-are not uploaded. Legacy CI remains unchanged and may still fail open release
-gates (DB environment/load/security policy). PoC smoke success is not release CI.
+are not uploaded. `.github/workflows/verify.yml` also runs separate quality,
+unit/coverage, PostgreSQL, browser, build, image and load gates. None can be
+skipped/failed to authorize its main-only registry publisher. The unimplemented
+B9 load suite still fails closed; PoC smoke success is not release CI.
+See [MAIN-INTEGRATION.md](MAIN-INTEGRATION.md) for ownership, parity and the
+guarded Docker Hub publication/merge prerequisites. No developer push, merge,
+registry login or deployment is implied by this configuration.
 
 The browser journey uses the real route verbs (in particular KEEP is PUT,
 not POST); a unit invocation-contract check compares its calls with Next route

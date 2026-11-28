@@ -2,31 +2,181 @@ name: verification
 on:
   pull_request:
   push:
-    branches-ignore: [main]
+    branches: [main, cardalog/poc-compose-password]
 permissions:
   contents: read
+concurrency:
+  # Serialize main including :latest publication; never cancel a publisher.
+  group: verification-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  DOCKER_BUILD_RECORD_UPLOAD: 'false'
 jobs:
-  local-gates:
-    runs-on: ubuntu-latest
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 26.5.1
       - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
-      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm verify
-        env:
-          NEXT_TELEMETRY_DISABLED: '1'
-      - uses: actions/upload-artifact@v4
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm audit
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm lint
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm typecheck
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm typecheck:worker
+      - run: node scripts/poc/static-check.mjs
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.5.1
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+      - run: node_modules/.bin/prisma generate
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm test:coverage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: verification-evidence
-          path: .verification/
-          include-hidden-files: true
-  image:
-    runs-on: ubuntu-latest
+          name: coverage-${{ github.sha }}
+          path: |
+            coverage/coverage-summary.json
+            coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 7
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARDALOG_DISPOSABLE_DB: '1'
     steps:
-      - uses: actions/checkout@v4
-      - run: docker build --tag cardalog-local-ci .
-# B9 must supply disposable DB/browser/load infrastructure and implemented suites.
-# Until then full verification intentionally fails closed; this is not release CI acceptance.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.5.1
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm probe:db
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm test:db
+      - run: node scripts/poc/local-db.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.5.1
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+      - run: node_modules/.bin/playwright install --with-deps chromium
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm build
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm test:browser
+      - name: Password-disabled deployment presentation (separate server)
+        run: npm exec --yes --package=pnpm@10.34.8 -- pnpm test:browser -- --grep 'password deployment-off'
+        env:
+          AUTH_PASSWORD_ENABLED: 'false'
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.5.1
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm build
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+      - uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: .
+          push: false
+          tags: cardalog-local-ci:${{ github.sha }}
+  compose:
+    uses: ./.github/workflows/poc-compose.yml
+  load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARDALOG_DISPOSABLE_DB: '1'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.5.1
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+      - run: node_modules/.bin/prisma generate
+      - run: npm exec --yes --package=pnpm@10.34.8 -- pnpm test:load
+  publish:
+    needs: [quality, unit, postgres, browser, build, image, compose, load]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'wong-johnathan/cardalog' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      SOURCE_REF: ${{ github.ref }}
+      SOURCE_REPOSITORY: ${{ github.repository }}
+      SOURCE_SHA: ${{ github.sha }}
+      REQUIRED_RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Defense-in-depth exact revision and complete gate guard
+        run: |
+          export CHECKOUT_SHA="$(git rev-parse HEAD)"
+          node scripts/ci/publication.mjs guard
+      - name: Fail safely on missing registry secrets
+        run: |
+          export CHECKOUT_SHA="$(git rev-parse HEAD)"
+          node scripts/ci/publication.mjs secrets
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+      - uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        id: publish-image
+        with:
+          context: .
+          push: true
+          tags: |
+            docker.io/wongjohnathanwh741/cardalog:${{ github.sha }}
+            docker.io/wongjohnathanwh741/cardalog:latest
+      - name: Record only validated digest metadata
+        run: |
+          export CHECKOUT_SHA="$(git rev-parse HEAD)"
+          node scripts/ci/publication.mjs record
+        env:
+          PUBLISHED_DIGEST: ${{ steps.publish-image.outputs.digest }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: publication-${{ github.sha }}
+          path: .verification/publication/digest.json
+          if-no-files-found: error
+          retention-days: 30
