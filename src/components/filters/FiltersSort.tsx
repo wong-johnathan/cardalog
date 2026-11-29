@@ -41,10 +41,18 @@ export function FiltersSort<T extends ViewFilters>({applied,defaults,count,summa
   }
   function close() {
     if(inFlight.current)return;
+    finishClose();
+  }
+  function finishClose() {
     dialog.current?.close();
+    // Native close queues its event, but restores focus synchronously. Release
+    // our lock in the same turn so a keyboard reopen cannot see stale state.
+    restore();
   }
   function restore() {
-    setIsOpen(false); locked.current=false; document.body.style.overflow=oldOverflow.current; opener.current?.focus();
+    // A queued close from a previous opening must not unlock a reopened modal.
+    if(dialog.current?.open || !locked.current)return;
+    setIsOpen(false); locked.current=false; document.body.style.overflow=oldOverflow.current; opener.current?.focus({preventScroll:true});
   }
   function trap(e:KeyboardEvent<HTMLDialogElement>) {
     if(e.key!=='Tab') return;
@@ -57,7 +65,7 @@ export function FiltersSort<T extends ViewFilters>({applied,defaults,count,summa
     if(inFlight.current) return;
     if(!GAMES.some(([game])=>game===draft.game)){setError('Choose a supported game.');return;}
     inFlight.current=true;setBusy(true);setError('');closeButton.current?.focus();
-    try {await onApply(structuredClone(draft));if(lifetime.current.active)dialog.current?.close();}
+    try {await onApply(structuredClone(draft));if(lifetime.current.active)finishClose();}
     catch {if(lifetime.current.active)setError('Filters were not applied. Your previous view is unchanged. Try Apply again.');}
     finally {inFlight.current=false;if(lifetime.current.active)setBusy(false);}
   }

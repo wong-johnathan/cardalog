@@ -6,6 +6,23 @@ async function applied(page:Page,value:typeof defaults,count:number){
   await expect(page.locator('.filter-summary')).toContainText(` · ${count} ${count===1?'filter':'filters'}`);
 }
 const labels={game:'Game',sort:'Sort',finish:'Finish'};
+test('filters synchronous close releases scroll and immediate reopen survives queued native close',async({page})=>{
+  await componentFixture(page,'filter');
+  await page.evaluate(()=>{document.body.style.overflow='auto';});
+  await page.getByRole('button',{name:'Filters & sort'}).click();
+  const result=await page.evaluate(()=>{
+    const dialog=document.querySelector('dialog')!;
+    (dialog.querySelector('button') as HTMLButtonElement).click();
+    const afterClose=document.body.style.overflow;
+    (document.querySelector('.filter-toolbar button') as HTMLButtonElement).click();
+    return {afterClose,reopened:dialog.open};
+  });
+  expect(result).toEqual({afterClose:'auto',reopened:true});
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await page.evaluate(()=>document.body.style.overflow)).toBe('hidden');
+  await page.keyboard.press('Escape');
+  await expect.poll(()=>page.evaluate(()=>document.body.style.overflow)).toBe('auto');
+});
 async function choices(page:Page,value:typeof defaults){for(const field of ['game','sort','finish'] as const)await page.getByRole('dialog').getByLabel(labels[field],{exact:true}).selectOption(value[field]);}
 test('filters full predicates, counts, Reset commit and all discard paths have no callbacks',async({page})=>{
   await componentFixture(page,'filter');

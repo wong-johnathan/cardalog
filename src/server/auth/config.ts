@@ -13,6 +13,10 @@ export function passwordAuthEnabled(env: Readonly<Record<string, string | undefi
 }
 
 export type PasswordAuthConfig = Readonly<{ enabled: boolean }>;
+// Explicit deployment-only disable; unset preserves the existing dual mode.
+export function googleAuthEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return env.AUTH_GOOGLE_ENABLED !== "false";
+}
 
 export function readPasswordAuthConfig(env: Readonly<Record<string, string | undefined>> = process.env): PasswordAuthConfig {
   return { enabled: passwordAuthEnabled(env) };

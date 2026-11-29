@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { executeGuarded } from "../../../src/server/transactions/kernel";
 import type { Tx } from "../../../src/server/transactions/locks";
 import { handleInventoryRequest } from "../../../src/server/inventory/http";
 import { inventoryFixture } from "./fixture";
+
+beforeEach(() => vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "http://localhost"));
+afterEach(() => vi.unstubAllEnvs());
 
 // A real guarded DEAL writer, not a migrator mutation or a fake pin. B4's
 // product reserve adapter is outside this B3 seam test.

@@ -1,0 +1,223 @@
+# Cardalog private PoC: persistent Compose + password-only auth
+
+This branch is `cardalog/poc-compose-password`, based on
+`636fca0057bcd36f0cdcb540630dfb839388a0d5`. This is not production/release,
+full B9, B8 key-retention, provider, backup-SLA or five-game acceptance.
+Do not expose this stack publicly. No Google credentials, SMTP account, live
+card provider, AI request, Redis or Kubernetes is needed.
+
+## Start (on a Docker-capable machine)
+
+    git checkout cardalog/poc-compose-password
+    node scripts/poc/setup.mjs --demo
+    docker compose up --build -d --wait --wait-timeout 240
+
+The setup command creates `.env` with unpredictable secrets, mode 0600, and
+never overwrites an existing file or prints its values. Omit `--demo` for an
+empty catalogue. `--demo` explicitly enables one authored SYNTHETIC MTG card,
+not a real card/provider import; its price is missing/null, not zero. No demo
+user is created. Without the opt-in, the real worker is idle because no cleared
+provider or safe external deletion/key backend is configured. The demo worker
+uses the existing fenced ingestion SQL and persists a receipt/checkpoint. It
+never bypasses a trigger or authenticates as an administrator.
+
+Open exactly `http://localhost:3000` (not the container DNS name, LAN IP or
+127.0.0.1 alias). Mailpit: `http://localhost:8025`. Private S3 API:
+`http://localhost:9000`; no public bucket, console or anonymous write/read.
+These host ports bind loopback. PostgreSQL and SMTP have no published ports.
+RustFS 1.0.7 is the stock S3-compatible service, pinned by manifest digest.
+The initially investigated MinIO Docker Hub tags were unavailable; RustFS
+registry manifests were verified instead. Runtime compatibility is a CI gate,
+not established by a registry lookup.
+
+Compose's one-shot init runs the frozen migration history001–028 and the
+existing owner/validator/guard provisioning. The isolated `cardalog_poc` schema
+avoids the existing drift normalizer's `public`/`profile_public` collision.
+No historical SQL, schema model or body inventory is changed. The restricted
+web/worker roles use an admin-set per-database search_path; all current runtime
+queries are schema-unqualified raw SQL. Runtime roles cannot own schema, install
+DDL, edit the command registry or become the admin. The web does not receive the
+admin password. Schema/migration/init failure prevents web/worker startup.
+
+## Signup, verification, reset
+
+Create an account through the UI. In Mailpit open “Verify your Cardalog email”,
+then open `/verify-email` in Cardalog and paste the token into the form. Tokens
+are only in the SMTP message, not a JSON response, URL, browser storage or log.
+The UI deliberately does not put tokens in query strings/access logs.
+Sign-in, sign-out, preferences, reset and verification use the existing guarded
+recipes; there is no default verified user or cookie/session injection.
+
+For reset, open `/reset-password`, submit your address, open “Reset your
+Cardalog password” in Mailpit, then paste its token at
+`/reset-password/confirm`. Reset revokes all sessions. Log in with the new
+password. Existing Google stubs remain unchanged outside explicit
+`AUTH_GOOGLE_ENABLED=false`; the PoC hides Google and both direct routes refuse.
+
+Registration SMTP remains synchronous (3s connection/greeting, 5s socket).
+Reset delivery is supervised AFTER token commit and NEVER awaited by the public
+response, for existing and missing accounts alike: SMTP success, latency, timeout,
+saturation or shutdown do not select response completion. This removes the SMTP
+account-existence oracle, not all possible database timing signals. A process-local
+supervisor permits at most four in-flight reset messages, with no queue or automatic
+retry. Each has a 10s overall deadline which destroys its SMTP socket; slots remain
+owned until the real transport settles. Saturated/closed supervision drops delivery,
+not the committed token, and still returns the same accepted response. SIGTERM/SIGINT
+abort active deliveries (bounded 1s drain); process termination can lose messages.
+This is VOLATILE best-effort mail, NOT a durable outbox/delivery acknowledgement.
+The registration session/account and reset token remain committed on mail failure.
+The fixed diagnostics `AUTH_MAIL_DELIVERY_FAILED` and `AUTH_RESET_MAIL_UNAVAILABLE`
+contain no address/token. Repair/restart Mailpit
+and retry a reset request to issue a fresh reset token. Verification has no
+resend recipe in this frozen schema: a lost verification delivery cannot be
+reissued by this PoC. Ensure Mailpit is running before signup; do not recreate
+users, reset passwords or mark users verified via SQL as a workaround. Preserve
+this limitation when assessing acceptance. No external SMTP relay is supported.
+The PoC global single-process budget is 30 credential mutations/minute, after
+Origin+CSRF validation; it resets on process restart and is not distributed
+rate limiting or a production abuse guarantee. Logout is exempt from the credential
+budget so anonymous attempts cannot prevent revocation/cookie clearing; it retains
+the same required Origin and CSRF checks.
+
+## Photos and synthetic walkthrough
+
+With the explicit demo enabled, the worker adds the SYNTHETIC card. Add a lot,
+choose a keep value that permits selling, verify your email and create a listing
+before uploading. Asking price is user input, not provider market data.
+Browser PUT capabilities use `OBJECT_STORAGE_PUBLIC_ENDPOINT`; authenticated
+server GET/HEAD/DELETE/conditional COPY use `http://storage:9000`. Never replace
+one with the other or rewrite a signed URL host. CORS permits the exact browser
+origin, PUT/GET/HEAD and Content-Type, and exposes ETag. Final bytes are copied to
+a server-owned immutable key. A staging PUT can still be replayed until its
+capability expires; this is NOT proof of external writer closure. Physical
+cleanup, journal, key expiry and real-provider guarantees remain UNAVAILABLE.
+Owner-authorized pending-upload reconciliation observes the staging object, not
+the persisted final destination. `PRESENT_UNVERIFIED` means bytes were observed,
+not that MIME/size/finalize validation passed. Missing staging stays `MISSING`
+even if a final object exists; probe failure stays `UNKNOWN`, and no requested
+probe stays `UNOBSERVED`. Reconciliation creates no mutation receipt and refreshes
+the authorized projection after probing so finalize/abandon races do not revive
+a pending row. Storage keys and upload capabilities are not returned by it.
+This single-bucket PoC uses generated S3 administrator keys in the app, not a
+production least-privilege S3 IAM deployment. Database credentials ARE separate
+restricted logins. Do not reuse this storage instance for anything else.
+
+## Status, restart, persistence, init rerun
+
+    docker compose ps --all
+    docker compose logs --tail 100 web worker init storage-init
+    docker compose restart web worker
+    docker compose up -d --no-deps --force-recreate web worker
+    docker compose down
+    docker compose up --build -d --wait --wait-timeout 240
+
+Do NOT add `-v` to ordinary down. Named postgres-data/photos-data/mail-data
+volumes and the same `.env` preserve identities, password hashes, sessions,
+preview keys, receipts and objects. Back up `.env` privately. Never regenerate
+it on restart. Compose project names scope volumes: changing the project name
+selects different volumes, not the original data. Losing secrets is not repaired
+by rerunning setup. Never rotate PostgreSQL passwords by editing `.env` alone.
+
+To rerun admin initialization deliberately, stop compatible writers first:
+
+    docker compose stop web worker
+    docker compose run --rm init
+    docker compose up -d web worker
+
+Rerun validates existing roles/command mappings, never resets passwords/seeds,
+and reuses the 28-entry Prisma ledger. It temporarily closes ONLY the three
+known web photo-entry grants to satisfy the existing deletion-owner installer's
+closed-EXECUTE precondition, verifies ownership/body/ACL contracts, then restores
+the exact intended entry grants. Unknown grants fail closed, not silently fixed.
+Never run admin init concurrently with operator changes or live writers. A
+partial failed provisioning is NOT service readiness; keep writers stopped and
+resolve the named error. Do not loosen owner/trigger/privilege checks.
+
+## Optional Synology HTTPS reverse proxy
+
+Use a certificate trusted by your browser, e.g. `https://cardalog.example.test`.
+Set `CARDALOG_TRUSTED_ORIGIN` to that EXACT public origin (no trailing slash) and
+set `OBJECT_STORAGE_PUBLIC_ENDPOINT` to a separately reachable HTTPS S3 endpoint,
+e.g. `https://cardalog-objects.example.test`. Configure the reverse proxy to
+preserve Host and the full S3 path/query without signature rewriting. Recreate
+storage-init/web after updating CORS/origin. Internal S3 remains
+`http://storage:9000`. Do not point browser uploads at Docker DNS or use
+localhost from inside the container. Loopback binds assume proxy on the same
+host; network exposure/firewall changes require separate operator authority.
+
+Session cookies remain HttpOnly, SameSite=Lax and Secure. Modern Chromium's
+localhost secure-context exception is used for the HTTP PoC; use the documented
+localhost address. LAN HTTP is not supported. Never globally remove Secure or
+trust arbitrary X-Forwarded-Host/Proto. Auth, inventory mutations and listings use
+the accepted exact configured origin plus received Host check, not the internal
+Next request URL's origin. Missing/invalid trusted-origin configuration fails
+closed for inventory writes; preserve the browser-facing Host through the proxy.
+Other existing app surfaces may have additional
+HTTPS integration gaps; this PoC is not full reverse-proxy acceptance.
+
+## Backup and explicit wipe
+
+Stop web/worker before making a consistent paired DB/object snapshot. Export
+PostgreSQL with `pg_dump` as admin from the db container to a protected file;
+back up the named photos-data volume using your Docker host's approved volume
+backup mechanism. Back up `.env` and Mailpit privately. Restore into a NEW sealed
+isolated project before considering reuse. Do not publish dump/object archives.
+These are operator basics, not measured RPO/RTO, 30-day backup retention,
+restore suppression or irreversible key expiry guarantees. B8/B9 remain open.
+
+DESTRUCTIVE explicit wipe of this PoC's data only:
+
+    docker compose down --volumes
+
+This deletes the project’s named volumes. Do not use it for ordinary cleanup.
+Do not delete `.env` unless deliberately abandoning that installation.
+
+## Hosted smoke / evidence
+
+The non-publishing `.github/workflows/poc-compose.yml` is called by verification
+on pull requests and main/PoC-branch pushes (or explicit workflow_dispatch).
+It builds the real image and stack,
+uses Chromium UI signup/login and actual SMTP/DB/private stock S3 APIs, checks
+worker persisted state, replays staging PUT without corrupting final bytes, and
+checks two saved objects/account across recreation and down/up WITHOUT -v.
+It has contents:read only, a timeout, no registry push/PR/merge/deployment action.
+Its unique disposable project is always removed WITH volumes at job end; that
+exception is only for its synthetic test installation. Sanitized Compose
+execution records are artifacts; .env, tokens, message bodies and browser traces
+are not uploaded. `.github/workflows/verify.yml` also runs separate quality,
+unit/coverage, PostgreSQL, browser, build, image and load gates. None can be
+skipped/failed to authorize its main-only registry publisher. The unimplemented
+B9 load suite still fails closed; PoC smoke success is not release CI.
+See [MAIN-INTEGRATION.md](MAIN-INTEGRATION.md) for ownership, parity and the
+guarded Docker Hub publication/merge prerequisites. No developer push, merge,
+registry login or deployment is implied by this configuration.
+
+The browser journey uses the real route verbs (in particular KEEP is PUT,
+not POST); a unit invocation-contract check compares its calls with Next route
+exports so direct-handler tests cannot conceal a dispatch mismatch. Empty,
+non-JSON, malformed envelopes and unsuccessful JSON responses still fail smoke.
+API failure diagnostics contain only a known method, normalized route path and
+HTTP status, never raw bodies, server error codes, IDs, cookies or signed URLs.
+This harness check is not authenticated storage/persistence acceptance.
+
+On an authorized disposable Docker test host only (no existing .env):
+
+    node scripts/poc/setup.mjs --demo
+    COMPOSE_PROJECT_NAME=cardalog-poc-smoke-manual POC_SMOKE_DISPOSABLE=1 node scripts/poc/smoke.mjs
+
+Standalone Compose can be selected with POC_COMPOSE_BIN=/absolute/docker-compose.
+Local developer checks: `node scripts/poc/local-db.mjs`, `pnpm test`, `pnpm lint`,
+`pnpm typecheck`, `pnpm build`. A Compose config render is NOT runtime execution.
+The implementation host has no usable Docker daemon; Docker/image/full-stack
+runtime acceptance remains NOT TESTED locally and pending exact-SHA hosted CI
+plus independent verification. No publication authority belongs to the author.
+
+The disposable local DB probe uses the real admin deployment provisioner and
+restricted web/worker logins across all 28 migrations. In addition to guarded
+auth and worker/idempotence checks, it exercises internal-URL inventory ADD,
+KEEP and listing CREATE using a real registered/verified session and synthetic
+worker catalogue. It checks persisted stock/receipts and rejects foreign Origin,
+Host, cross-site, anonymous and raw unguarded writes. It grants no fixture
+privileges. This direct-handler proof is NOT built browser, private object
+storage, SMTP or restart-persistence acceptance; the hosted journey retains all
+those gates.

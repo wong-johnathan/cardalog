@@ -1,8 +1,10 @@
 import { open, readdir } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { isAbsolute, join } from "node:path";
 import { runChild } from "./run-child.mjs";
 import { withDisposablePostgres } from "./disposable-postgres.mjs";
+import { withBuiltWeb } from "./built-web.mjs";
 
 // Inspect executable commands, not arbitrary argument substrings (which may
 // contain source text). Exclude this process and its ancestors, including the
@@ -51,7 +53,14 @@ export async function waitForQuietWindow({ scan = scanHeavyProcesses, timeoutMs 
 // All worktrees on this host share one lock. Never unlink: waiting open file
 // descriptions must continue to refer to the same inode. Kernel flock ownership
 // follows this descriptor and is released even on SIGKILL, not a stale PID file.
-export async function withSuiteGate(action, lockPath = "/opt/data/cardalog-team/implementation/.cardalog-suite.lock", waitSeconds = 120) {
+export function suiteLockPath(env = process.env) {
+  // GitHub jobs have isolated hosts. Never change the shared NAS lock merely
+  // because RUNNER_TEMP/CI is set by an unrelated local tool.
+  if (env.GITHUB_ACTIONS !== "true") return "/opt/data/cardalog-team/implementation/.cardalog-suite.lock";
+  if (!env.RUNNER_TEMP || !isAbsolute(env.RUNNER_TEMP)) throw new Error("BLOCKED: absolute RUNNER_TEMP required on Actions");
+  return join(env.RUNNER_TEMP, "cardalog-suite.lock");
+}
+export async function withSuiteGate(action, lockPath = suiteLockPath(), waitSeconds = 120) {
   const started = performance.now();
   const handle = await open(lockPath, "a", 0o600);
   try {
@@ -85,16 +94,17 @@ if (!files.some((file) => suffix.test(file))) {
 const binary = suite === "browser" ? "playwright" : "vitest";
 const args = suite === "browser" ? ["test", "--config", "playwright.config.ts"] : ["run", "--config", "vitest.suites.config.ts"];
 args.push(...process.argv.slice(3).filter((argument) => argument !== "--"));
-const run = async (url) => {
+const run = async (url, webEnv = process.env) => {
   return runChild(`node_modules/.bin/${binary}`, args, {
-    ...process.env, CARDALOG_TEST_SUITE: suite, ...(url ? { TEST_DATABASE_URL: url } : {}),
+    ...webEnv, CARDALOG_TEST_SUITE: suite, ...(url ? { TEST_DATABASE_URL: url } : {}),
   });
 };
 let code;
 try { code = await withSuiteGate(async () => {
   await waitForQuietWindow();
   const started = performance.now();
-  try { return await (suite === "db" ? withDisposablePostgres(process.env, run) : run()); }
+  try { return await (suite === "db" ? withDisposablePostgres(process.env, run)
+    : suite === "browser" ? withBuiltWeb((env) => run(undefined, env)) : run()); }
   finally { console.log(`Final suite duration_ms=${Math.round(performance.now() - started)}`); }
 }); }
 catch (error) { console.error("BLOCKED:", error instanceof Error ? error.message : error); code = 2; }

@@ -28,8 +28,10 @@ async function waitForLine(child: ChildProcess, expected: string) {
 }
 
 async function kill(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
   child.kill("SIGKILL");
-  await new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  await exited;
 }
 
 async function retentionReady(f: Awaited<ReturnType<typeof photosFixture>>) {
@@ -61,7 +63,9 @@ test("a saved-photo child can die immediately after commit and the durable opaqu
   let child: ChildProcess | undefined;
   try {
     await retentionReady(f);
-    child = spawn(join(process.cwd(), "node_modules/.bin/tsx"), [fileURLToPath(new URL("./helpers/save-process-child.ts", import.meta.url))], {
+    // Kill the actual worker, not tsx's wrapper (which leaves its Node child
+    // orphaned and can retain pools/leases after the supposed process death).
+    child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("./helpers/save-process-child.ts", import.meta.url))], {
       env: { ...childEnv(f), CHILD_LISTING: f.ids.listing, CHILD_SELLER: f.ids.seller, CHILD_SESSION: f.session, CHILD_KEY: randomUUID() },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -108,7 +112,7 @@ test("a cleanup process killed during multi-version deletion leaves a residual s
     await retentionReady(f);
     await f.service.save(f.ids.listing, { expected_version: 0, photos: [], idempotency_key: randomUUID() });
     await writeFile(inventory, JSON.stringify([{ handle: photoId, version: "legacy" }, { handle: photoId, version: "current" }]));
-    child = spawn(join(process.cwd(), "node_modules/.bin/tsx"), [fileURLToPath(new URL("./helpers/cleanup-process-child.ts", import.meta.url))], {
+    child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("./helpers/cleanup-process-child.ts", import.meta.url))], {
       env: { ...childEnv(f), CHILD_INVENTORY: inventory }, stdio: ["ignore", "pipe", "pipe"],
     });
     await waitForLine(child, "PARTIAL_DELETE");

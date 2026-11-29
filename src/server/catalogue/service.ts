@@ -4,8 +4,30 @@ import { CatalogueRecordSchema, type CatalogueRecord } from "../../contracts/cat
 import { IdSchema } from "../../contracts/common";
 import { browseCatalogue, publicCard } from "./projection";
 import { priceHistory, rankMovers, setCompletion, type InsightPoint } from "../insights/models";
+import { catalogueColumns, catalogueFrom, cataloguePageSql } from "./query";
 
 export const catalogueNotice = "Authored synthetic fixtures only — not live provider data or complete five-game coverage.";
+type PublicCount = { total: number; unicode_fallback: boolean }[];
+// Public count queries dominated the retained plans of the failed 20-user load.
+// Share only identical queries already in flight, scoped to the actual client.
+// No result survives settlement; page rows, private data and failures are never
+// cached or retried. Bound retained keys even with many distinct search inputs.
+const pendingCounts = new WeakMap<object, Map<string, Promise<PublicCount>>>();
+function publicCount(db: Pick<PrismaClient, "$queryRawUnsafe">, sql: string, values: unknown[]) {
+  let pending = pendingCounts.get(db);
+  if (!pending) { pending = new Map(); pendingCounts.set(db, pending); }
+  const key = JSON.stringify([sql, values]);
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const query = db.$queryRawUnsafe<PublicCount>(sql, ...values);
+  if (pending.size >= 32) return query;
+  const shared = Promise.resolve(query).then(
+    result => { pending.delete(key); return result; },
+    error => { pending.delete(key); throw error; },
+  );
+  pending.set(key, shared);
+  return shared;
+}
 export class CatalogueReader {
   constructor(private readonly db: Pick<PrismaClient, "$queryRawUnsafe">, private readonly fixtureMode = false) {}
   private async records(): Promise<CatalogueRecord[]> {
@@ -28,12 +50,23 @@ export class CatalogueReader {
       condition_specific: false, realizable_sale_value: false };
   }
   private status() { return this.fixtureMode ? { mode: "fixture", notice: catalogueNotice, production_coverage: "UNMEASURED" } : { mode: "unavailable", notice: "Production source use and mapping not cleared.", production_coverage: "UNMEASURED" }; }
-  async browse(input: unknown = {}) { return { ...browseCatalogue(await this.records(), input), ...this.status() }; }
+  async browse(input: unknown = {}) {
+    if (!this.fixtureMode) return { ...browseCatalogue([], input), ...this.status() };
+    const sql = cataloguePageSql(input);
+    const [count, rows] = await Promise.all([
+      publicCount(this.db, sql.count, sql.countValues),
+      this.db.$queryRawUnsafe<unknown[]>(sql.page, ...sql.values),
+    ]);
+    if (count[0]!.unicode_fallback) return { ...browseCatalogue(await this.records(), input), ...this.status() };
+    return { query: sql.query, cleared_facets: sql.cleared_facets, total: count[0]!.total,
+      rows: rows.map(row => publicCard(CatalogueRecordSchema.parse(row))), ...this.status() };
+  }
   async detail(id: string, now = Date.now()) {
     IdSchema.parse(id);
-    const row = (await this.records()).find(row => row.id === id);
+    const row = this.fixtureMode ? (await this.db.$queryRawUnsafe<unknown[]>(`SELECT ${catalogueColumns} ${catalogueFrom} WHERE s.source='SYNTHETIC:v1' AND v.id=$1::uuid LIMIT 1`, id))[0] : undefined;
     if (!row) throw new Error("NOT_FOUND");
-    return { ...publicCard(row), reference: this.current(await this.points(row.id), now), ...this.status() };
+    const record = CatalogueRecordSchema.parse(row);
+    return { ...publicCard(record), reference: this.current(await this.points(record.id), now), ...this.status() };
   }
   async history(id: string, from: string, to: string) {
     await this.detail(id);

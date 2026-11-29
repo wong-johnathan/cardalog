@@ -7,7 +7,9 @@ export default defineConfig({
     environment: "node",
     include: [`tests/${suite}/**/*.test.ts`],
     passWithNoTests: false,
-    maxWorkers: 2,
+    // Serialize files on small/shared runners. Concurrency/race tests still
+    // drive their actual independent connections/processes inside each test.
+    maxWorkers: 1,
     testTimeout: 30000,
     env: suite === "db" ? { CARDALOG_TRUSTED_ORIGIN: "https://cardalog.test" } : {},
   },

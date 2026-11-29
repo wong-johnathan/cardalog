@@ -1,7 +1,10 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { inventoryFixture } from "./fixture";
 import { handleInventoryRequest } from "../../../src/server/inventory/http";
+
+beforeEach(() => vi.stubEnv("CARDALOG_TRUSTED_ORIGIN", "http://localhost"));
+afterEach(() => vi.unstubAllEnvs());
 
 test("AC-010 owned7 keep4 reserved2 plus active offer discloses FIFO; cancel writes nothing, confirm preserves floor and pins", async () => {
   const f = await inventoryFixture({ fresh: false, seed: async (c, ids) => {

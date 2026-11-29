@@ -5,5 +5,5 @@ import typescript from "eslint-config-next/typescript";
 export default defineConfig([
   ...next,
   ...typescript,
-  globalIgnores([".next/**", "dist/**", "next-env.d.ts", ".verification/**", "playwright-report/**", "test-results/**"]),
+  globalIgnores([".next/**", "dist/**", "next-env.d.ts", ".verification/**", "playwright-report/**", "test-results/**", "coverage/**"]),
 ]);

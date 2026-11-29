@@ -175,11 +175,11 @@ function AddForm({ variantId, stockVersion, onDone }: { variantId: string; stock
     <form className={styles.inlineForm} onSubmit={submit} aria-label="Add copies">
       <h4>Add copies</h4>
       <div className="field"><label htmlFor={`${id}-cond`}>Condition</label>
-        <select id={`${id}-cond`} value={condition} onChange={(e) => setCondition(e.target.value as Condition)}>{CONDITIONS.map((c) => <option key={c} value={c}>{CONDITION_LABELS[c]}</option>)}</select></div>
+        <select id={`${id}-cond`} disabled={busy} value={condition} onChange={(e) => setCondition(e.target.value as Condition)}>{CONDITIONS.map((c) => <option key={c} value={c}>{CONDITION_LABELS[c]}</option>)}</select></div>
       <div className="field"><label htmlFor={`${id}-qty`}>Quantity</label>
-        <input id={`${id}-qty`} inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
+        <input id={`${id}-qty`} disabled={busy} inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></div>
       <div className="field"><label htmlFor={`${id}-cost`}>Unit cost (USD, blank = unknown)</label>
-        <input id={`${id}-cost`} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="e.g. 10.50" /></div>
+        <input id={`${id}-cost`} disabled={busy} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="e.g. 10.50" /></div>
       {fieldError && <p role="alert" className="notice danger">{fieldError}</p>}
       <button type="submit" className="button primary" disabled={busy}>{busy ? "Adding…" : "Add copies"}</button>
     </form>

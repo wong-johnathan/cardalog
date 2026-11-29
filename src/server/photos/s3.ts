@@ -14,6 +14,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 // than trusting the caller's key.
 export type PresignConfig = Readonly<{
   endpoint: string; // e.g. http://127.0.0.1:9000
+  publicEndpoint?: string;
   region: string;
   bucket: string;
   accessKeyId: string;
@@ -60,7 +61,7 @@ export function canonicalQuery(params: ReadonlyArray<readonly [string, string]>)
 
 function signRequest(
   cfg: PresignConfig,
-  method: "PUT",
+  method: "PUT" | "GET" | "HEAD" | "DELETE",
   uri: string,
   query: string,
   host: string,
@@ -78,6 +79,32 @@ function signRequest(
 }
 
 export type PresignedCopy = Readonly<{ url: string; headers: Readonly<Record<string, string>> }>;
+
+// Admin-only bucket bootstrap uses the same SigV4 primitives. No public ACL or
+// policy is installed; CORS allows only the configured browser origin.
+export function presignBucketOperation(cfg: PresignConfig, method: 'PUT' | 'HEAD', subresource?: 'cors', now=Date.now()): string {
+  const endpoint=new URL(cfg.endpoint);
+  const uri=canonicalUri(`${endpoint.pathname==='/'?'':endpoint.pathname.replace(/\/$/,'')}/${cfg.bucket}`);
+  const date=new Date(now).toISOString().replace(/[:-]|\.\d{3}/g,'');
+  const params: [string,string][]=[['X-Amz-Algorithm','AWS4-HMAC-SHA256'],['X-Amz-Credential',`${cfg.accessKeyId}/${date.slice(0,8)}/${cfg.region}/s3/aws4_request`],['X-Amz-Date',date],['X-Amz-Expires','60'],['X-Amz-SignedHeaders','host']];
+  if(subresource) params.push([subresource,'']);
+  const query=canonicalQuery(params);
+  return `${endpoint.origin}${uri}?${query}&X-Amz-Signature=${signRequest(cfg,method,uri,query,endpoint.host,date,'UNSIGNED-PAYLOAD')}`;
+}
+
+// Short-lived authenticated server capability; use the internal endpoint.
+export function presignOperation(cfg: PresignConfig, method: "GET" | "HEAD" | "DELETE", key: string, now = Date.now()): string {
+  if (!key || key.split('/').some(s => !s || s === '.' || s === '..')) throw new Error('UNSAFE_OBJECT_KEY');
+  const endpoint = new URL(cfg.endpoint);
+  if (endpoint.search || endpoint.hash || endpoint.username || endpoint.password) throw new Error('UNSAFE_ENDPOINT');
+  const uri = canonicalUri(`${endpoint.pathname === '/' ? '' : endpoint.pathname.replace(/\/$/, '')}/${cfg.bucket}/${key}`);
+  const date = new Date(now).toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const query = canonicalQuery([
+    ['X-Amz-Algorithm','AWS4-HMAC-SHA256'], ['X-Amz-Credential',`${cfg.accessKeyId}/${date.slice(0,8)}/${cfg.region}/s3/aws4_request`],
+    ['X-Amz-Date',date], ['X-Amz-Expires','60'], ['X-Amz-SignedHeaders','host'],
+  ]);
+  return `${endpoint.origin}${uri}?${query}&X-Amz-Signature=${signRequest(cfg,method,uri,query,endpoint.host,date,'UNSIGNED-PAYLOAD')}`;
+}
 
 export function presignConditionalCopy(cfg: PresignConfig, sourceKey: string, finalKey: string, expectedEtag: string, now = Date.now(), expiresSeconds = 60): PresignedCopy {
   for (const key of [sourceKey, finalKey]) {

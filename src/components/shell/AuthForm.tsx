@@ -48,7 +48,7 @@ const fields:Record<string,{label:string;type:string;autoComplete:string;help?:s
   new_password:{label:'New password',type:'password',autoComplete:'new-password',help:'Use at least 8 characters.'},
   token:{label:'Verification or reset token',type:'text',autoComplete:'off',help:'Use the token provided for this request. Tokens and passwords are never saved as drafts.'},
 };
-export function AuthForm({mode,passwordEnabled,returnTo,reason}:{mode:AuthMode;passwordEnabled:boolean;returnTo?:string|undefined;reason?:string|undefined}){
+export function AuthForm({mode,passwordEnabled,googleEnabled=true,returnTo,reason}:{mode:AuthMode;passwordEnabled:boolean;googleEnabled?:boolean;returnTo?:string|undefined;reason?:string|undefined}){
   const config=modes[mode];
   const [busy,setBusy]=useState(false);
   const inFlight=useRef(false);
@@ -126,7 +126,7 @@ export function AuthForm({mode,passwordEnabled,returnTo,reason}:{mode:AuthMode;p
     <p className="support">Return only to a safe Cardalog page after sign-in. Passwords and tokens are never saved as drafts. Signing in does not automatically submit any previous action.</p>
     {error&&<div ref={summary} tabIndex={-1} role="alert" className="notice danger"><p>{error}</p>{Object.entries(issues).length>0&&<ul>{Object.entries(issues).map(([field,message])=><li key={field}><a href={`#auth-${field}`}>{fields[field]?.label}: {message}</a></li>)}</ul>}</div>}
     {success&&<div ref={outcome} tabIndex={-1} role="status" className="notice">{success}</div>}
-    {(mode==='login'||mode==='register'||!passwordEnabled)&&<section><h2>Continue with Google</h2><button className="primary" onClick={google} disabled={busy}>{busy?'Checking…':'Continue with Google'}</button></section>}
+    {googleEnabled&&(mode==='login'||mode==='register'||!passwordEnabled)&&<section><h2>Continue with Google</h2><button className="primary" onClick={google} disabled={busy}>{busy?'Checking…':'Continue with Google'}</button></section>}
     {!passwordEnabled?<section><p className="notice">Email/password sign-in is unavailable for this deployment.</p><p className="support">This includes account creation, reset, password changes and token verification. There is no account setting to enable it. Existing sessions are not signed out by this deployment setting.</p></section>:<section><h2>{mode==='login'||mode==='register'?'Email and password':config.title}</h2><form onSubmit={submit} noValidate aria-busy={busy}>{config.fields.map(name=>{
       const field=fields[name]!;const password=name==='password';
       return <div className="field" key={name}><label htmlFor={`auth-${name}`}>{field.label}</label><input id={`auth-${name}`} name={name} type={field.type} autoComplete={password&&mode==='register'?'new-password':field.autoComplete} required disabled={busy} aria-invalid={Boolean(issues[name])} aria-describedby={`${field.help||password&&mode==='register'?`auth-${name}-help `:''}${issues[name]?`auth-${name}-error`:''}`.trim()||undefined}/>{(field.help||password&&mode==='register')&&<p className="support" id={`auth-${name}-help`}>{field.help||'Use at least 8 characters.'}</p>}{issues[name]&&<p className="field-error" id={`auth-${name}-error`}>{issues[name]}</p>}</div>;

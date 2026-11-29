@@ -12,6 +12,8 @@ import {
 } from "../../contracts/auth";
 import { AuthService } from "./service";
 import { AuthError } from "./errors";
+import { googleAuthEnabled } from "./config";
+import { allowPocAuthAttempt } from "./rate-limit";
 import { AuthorizationDenied } from "./authorize";
 import { REGISTRATION_COMMAND } from "./registration";
 import { SESSION_COOKIE_NAME, serializeSessionCookie, serializeSessionClearCookie, readSessionToken } from "./cookie";
@@ -89,9 +91,10 @@ function isJsonContentType(ctx: HandlerContext): boolean {
 
 // Returns a 403 response when the mutation fails the origin + CSRF gate, else
 // null. Applied to every mutating adapter (B2V-04).
-function mutationGuard(ctx: HandlerContext, requestId: string): HandlerResponse | null {
+function mutationGuard(ctx: HandlerContext, requestId: string, credentialBudget = true): HandlerResponse | null {
   if (!originAllowed(ctx)) return errorResponse(403, "FORBIDDEN", requestId);
   if (!csrfTokenValid(readCsrfToken(ctx.cookieHeader), ctx.csrfHeader ?? null)) return errorResponse(403, "FORBIDDEN", requestId);
+  if (credentialBudget && !allowPocAuthAttempt()) return errorResponse(429, "RATE_LIMITED", requestId);
   return null;
 }
 
@@ -215,7 +218,8 @@ export async function handleVerifyEmail(ctx: HandlerContext, rawBody: unknown): 
 
 export async function handleLogout(ctx: HandlerContext): Promise<HandlerResponse> {
   const requestId = ctx.requestId ?? randomUUID();
-  const guard = mutationGuard(ctx, requestId);
+  // Anonymous credential traffic must never prevent session revocation.
+  const guard = mutationGuard(ctx, requestId, false);
   if (guard) return guard;
   const token = readSessionToken(ctx.cookieHeader ?? null);
   if (token) await ctx.service.logout(token);
@@ -223,6 +227,7 @@ export async function handleLogout(ctx: HandlerContext): Promise<HandlerResponse
 }
 
 export async function handleGoogleStart(): Promise<HandlerResponse> {
+  if (!googleAuthEnabled()) return errorResponse(403, "FORBIDDEN", randomUUID());
   // Local protocol stub only. No network, no live OAuth. Actual Google smoke
   // remains BLOCKED without an authorized client/environment.
   return ok(
@@ -240,6 +245,7 @@ export async function handleGoogleStart(): Promise<HandlerResponse> {
 }
 
 export async function handleGoogleCallback(): Promise<HandlerResponse> {
+  if (!googleAuthEnabled()) return errorResponse(403, "FORBIDDEN", randomUUID());
   return ok(
     200,
     {

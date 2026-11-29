@@ -33,6 +33,7 @@ import {
   runAuthMutation,
 } from "./recipe";
 import type { SessionStatus, Preferences } from "../../contracts/auth";
+import { ResetMailSupervisor, type MailDelivery } from './reset-mail';
 
 // Application auth facade. Password-disable is enforced CENTRALLY here for the
 // entire password subtree (register/login/reset-request/reset-confirm/change):
@@ -46,7 +47,9 @@ export type AuthServiceDeps = Readonly<{
   db: TransactionalQueryable;
   config: PasswordAuthConfig;
   now?: () => Date;
+  deliver?: MailDelivery;
 }>;
+export type AuthMail = Readonly<{ to: string; kind: 'VERIFY' | 'RESET'; token: string }>;
 
 export type RegisterResult = Readonly<{
   user_id: string;
@@ -72,11 +75,15 @@ export class AuthService {
   readonly #db: TransactionalQueryable;
   readonly #config: PasswordAuthConfig;
   readonly #now: () => Date;
+  readonly #deliver: ((mail: AuthMail) => Promise<void>) | undefined;
+  readonly #resetMail: ResetMailSupervisor | undefined;
 
   constructor(deps: AuthServiceDeps) {
     this.#db = deps.db;
     this.#config = deps.config;
     this.#now = deps.now ?? (() => new Date());
+    this.#deliver = deps.deliver;
+    this.#resetMail = deps.deliver ? new ResetMailSupervisor(deps.deliver) : undefined;
   }
 
   #passwordGate(): void {
@@ -92,6 +99,9 @@ export class AuthService {
   async register(input: RegistrationInput, options: RegistrationOptions): Promise<RegisterResult> {
     if (input.provider === "password") this.#passwordGate();
     const result = await registerUser(this.#db, input, { ...options, now: this.#now() });
+    // Identity is committed: SMTP failure must not claim rollback or discard
+    // the new session. No tokens or recipient addresses in diagnostic logs.
+    if (input.provider === 'password' && input.email) await this.#send({to:normalizeAndValidateEmail(input.email),kind:'VERIFY',token:result.verify_token});
     return {
       user_id: result.user_id,
       session_token: result.session.token,
@@ -168,15 +178,17 @@ export class AuthService {
 
   async resetRequest(email: string): Promise<void> {
     this.#passwordGate();
-    // Only issue a token when the account exists, but respond identically
-    // either way (no account enumeration).
+    // Only issue a token when the account exists. SMTP completion is never a
+    // public response dependency, including failure, saturation and shutdown.
+    // This removes the SMTP oracle, not every possible database timing signal.
     const normalized = normalizeAndValidateEmail(email);
     const rows = await this.#db.query(`SELECT id FROM "User" WHERE email_norm = $1`, [normalized]);
     const user = rows.rows[0] as { id: string } | undefined;
     if (!user) return;
 
     const tokenId = randomUUID();
-    const tokenHash = hashOpaqueToken(generateOpaqueToken());
+    const token = generateOpaqueToken();
+    const tokenHash = hashOpaqueToken(token);
     const expiresAt = new Date(this.#now().getTime() + RESET_TOKEN_TTL_MS);
     const receiptId = randomUUID();
     await runAuthMutation(this.#db, {
@@ -196,6 +208,15 @@ export class AuthService {
           [tokenId, user.id, tokenHash, expiresAt],
         ),
     });
+    this.#resetMail?.submit({to:normalized,kind:'RESET',token});
+  }
+
+  async closeMailDelivery(): Promise<void> { await this.#resetMail?.shutdown(); }
+
+  async #send(mail: AuthMail): Promise<void> {
+    if (!this.#deliver) return;
+    try { await this.#deliver(mail); }
+    catch { console.warn('AUTH_MAIL_DELIVERY_FAILED: database outcome retained; check local mail service'); }
   }
 
   async resetConfirm(token: string, newPassword: string): Promise<void> {
