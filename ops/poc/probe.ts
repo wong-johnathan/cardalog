@@ -31,7 +31,9 @@ import { ThreadSchema, ThreadSummarySchema, ReportSchema, ReferenceSchema } from
 
 const base=process.env.TEST_DATABASE_URL!;
 if(process.env.CARDALOG_DISPOSABLE_DB!=='1'||!new URL(base).pathname.endsWith('_test')) throw new Error('DISPOSABLE_DB_REQUIRED');
-const env={...process.env,POC_INIT_ADMIN:'true',PRISMA_DATABASE_URL:base,POC_WEB_PASSWORD:randomBytes(32).toString('hex'),POC_WORKER_PASSWORD:randomBytes(32).toString('hex'),POC_DEMO_CATALOGUE:'true'};
+// The disposable probe never performs a real provider fetch, even if operator
+// approval configuration exists in the invoking shell.
+const env={...process.env,POC_INIT_ADMIN:'true',PRISMA_DATABASE_URL:base,POC_WEB_PASSWORD:randomBytes(32).toString('hex'),POC_WORKER_PASSWORD:randomBytes(32).toString('hex'),POC_DEMO_CATALOGUE:'true',TCGCSV_ENABLED_GAMES:'',TCGCSV_APPROVAL_REFERENCE:''};
 const init=()=>{
   const result=spawnSync(process.execPath,['--conditions=react-server','--import','tsx','ops/poc/init.ts'],{env,encoding:'utf8'});
   if(result.status!==0) throw new Error(`INIT_FAILED: ${result.stderr}`);
@@ -256,4 +258,51 @@ try {
   const migrationRows=(await admin.query('SELECT migration_name,finished_at,rolled_back_at FROM _prisma_migrations')).rows;
   assertAcceptedMigrationHistory(migrationRows);
   console.log(`PASS full-history migration and idempotent admin rerun preserve password/session/receipts and ${migrationRows.length} completed migration rows: ${acceptedMigrations.join(', ')}`);
+
+  // Real deployed role ACLs and explicit approval/revocation only. The demo
+  // worker was stopped above; no TCGCSV process or external request is started.
+  const canIngest=async(client:pg.Client|pg.Pool)=>(await client.query(`SELECT has_function_privilege(current_user,'ingest_tcgcsv_page_v1(uuid,uuid,bigint,jsonb)','EXECUTE') allowed`)).rows[0].allowed;
+  const capabilities=async()=>(await admin.query(`SELECT source FROM cardalog_poc_jobs.capability WHERE login=$1 AND kind='ingestion' ORDER BY source`,[roles.worker])).rows.map(row=>row.source);
+  assert.equal(await canIngest(workerDb),false);
+  assert.equal(await canIngest(pool),false);
+  assert.equal((await pool.query('SELECT count(*)::int n FROM "ProviderApproval" WHERE enabled')).rows[0].n,0);
+  const liveEnv={...env,POC_DEMO_CATALOGUE:'false',TCGCSV_ENABLED_GAMES:'MTG,LORCANA',TCGCSV_APPROVAL_REFERENCE:'Disposable ACL test only - do not fetch provider'};
+  await provision(admin,liveEnv);
+  assert.deepEqual(await capabilities(),['TCGCSV:LORCANA','TCGCSV:MTG']);
+  assert.equal(await canIngest(workerDb),true);
+  assert.equal(await canIngest(pool),false);
+  const approvals=async(client:pg.Client|pg.Pool)=>(await client.query('SELECT game_code,source,enabled,approved_at FROM "ProviderApproval" ORDER BY game_code::text')).rows;
+  const first=await approvals(pool);
+  assert.deepEqual(first,await approvals(workerDb));
+  assert.deepEqual(first.map(({game_code,source,enabled})=>({game_code,source,enabled})),[
+    {game_code:'LORCANA',source:'TCGCSV',enabled:true},{game_code:'MTG',source:'TCGCSV',enabled:true},
+  ]);
+  const status=await pool.query('SELECT * FROM "TCGCSVSyncStatus"');
+  assert.equal(status.rows.length,4);
+  assert.ok(!status.fields.some(field=>field.name==='approval_ref'));
+  await assert.rejects(workerDb.query('SELECT * FROM "TCGCSVSyncStatus"'),{code:'42501'});
+  for(const client of [pool,workerDb]){
+    await assert.rejects(client.query('SELECT approval_ref FROM "ProviderApproval"'),{code:'42501'});
+    await assert.rejects(client.query('UPDATE "ProviderApproval" SET enabled=false'),{code:'42501'});
+    await assert.rejects(client.query('DELETE FROM "ProviderApproval"'),{code:'42501'});
+    await assert.rejects(client.query(`INSERT INTO "ProviderApproval"(game_code,source,approval_ref,approved_at,enabled) VALUES('POKEMON','TCGCSV','not an approval',clock_timestamp(),true)`),{code:'42501'});
+  }
+  await assert.rejects(workerDb.query("SELECT * FROM claim_job_v1('ingestion','TCGCSV:POKEMON',60)"),{code:'42501'});
+  await provision(admin,liveEnv);
+  assert.deepEqual(await approvals(pool),first);
+  // Omitted game is disabled rather than deleted, approval evidence stays in
+  // its private record and old receipts/fixtures remain intact.
+  await provision(admin,{...liveEnv,TCGCSV_ENABLED_GAMES:'MTG'});
+  assert.deepEqual(await capabilities(),['TCGCSV:MTG']);
+  const omitted=(await approvals(pool)).find(row=>row.game_code==='LORCANA');
+  assert.equal(omitted?.enabled,false);
+  await assert.rejects(workerDb.query("SELECT * FROM claim_job_v1('ingestion','TCGCSV:LORCANA',60)"),{code:'42501'});
+  await provision(admin,{...liveEnv,TCGCSV_ENABLED_GAMES:''});
+  assert.deepEqual(await capabilities(),[]);
+  assert.equal(await canIngest(workerDb),false);
+  assert.equal(await canIngest(pool),false);
+  assert.equal((await pool.query('SELECT count(*)::int n FROM "ProviderApproval" WHERE enabled')).rows[0].n,0);
+  assert.equal((await admin.query('SELECT count(*)::int n FROM "MutationReceipt"')).rows[0].n,before);
+  assert.deepEqual((await admin.query('SELECT value_cents::text,source FROM "PricePoint"')).rows,[{value_cents:null,source:'SYNTHETIC:v1'}]);
+  console.log('PASS restricted TCGCSV approval ACL, per-game capability, idempotent reference, omission/revocation and preserved data (no provider network)');
 } finally {worker?.kill('SIGTERM');await runtime.$disconnect();await pool.end();await workerDb.end();await admin.end();}

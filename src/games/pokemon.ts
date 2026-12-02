@@ -1,4 +1,5 @@
 import type { GameDefinition } from "./types";
+import { tcgcsvProvider } from "./tcgcsv";
 
 export const pokemon = {
   code: "POKEMON",
@@ -7,6 +8,7 @@ export const pokemon = {
   status: "active",
   facets: ["element", "stage"],
   providers: [
+    tcgcsvProvider,
     {
       id: "tcgdex",
       label: "TCGdex",

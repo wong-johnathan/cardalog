@@ -21,12 +21,12 @@ export type OwnerCompletion = Readonly<{
     language: "en";
     ownership: "SESSION_OWNER_REMAINING_COPIES";
     estimate_policy: "LOWEST_ELIGIBLE_CURRENT_REFERENCE_PER_MISSING_TARGET";
-    reference_source: "SYNTHETIC:v1";
+    reference_source: "SYNTHETIC:v1" | "TCGCSV";
     reference_scope: "FINISH";
-    reference_policy: "USD_SNAPSHOT_CURRENT_WITHIN_24H";
+    reference_policy: "USD_SNAPSHOT_CURRENT_WITHIN_24H" | "USD_MARKET_CURRENT_WITHIN_24H";
     realizable_sale_value: false;
   };
-  mode: "fixture" | "unavailable";
+  mode: "fixture" | "live" | "unavailable";
   notice: string;
   production_coverage: "UNMEASURED";
 }>;

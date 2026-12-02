@@ -53,6 +53,9 @@ export function loadSet(identity: string, options: { mode: "PRINTINGS" | "ALL_FI
 export function loadMovers(from: string, to: string, game: CatalogueGameScope = "ALL") {
   return run((reader) => reader.movers(from, to, game));
 }
+export function loadMoversWindow(game: CatalogueGameScope = "ALL") {
+  return run((reader) => reader.moversWindow(game));
+}
 export function loadSets(game: CatalogueGameScope = "ALL") {
   return run((reader) => reader.sets(game));
 }

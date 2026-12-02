@@ -4,7 +4,7 @@ import { CatalogueQuerySchema } from "../../contracts/catalogue";
 import type { CatalogueReader } from "./service";
 import { CatalogueGameScopeSchema } from "./query";
 export type CatalogueAction = "BROWSE" | "DETAIL" | "HISTORY" | "MOVERS" | "SET" | "SETS";
-export const publicResponse = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+export const publicResponse = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" } });
 export async function handleCatalogueRequest(request: Request, action: CatalogueAction, resolve: () => CatalogueReader): Promise<Response> {
   const fail = (status: number, code: string) => publicResponse(status, { ok: false, error: { code } });
   try {

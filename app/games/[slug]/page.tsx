@@ -43,6 +43,7 @@ export default async function GameWorkspacePage({ params }: Props) {
       <div className="actions">
         <Link className="button" href="/" prefetch={false}>Switch game workspace</Link>
         <a className="button" href="/collection">All-games collection</a>
+        <Link className="button" href="/data" prefetch={false}>Data management</Link>
       </div>
     </>
   );

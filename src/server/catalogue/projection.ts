@@ -2,13 +2,13 @@ import "server-only";
 import { catalogueFacets, normalizeCatalogueQuery, type CatalogueRecord } from "../../contracts/catalogue";
 // Allowlist at the boundary, even if a DB/fixture object contains more fields.
 export function publicCard(row: CatalogueRecord & Record<string, unknown>) {
-  const allowed = ["rarity", "type", ...catalogueFacets[row.game]];
+  const allowed = ["rarity", "type", ...(row.source === "TCGCSV" ? ["set_name"] : []), ...catalogueFacets[row.game]];
   return {
     id: row.id, card_id: row.card_id, printing_id: row.printing_id, game: row.game, name: row.name,
     set_code: row.set_code, collector_number: row.collector_number, language: row.language, finish: row.finish,
     is_promo: row.is_promo, release_date: row.release_date,
     attributes: Object.fromEntries(allowed.filter(k => Object.hasOwn(row.attributes, k)).map(k => [k, row.attributes[k]])),
-    faces: row.faces.map(face => ({ name: face.name, text: face.text })),
+    faces: row.source === "TCGCSV" ? [] : row.faces.map(face => ({ name: face.name, text: face.text })),
     art: { url: null, reason: "ART_UNAVAILABLE" as const },
   };
 }

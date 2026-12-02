@@ -1,0 +1,11 @@
+{
+  "app.ingest_tcgcsv_page_v1(uuid,uuid,bigint,jsonb)": {
+    "result": "jsonb",
+    "language": "plpgsql",
+    "kind": "f",
+    "strict": false,
+    "leakproof": false,
+    "parallel": "u",
+    "body_sha256": "a473711335274720d8e8921ca7e8fdb0fa1a02dc21ce6ad9f407da05e538547b"
+  }
+}

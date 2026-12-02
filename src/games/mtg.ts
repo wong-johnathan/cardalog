@@ -1,4 +1,5 @@
 import type { GameDefinition } from "./types";
+import { tcgcsvProvider } from "./tcgcsv";
 
 export const mtg = {
   code: "MTG",
@@ -7,6 +8,7 @@ export const mtg = {
   status: "active",
   facets: ["color", "mana_value"],
   providers: [
+    tcgcsvProvider,
     {
       id: "scryfall",
       label: "Scryfall API",

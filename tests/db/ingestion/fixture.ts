@@ -25,7 +25,7 @@ export async function ingestionFixture(initialPartition = "SYNTHETIC:v1:MTG") {
   };
   try {
     await db.c.query("BEGIN");
-    for (const { tablename } of (await db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [db.schema])).rows) await db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+    for (const { tablename } of (await db.c.query("SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>'ProviderApproval'", [db.schema])).rows) await db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
     await db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt'); await db.c.query("COMMIT");
     await provisionValidatorOwners(db.c, db.schema, validators);
     await provisionGuardOwner(db.c, db.schema, guard); await provisionJobOwner(db.c, db.schema, job, guard);
@@ -36,6 +36,7 @@ export async function ingestionFixture(initialPartition = "SYNTHETIC:v1:MTG") {
       await db.c.query(`GRANT USAGE ON SCHEMA "${db.schema}" TO "${r}"`);
       await db.c.query(`GRANT EXECUTE ON FUNCTION ${[...entrySignatures, ...jobSignatures].join(",")} TO "${r}"`);
       await db.c.query(`GRANT SELECT ON "WorkerJob","Card","Printing","Variant","PricePoint","Quarantine","SourceIdentity","MutationReceipt" TO "${r}"`);
+      await db.c.query(`GRANT SELECT (game_code,source,enabled,approved_at) ON "ProviderApproval" TO "${r}"`);
     }
     const connect = async (login = role) => {
       const url = new URL(process.env.TEST_DATABASE_URL!); url.username = login; url.password = password;

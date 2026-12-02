@@ -14,7 +14,7 @@ export async function database() {
   // phase and enable known installed gates BEFORE drift-checked provisioning;
   // provisioning never repairs disabled gates. Never grant this DDL to runtime.
   await c.query("BEGIN");
-  for (const { tablename } of (await c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [schema])).rows) {
+  for (const { tablename } of (await c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'', [schema])).rows) {
     await c.query(`ALTER TABLE "${schema}"."${tablename}" DISABLE TRIGGER guard_admit`);
   }
   await c.query('ALTER TABLE "MutationReceipt" DISABLE TRIGGER guard_fresh_receipt');

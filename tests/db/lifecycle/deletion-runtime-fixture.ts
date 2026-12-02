@@ -38,7 +38,7 @@ export async function deletionRuntimeFixture(options: {pending?:boolean;social?:
  const pool=new pg.Pool({...settings,max:4});const runtime=new PrismaClient({adapter:new PrismaPg(settings,{schema:db.schema})});
  const close=async()=>{await pool.end();await runtime.$disconnect();await db.close();const admin=new pg.Client({connectionString:process.env.TEST_DATABASE_URL});await admin.connect();try {for(const r of roles) {await admin.query(`DROP OWNED BY "${r}"`);await admin.query(`DROP ROLE "${r}"`);}}finally{await admin.end();}};
  try {
-  for(const {tablename} of (await db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[db.schema])).rows) await db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+  for(const {tablename} of (await db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'',[db.schema])).rows) await db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
   await db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
   await provisionValidatorOwners(db.c,db.schema,validators);await provisionGuardOwner(db.c,db.schema,guard);await provisionJobOwner(db.c,db.schema,job,guard);await provisionDeletionOwner(db.c,db.schema,del);
   await db.c.query(`INSERT INTO "${db.schema}_guard".command VALUES($1,'DeletionStep.v1','SUBJECT_EFFECT',1)`,[role]);

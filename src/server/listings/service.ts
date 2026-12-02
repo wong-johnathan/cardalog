@@ -15,7 +15,7 @@ import {
 } from "../../contracts/listings";
 import { referenceAdjustedPrice } from "./pricing";
 import {
-  productionReferencePolicy, selectReference,
+  APPROVED_TCGCSV_VARIANT_SQL, persistedReferencePolicy, selectReference,
   type QuoteRow, type ReferencePolicy,
 } from "../inventory/valuation";
 
@@ -53,7 +53,7 @@ export class ListingsService {
     private readonly db: PrismaClient,
     private readonly actor: ListingsActor,
     private readonly key: Buffer,
-    private readonly policy: ReferencePolicy = productionReferencePolicy,
+    private readonly policy?: ReferencePolicy,
   ) {
     if (key.length < 32) throw new Error("LISTINGS_KEY_REQUIRED");
   }
@@ -369,15 +369,16 @@ export class ListingsService {
   }
 
   private async referenceFor(tx: Tx, variantId: string): Promise<{ value_cents: string | null; currency: string; freshness: "CURRENT" | "STALE" } | null> {
-    const [v] = await tx.$queryRawUnsafe<{ game_code: string; finish: string }[]>(
-      'SELECT c.game_code,v.finish FROM "Variant" v JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id WHERE v.id=$1::uuid', variantId,
+    const approved = this.policy === undefined ? APPROVED_TCGCSV_VARIANT_SQL : "false";
+    const [v] = await tx.$queryRawUnsafe<{ game_code: string; finish: string; approved: boolean }[]>(
+      `SELECT c.game_code,v.finish,${approved} AS approved FROM "Variant" v JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id WHERE v.id=$1::uuid`, variantId,
     );
-    if (!v) return null;
+    if (!v || (this.policy === undefined && !v.approved)) return null;
     const rows = await tx.$queryRawUnsafe<QuoteRow[]>(
-      `SELECT source,currency,quote_type,source_scope,value_cents::text,to_char(as_of AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as_of FROM "PricePoint" WHERE variant_id=$1::uuid`, variantId,
+      `SELECT source,currency,quote_type,source_scope,value_cents::text,to_char(as_of AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as_of FROM "PricePoint" WHERE variant_id=$1::uuid${this.policy === undefined ? " AND source='TCGCSV' AND currency='USD' AND quote_type='MARKET' AND source_scope='FINISH'" : ""}`, variantId,
     );
     const [nowRow] = await tx.$queryRawUnsafe<{ now: string }[]>(`SELECT to_char(transaction_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') now`);
-    const { reference } = selectReference(v.game_code, v.finish, rows, nowRow!.now, this.policy);
+    const { reference } = selectReference(v.game_code, v.finish, rows, nowRow!.now, this.policy ?? persistedReferencePolicy(v.approved));
     if (!reference || reference.value_cents === null) return null;
     return { value_cents: reference.value_cents, currency: reference.currency, freshness: reference.freshness };
   }

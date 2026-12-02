@@ -67,7 +67,7 @@ async function dealsFixture(listingQuantity = 3, seed?: (f: Awaited<ReturnType<t
   };
   try {
     await f.db.c.query("BEGIN");
-    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
     await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
     await f.db.c.query("COMMIT");
     await provisionValidatorOwners(f.db.c, f.db.schema, validators);

@@ -14,7 +14,7 @@ try {
   if(migration.status!==0) throw new Error('POC_MIGRATION_FAILED: inspect schema/history with an administrator; no runtime started');
   await c.query('SET search_path TO cardalog_poc');
   await provision(c,process.env);
-  console.log('PoC migrations001–028 and restricted role provisioning complete');
+  console.log('PoC forward migrations and restricted role provisioning complete');
 } catch(error) {
   console.error(error instanceof Error ? error.message.replace(/postgres(?:ql)?:\/\/\S+/g,'[REDACTED]') : 'INIT_FAILED');
   process.exitCode=1;

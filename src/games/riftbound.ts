@@ -1,4 +1,5 @@
 import type { GameDefinition } from "./types";
+import { tcgcsvProvider } from "./tcgcsv";
 
 export const riftbound = {
   code: "RIFTBOUND",
@@ -7,6 +8,7 @@ export const riftbound = {
   status: "active",
   facets: ["domain", "energy"],
   providers: [
+    tcgcsvProvider,
     {
       id: "riot-riftbound-content-v1",
       label: "Riot Riftbound content API",

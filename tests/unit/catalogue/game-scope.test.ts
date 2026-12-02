@@ -64,7 +64,7 @@ it("scopes the variant and point queries before ranking and returns matching car
   expect(query.mock.calls[1]!.slice(1)).toEqual(["MTG", "2026-01-01T00:00:00.000Z", "2026-01-03T00:00:00.000Z"]);
 });
 
-it("returns set summaries in a single scoped aggregate and does not query storage with the source gate closed", async () => {
+it("returns set summaries in one scoped aggregate and checks only DB approval with the source gate closed", async () => {
   const rows = [{ game: "POKEMON", set_code: "DEMO-POKEMON", count: 4 }];
   const query = vi.fn().mockResolvedValue(rows);
   const db = { $queryRawUnsafe: query } as unknown as ConstructorParameters<typeof CatalogueReader>[0];
@@ -74,8 +74,28 @@ it("returns set summaries in a single scoped aggregate and does not query storag
   expect(query.mock.calls[0]?.[0]).toContain('c.game_code=$1::"GameCode"');
   expect(query.mock.calls[0]?.[1]).toBe("POKEMON");
   query.mockClear();
+  query.mockResolvedValue([{ approved: false }]);
   const closed = new CatalogueReader(db, false);
   expect(await closed.sets("POKEMON")).toMatchObject({ game: "POKEMON", rows: [], mode: "unavailable" });
   expect(await closed.movers(from, to, "POKEMON")).toMatchObject({ game: "POKEMON", rows: [], byId: {}, excluded: [], mode: "unavailable" });
-  expect(query).not.toHaveBeenCalled();
+  expect(query).toHaveBeenCalledTimes(2);
+  for (const call of query.mock.calls) expect(call[0]).toContain('FROM "ProviderApproval"');
+});
+
+
+it("keeps real source scope game-bound and never uses the fixture Unicode fallback", async () => {
+  const query = vi.fn().mockResolvedValueOnce([{ approved: true }])
+    .mockResolvedValueOnce([{ total: 0, unicode_fallback: true }]).mockResolvedValueOnce([]);
+  const reader = new CatalogueReader({ $queryRawUnsafe: query } as unknown as ConstructorParameters<typeof CatalogueReader>[0]);
+  expect(await reader.browse({ game: "LORCANA", set: "Market Set", q: "abc" })).toMatchObject({ mode: "live", total: 0 });
+  expect(query).toHaveBeenCalledTimes(3);
+  expect(query.mock.calls[0]![1]).toBe("LORCANA");
+  for (const call of query.mock.calls.slice(1)) {
+    expect(call[0]).toContain("s.source='TCGCSV'");
+    expect(call[0]).toContain('pa.game_code=c.game_code');
+    expect(call[0]).toContain('pa.enabled IS TRUE');
+    expect(call[0]).toContain("c.gameplay_fields->>'set_name'");
+    expect(call[0]).not.toContain("SYNTHETIC:v1");
+  }
+  expect(query.mock.calls[2]![0]).toContain("LIMIT 24 OFFSET 0");
 });

@@ -33,6 +33,15 @@ export function formatAsOf(instant: string | null | undefined): string {
 export const FINISH_LABELS: Readonly<Record<string, string>> = Object.freeze({
   NORMAL: "Normal",
   FOIL: "Foil",
+  HOLOFOIL: "Holofoil",
+  REVERSE_HOLOFOIL: "Reverse holofoil",
+  COLD_FOIL: "Cold foil",
+  ETCHED_FOIL: "Etched foil",
 });
 
 export { GAME_LABELS } from "../../games";
+
+
+export function catalogueModeLabel(mode: string) {
+  return mode === "fixture" ? "Synthetic fixture data" : mode === "live" ? "TCGCSV catalogue" : "Catalogue unavailable";
+}

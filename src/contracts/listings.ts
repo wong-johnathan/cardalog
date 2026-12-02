@@ -83,7 +83,11 @@ export const MarketplaceListingSchema = z.strictObject({
   condition: ConditionSchema, quantity: z.number().int().min(1), unit_price: MoneySchema,
   location: LocationSchema, note: NoteSchema, photos: z.array(PublicPhotoSchema),
   seller: MarketplaceSellerSchema,
-  reference: z.strictObject({ amount_cents: z.string(), currency: z.literal("USD"), as_of: UtcInstantSchema }).nullable(),
+  reference: z.strictObject({
+    amount_cents: AskingPriceCentsSchema, currency: z.literal("USD"), as_of: UtcInstantSchema,
+    source: z.literal("TCGCSV"), quote_type: z.literal("MARKET"), source_scope: z.literal("FINISH"),
+    freshness: z.enum(["CURRENT", "STALE"]),
+  }).nullable(),
 });
 export const MarketplacePageSchema = z.strictObject({
   rows: z.array(MarketplaceListingSchema), page: z.number().int().min(1), page_size: z.number().int().min(1).max(100),

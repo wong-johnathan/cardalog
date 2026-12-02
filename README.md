@@ -2,25 +2,25 @@
 
 A shared trading card catalogue, collection and marketplace platform, with independent workspaces for **Riftbound, Pokémon, Lorcana and Magic: The Gathering**. One account, one PostgreSQL database and one application image; game-specific card metadata, facets, providers and background-job partitions are defined independently.
 
-## Quick start — private self-hosted demo
+## Quick start — approved private self-hosted TCGCSV
 
 Requirements: Docker Engine with Compose v2, and Node.js for the one-time secret generation script.
 
 ```sh
 git clone https://github.com/wong-johnathan/cardalog.git
 cd cardalog
-node scripts/poc/setup.mjs --demo-four-games
+node scripts/poc/setup.mjs --tcgcsv --approval-ref "your private-use permission reference"
 docker compose up --build -d --wait --wait-timeout 240
 ```
 
-Open **http://localhost:3000**. Create an account; the verification/reset messages appear in the local [Mailpit inbox](http://localhost:8025). The optional demo creates **authored, synthetic catalogues** for the four games, not real cards, artwork, or market quotes. Each workspace supports its own catalogue, set completion, collection, price movers and marketplace views. Missing prices are shown as unavailable, never zero.
+Only use the TCGCSV option after confirming that your private installation may store and use upstream catalogue and pricing data; supply your actual approval reference. **No API key is required.** The worker imports factual, market-listed physical singles and current USD market prices across the four requested games, subject to exact product and finish mapping. The first import runs in the background; open **http://localhost:3000/data** for game-by-game progress. Create an account at **http://localhost:3000**; verification/reset messages appear in the local [Mailpit inbox](http://localhost:8025). Missing or unmapped quotes remain unavailable, never zero. No publisher artwork or rules text is fetched.
 
-- Use `node scripts/poc/setup.mjs` for an empty catalogue.
+- Use `node scripts/poc/setup.mjs` for an empty catalogue, or `--demo-four-games` for authored synthetic data (not real cards or prices).
 - `--demo` retains the original single-MTG-card smoke-test mode.
-- The script only creates an absent `.env`; it never overwrites existing secrets. For an existing private PoC installation, preserve the file and follow the [mode upgrade procedure](docs/poc/README.md): stop compatible writers, explicitly select `POC_DEMO_CATALOGUE=four-games`, rerun the admin initializer to provision the separate worker capabilities, and recreate the web and worker.
+- The script only creates an absent `.env`; it never overwrites existing secrets. For an existing private PoC installation, preserve the file and follow the [mode upgrade procedure](docs/poc/README.md): stop compatible writers, preserve all secrets and volumes, set the approved provider mode, rebuild, rerun the admin initializer to provision scoped worker capabilities, and recreate the web and worker.
 - `docker compose down` preserves named data volumes. Do not append `--volumes` unless you intentionally want to erase the installation.
 
-**Deployment scope:** this is a private PoC, not a production internet release. Live catalogue and price providers, new reservations and their expiry/automatic transfer lifecycle, moderation writes, and account-deletion cleanup are not enabled by this stack. The shared catalogue, collection, listing/photo, messaging/report and account preference surfaces use the existing guarded services. The bundled mail service is local-only; public deployment needs a trusted HTTPS origin, a real mail delivery design, least-privilege object storage, approved live provider data, backup and operational acceptance. See the [private deployment guide](docs/poc/README.md) for the full setup, secrets, ports, restart, and recovery instructions.
+**Deployment scope:** this is a private PoC, not a production internet release. New reservations and their expiry/automatic transfer lifecycle, moderation writes, and account-deletion cleanup are not enabled by this stack. The shared catalogue, collection, listing/photo, messaging/report and account preference surfaces use the existing guarded services. The bundled mail service is local-only; public deployment needs a trusted HTTPS origin, a real mail delivery design, least-privilege object storage, approved live provider data, backup and operational acceptance. See the [private deployment guide](docs/poc/README.md) for the full setup, secrets, ports, restart, and recovery instructions.
 
 ## Architecture
 
@@ -60,7 +60,7 @@ The active game selector routes to `/games/riftbound`, `/games/pokemon`, `/games
 
 The existing identity model is `Game → Card → Printing → Variant`. Card identity and provider identity are scoped by game; inventory lots, offers, reservations and prices reference variants. Grand Archive's existing persisted identity stays backward-compatible but is not an active workspace. This avoids dropping data or editing the historical migration ledger.
 
-A game definition records its labels, slug, supported facets, and candidate providers. Candidate providers are **not clearance or credentials**. Current live ingestion deliberately remains unavailable: no production adapters have been approved, and real provider mapping, catalogue completeness and source-specific artwork/prices must be verified before use. See [game integration notes](docs/multi-game.md).
+A game definition records its labels, slug, supported facets, and candidate providers. Candidate providers are **not clearance or credentials**. The TCGCSV adapter is available only for per-game operator-approved private use; the database stores the approval decision and the worker requires it before access. Other live sources and artwork remain unavailable. See [TCGCSV integration](docs/tcgcsv-ingestion.md) and [game integration notes](docs/multi-game.md).
 
 ## Development and verification
 

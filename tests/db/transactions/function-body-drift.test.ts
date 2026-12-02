@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir,writeFile } from 'node:fs/promises';
+import { mkdir,readFile,writeFile } from 'node:fs/promises';
 import { expect,test } from 'vitest';
 import { runtimeFixture } from './runtime-fixture';
 import { provisionGuardOwner } from '../../../prisma/provision-guard-owner';
@@ -12,6 +12,7 @@ import repair022 from '../../../prisma/function-body-contract-022.json';
 import repair024 from '../../../prisma/function-body-contract-024.json';
 import repair025 from '../../../prisma/function-body-contract-025.json';
 import repair027 from '../../../prisma/function-body-contract-027.json';
+import repair030 from '../../../prisma/function-body-contract-030.json';
 import repair028 from '../../../prisma/function-body-contract-028.json';
 
 test('same-signature same-ACL privileged body replacement fails closed provisioning',async()=>{
@@ -21,7 +22,7 @@ test('same-signature same-ACL privileged body replacement fails closed provision
       FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname IN ($1,$2,$3) ORDER BY 1,2`,[f.db.schema,`${f.db.schema}_guard`,`${f.db.schema}_jobs`])).rows;
     const normalize=(value:string)=>value.replaceAll(`${f.db.schema}_guard`,'@guard@').replaceAll(`${f.db.schema}_jobs`,'@jobs@').replaceAll(f.db.schema,'@app@');
     const contract=Object.fromEntries(rows.map(({scope,signature,body,...attrs})=>[`${scope}.${normalize(signature).replaceAll(' ','')}`,{...attrs,result:normalize(attrs.result),body_sha256:createHash('sha256').update(normalize(body)).digest('hex')}]));
-    expect(contract).toEqual({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024,...repair025,...repair027,...repair028});
+    expect(contract).toEqual({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024,...repair025,...repair027,...repair028,...repair030});
     await mkdir('.verification',{recursive:true});await writeFile('.verification/function-body-contract.json',JSON.stringify(contract,null,2)+'\n');
     // Preserve argument names from installed signature via pg_get_functiondef;
     // replace only prosrc, retaining signature/owner/ACL/path/security metadata.
@@ -35,7 +36,7 @@ test('same-signature same-ACL privileged body replacement fails closed provision
 test('every final installed routine signature is bound to its frozen body and parser attributes, with transactional restoration',async()=>{
   const f=await runtimeFixture();try {
     const routines=(await f.db.c.query<{ddl:string}>(`SELECT pg_get_functiondef(p.oid) ddl FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=ANY($1::text[]) ORDER BY n.nspname,p.proname`,[[f.db.schema,`${f.db.schema}_guard`,`${f.db.schema}_jobs`]])).rows;
-    expect(routines.length).toBe(Object.keys({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024,...repair025,...repair027,...repair028}).length);
+    expect(routines.length).toBe(Object.keys({...frozen,...repair019,...repair020,...repair021,...repair022,...repair024,...repair025,...repair027,...repair028,...repair030}).length);
     await f.db.c.query('BEGIN');
     let reached=0;
     for(const {ddl} of routines) {
@@ -48,4 +49,24 @@ test('every final installed routine signature is bound to its frozen body and pa
     await f.db.c.query('ROLLBACK');
     console.info('FUNCTION_BODY_DRIFT_SIGNATURES',JSON.stringify({reached,restored:reached,semantic_replacement:'separate same-signature enter_cost_v1 test; this all-signature check uses body-comment drift'}));
   }finally{await f.db.c.query('ROLLBACK');await f.close();}
+});
+
+test('TCGCSV approval evidence and operator-status projection remain closed under provisioning drift',async()=>{
+ const f=await runtimeFixture();try{
+  await f.db.c.query(`GRANT SELECT(approval_ref) ON "ProviderApproval" TO "${f.role}"`);
+  await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).rejects.toThrow('PROVIDER_APPROVAL_ACL_DRIFT');
+  await f.db.c.query(`REVOKE SELECT(approval_ref) ON "ProviderApproval" FROM "${f.role}"`);
+  await f.db.c.query(`GRANT UPDATE(enabled) ON "ProviderApproval" TO "${f.role}"`);
+  await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).rejects.toThrow('PROVIDER_APPROVAL_ACL_DRIFT');
+  await f.db.c.query(`REVOKE UPDATE(enabled) ON "ProviderApproval" FROM "${f.role}"`);
+  const migration=await readFile('prisma/migrations/202612020030_tcgcsv_ingestion/migration.sql','utf8');
+  const original=migration.match(/CREATE VIEW "TCGCSVSyncStatus"[\s\S]*?;/)?.[0]?.replace('CREATE VIEW','CREATE OR REPLACE VIEW');
+  expect(original).toBeDefined();
+  const changed=original!.replace('coalesce(a.enabled,false) enabled','false enabled');
+  expect(changed).not.toBe(original);
+  await f.db.c.query(changed);
+  await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).rejects.toThrow('PROVIDER_STATUS_VIEW_DRIFT');
+  await f.db.c.query(original!);
+  await expect(provisionGuardOwner(f.db.c,f.db.schema,f.guard)).resolves.toBeUndefined();
+ } finally {await f.close();}
 });

@@ -1,4 +1,5 @@
 import type { GameDefinition } from "./types";
+import { tcgcsvProvider } from "./tcgcsv";
 
 export const lorcana = {
   code: "LORCANA",
@@ -7,6 +8,7 @@ export const lorcana = {
   status: "active",
   facets: ["ink", "inkable"],
   providers: [
+    tcgcsvProvider,
     {
       id: "lorcana-json",
       label: "LorcanaJSON",

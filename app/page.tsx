@@ -20,6 +20,7 @@ export default function Home() {
       <div className="actions">
         <a href="/catalogue" className="button primary">Explore all games</a>
         <a href="/sign-in" className="button">Sign in</a>
+        <a href="/data" className="button">Data management</a>
       </div>
       <p className="support" style={{ marginTop: 24 }}>Live card data and prices depend on available, approved providers. Any synthetic catalogue content is labelled; unavailable quotes are never invented.</p>
     </section>

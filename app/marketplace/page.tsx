@@ -43,6 +43,9 @@ export default async function MarketplacePage({ searchParams }: { searchParams: 
           ))}</div>}
           <p>{FINISH_LABELS[row.finish] ?? row.finish} · {CONDITION_LABELS[row.condition] ?? row.condition} · {row.quantity} available</p>
           <p><strong>{formatCents(row.unit_price.amount_cents)}</strong> <span className="support">USD / copy</span></p>
+          {row.reference
+            ? <p className="support">TCGCSV market reference: {formatCents(row.reference.amount_cents)} USD · {row.reference.freshness === "STALE" ? "Stale · " : ""}{row.reference.as_of.slice(0, 10)} UTC · finish-level, not condition-specific</p>
+            : <p className="support">Market reference unavailable</p>}
           <p>Seller: {row.seller.display_name}{row.seller.verified ? " · Verified" : ""}</p>
           <p className="support">{row.seller.completed_review_count} completed reviews · {row.seller.reference_count} references</p>
           {row.location && <p>Location: {row.location}</p>}

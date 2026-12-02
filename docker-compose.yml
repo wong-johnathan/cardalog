@@ -59,6 +59,8 @@ services:
       POC_WEB_PASSWORD: ${POC_WEB_PASSWORD:?Run setup}
       POC_WORKER_PASSWORD: ${POC_WORKER_PASSWORD:?Run setup}
       POC_DEMO_CATALOGUE: ${POC_DEMO_CATALOGUE:-false}
+      TCGCSV_ENABLED_GAMES: ${TCGCSV_ENABLED_GAMES:-}
+      TCGCSV_APPROVAL_REFERENCE: ${TCGCSV_APPROVAL_REFERENCE:-}
     depends_on:
       db:
         condition: service_healthy

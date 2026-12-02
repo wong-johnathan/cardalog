@@ -43,7 +43,8 @@ it("bounded SQL browse/detail matches the existing projection, including empty p
     expect(statements[0]!.count).toBe(1);
     statements.length = 0;
     expect(await new CatalogueReader(db).browse()).toMatchObject({ mode: "unavailable", rows: [], total: 0 });
-    expect(statements).toEqual([]);
+    expect(statements).toHaveLength(1);
+    expect(statements[0]?.sql).toContain('FROM "ProviderApproval"');
     // Preserve full JS case/UTF-16 ordering rather than silently substituting
     // PostgreSQL C/locale semantics. This rare path is explicitly NOT bounded.
     await f.db.c.query('ALTER TABLE "Card" DISABLE TRIGGER guard_admit');

@@ -1,0 +1,32 @@
+{
+  "ProviderApproval": {
+    "kind": "r",
+    "columns": [
+      "game_code",
+      "source",
+      "approval_ref",
+      "approved_at",
+      "enabled"
+    ]
+  },
+  "TCGCSVSyncStatus": {
+    "kind": "v",
+    "columns": [
+      "game_code",
+      "enabled",
+      "approved_at",
+      "cursor",
+      "snapshot_version",
+      "status",
+      "started_at",
+      "completed_at",
+      "attempted_count",
+      "accepted_count",
+      "quarantine_count",
+      "retried_count",
+      "last_error",
+      "lease_until"
+    ],
+    "definition_sha256": "afad05f7cc707e87989f7d521c4774d0fb6c3d6ff6f0aa857c81bafd9bfda08e"
+  }
+}

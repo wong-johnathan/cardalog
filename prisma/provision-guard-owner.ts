@@ -1,13 +1,15 @@
 import type pg from "pg";
+import { createHash } from "node:crypto";
 import protectedObjects from "./protected-objects.json";
 import deletionObjects from "./protected-objects-025.json";
 import retirementObjects from "./protected-objects-028.json";
+import providerObjects from "./protected-objects-030.json";
 import { assertFunctionBodies } from './function-body-contract';
 import { deletionPredicate } from './deletion-contract';
 
 const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 export const entrySignatures = [
-  "ingest_page_v1(uuid,uuid,bigint,jsonb)", "record_ingestion_failure_v1(uuid,uuid,bigint,text,text)", "seal_ingestion_v1(uuid)",
+  "ingest_page_v1(uuid,uuid,bigint,jsonb)", "ingest_tcgcsv_page_v1(uuid,uuid,bigint,jsonb)", "record_ingestion_failure_v1(uuid,uuid,bigint,text,text)", "seal_ingestion_v1(uuid)",
   "enter_inventory_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)", "plan_inventory_v1(jsonb)",
   "enter_cancel_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)", "enter_adjust_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)",
   "enter_financial_v1(text,uuid,uuid,uuid,uuid,uuid,text,text,uuid)", "plan_adjust_v1(jsonb)",
@@ -31,6 +33,7 @@ export const entrySignatures = [
 ] as const;
 export const guardHelperSignatures=["ingestion_insert_v1(text,jsonb)","enter_ingestion_v1(text,uuid,uuid,bigint,text,jsonb)","prepare_ingestion_v1()","enter_owner_v1(text,uuid,uuid,uuid,uuid,text,text,uuid)","enter_complete_domain_v1(text,uuid,uuid,uuid,uuid,uuid,uuid,text,text,uuid)","seal_domain_v1(uuid)","finish_domain_recovery_v1(uuid)","lock_identity_keys_v1(text,text,text,text,uuid)","enter_subject_domain_v1(text,uuid,uuid,bigint,text,text,uuid,boolean)","prepare_stock_domain_v1()","seal_deal_v1(uuid)","prepare_deal_domain_v1()","seal_cost_v1(uuid)","seal_cleanup_v1(uuid)","seal_inventory_v1(uuid)","seal_cancel_v1(uuid)","seal_adjust_v1(uuid)","seal_financial_v1(uuid)","prepare_deal_domain_v2()","prepare_social_v1()","seal_message_v1(uuid)","seal_trust_v1(uuid)","seal_report_v1(uuid)","seal_moderation_v1(uuid)"] as const;
 export const guardColumns = {
+  ProviderApproval: ["game_code","source","enabled","approved_at"],
   User: ["id", "disabled_at", "email_norm", "google_sub", "operator"], Session: ["id", "user_id", "revoked_at", "expires_at"],
   AuthToken: ["id","user_id","kind","consumed_at","expires_at"],
   UserProfile: ["user_id","contacts","contact_visibility"], ShareSetting: ["user_id","profile_public","inventory_public"], PreferredGame: ["user_id","game_code"],
@@ -150,6 +153,36 @@ async function assertPhotoSchemaReadiness(c: pg.Client, schema: string) {
     || !acceptedChecks.has(checks[0]!.definition)) throw new Error("GUARD_PHOTO_SCHEMA_DRIFT");
 }
 
+// Provider approval is the one intentionally migrator-written application table.
+// No runtime recipe/trigger grants DML; freeze its read-only ACL boundary and
+// the exact status projection so altered views cannot disclose approval notes.
+async function assertProviderSchemaReadiness(c:pg.Client,schema:string) {
+  const unsafe=await c.query(`SELECT 1 FROM pg_catalog.pg_class r JOIN pg_catalog.pg_namespace n ON n.oid=r.relnamespace
+    CROSS JOIN LATERAL pg_catalog.aclexplode(coalesce(r.relacl,pg_catalog.acldefault('r',r.relowner))) a
+    WHERE n.nspname=$1 AND r.relname IN ('ProviderApproval','TCGCSVSyncStatus') AND a.grantee<>r.relowner
+      AND (a.grantee=0 OR a.privilege_type<>'SELECT' OR a.is_grantable OR r.relname='ProviderApproval')
+    UNION ALL
+    SELECT 1 FROM pg_catalog.pg_class r JOIN pg_catalog.pg_namespace n ON n.oid=r.relnamespace
+    JOIN pg_catalog.pg_attribute col ON col.attrelid=r.oid AND col.attnum>0 AND NOT col.attisdropped
+    CROSS JOIN LATERAL pg_catalog.aclexplode(col.attacl) a
+    WHERE n.nspname=$1 AND r.relname IN ('ProviderApproval','TCGCSVSyncStatus') AND a.grantee<>r.relowner
+      AND (a.grantee=0 OR a.privilege_type<>'SELECT' OR a.is_grantable OR (r.relname='ProviderApproval' AND col.attname='approval_ref'))`,[schema]);
+  if(unsafe.rowCount)throw new Error('PROVIDER_APPROVAL_ACL_DRIFT');
+  const path=(await c.query<{path:string}>("SELECT current_setting('search_path') path")).rows[0]!.path;
+  try {
+    // Deparser qualification must not depend on the caller's search path.
+    await c.query("SET LOCAL search_path TO pg_catalog");
+    const views=(await c.query<{definition:string;reloptions:string[];same_owner:boolean}>(`SELECT pg_get_viewdef(v.oid,false) definition,v.reloptions,v.relowner=t.relowner same_owner
+      FROM pg_class v JOIN pg_namespace n ON n.oid=v.relnamespace
+      JOIN pg_class t ON t.relnamespace=v.relnamespace AND t.relname='ProviderApproval'
+      WHERE n.nspname=$1 AND v.relname='TCGCSVSyncStatus'`,[schema])).rows;
+    const row=views[0];
+    if(views.length!==1||!row?.same_owner||JSON.stringify(row.reloptions)!==JSON.stringify(['security_barrier=true'])
+      ||createHash('sha256').update(row.definition.replaceAll(schema,'@app@')).digest('hex')!==providerObjects.TCGCSVSyncStatus.definition_sha256)
+      throw new Error('PROVIDER_STATUS_VIEW_DRIFT');
+  } finally {await c.query("SELECT set_config('search_path',$1,true)",[path]);}
+}
+
 // Migrator-only installation, no login/credential creation, command registration
 // or runtime grants. Distinct preexisting NOLOGIN identity is mandatory. This is
 // a local provisioning contract, not evidence of production cutover (B9).
@@ -165,9 +198,10 @@ export async function provisionGuardOwner(c: pg.Client, schema: string, owner: s
       ARRAY(SELECT attname::text FROM pg_catalog.pg_attribute WHERE attrelid=r.oid AND attnum>0 AND NOT attisdropped ORDER BY attname) columns
       FROM pg_catalog.pg_class r JOIN pg_catalog.pg_namespace n ON n.oid=r.relnamespace
       WHERE n.nspname=$1 AND r.relkind IN ('r','p','v','m','f','S') AND r.relname<>'_prisma_migrations' ORDER BY r.relname`,[schema])).rows;
-    const frozen = Object.entries({...protectedObjects,...deletionObjects,...retirementObjects}).map(([name,value])=>({name,kind:value.kind,columns:[...value.columns].sort()})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+    const frozen = Object.entries({...protectedObjects,...deletionObjects,...retirementObjects,...providerObjects}).map(([name,value])=>({name,kind:value.kind,columns:[...value.columns].sort()})).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
     if (JSON.stringify(objects)!==JSON.stringify(frozen)) throw new Error("GUARD_OBJECT_DRIFT");
     await assertPhotoSchemaReadiness(c, schema);
+    await assertProviderSchemaReadiness(c,schema);
     const roles = await c.query<{ unsafe: boolean }>(`SELECT (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
       OR EXISTS(SELECT 1 FROM pg_auth_members WHERE member=r.oid OR roleid=r.oid)
       OR EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname<>$3 AND has_schema_privilege(r.oid,n.oid,'CREATE'))

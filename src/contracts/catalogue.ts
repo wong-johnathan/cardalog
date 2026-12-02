@@ -31,7 +31,7 @@ export const CatalogueRecordSchema = z.strictObject({
 });
 export type CatalogueRecord = z.infer<typeof CatalogueRecordSchema>;
 export const QuoteSchema = z.strictObject({
-  source: z.string().min(1), currency: z.literal("USD"), quote_type: z.enum(["SNAPSHOT", "ARCHIVE", "PROVIDER_AGGREGATE"]),
+  source: z.string().min(1), currency: z.literal("USD"), quote_type: z.enum(["SNAPSHOT", "ARCHIVE", "PROVIDER_AGGREGATE", "MARKET"]),
   source_scope: z.literal("FINISH"), value: UnitMoneySchema.nullable(), as_of: UtcInstantSchema,
 });
 export const AnalysisRequestSchema = z.strictObject({ fixture_id: z.string().min(1).max(100), revision: z.string().max(30), game: GameSchema, name: z.string().min(1).max(300) });

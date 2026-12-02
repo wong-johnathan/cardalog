@@ -5,7 +5,7 @@ import { loadSet, SITE_URL, UNAVAILABLE_NOTICE } from "../../../src/components/c
 import { SetCompletion } from "../../../src/components/insights/SetCompletion";
 import { OwnerSetCompletion } from "../../../src/components/insights/OwnerSetCompletion";
 import { isGameCode } from "../../../src/games";
-import { GAME_LABELS } from "../../../src/components/catalogue/money";
+import { catalogueModeLabel, GAME_LABELS } from "../../../src/components/catalogue/money";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `Set ${decoded}`,
     description: `Card set ${decoded} completion and targets.`,
     alternates: { canonical: `${SITE_URL}/sets/${encodeURIComponent(decoded)}` },
-    robots: { index: true, follow: true },
+    robots: { index: false, follow: false },
   };
 }
 
@@ -35,10 +35,11 @@ export default async function SetDetailPage({ params, searchParams }: Props) {
   }
   const set = result.data;
   const game = decoded.split(":")[0] ?? "";
+  const setName = set.targets[0]?.attributes.set_name;
   return (
     <>
       <p className="support">{GAME_LABELS[game] ?? game}</p>
-      <h1>{decoded}</h1>
+      <h1>{typeof setName === "string" ? setName : decoded}</h1>
       <CatalogueTabs active="sets" game={isGameCode(game) ? game : "ALL"} />
       <form method="get" action={`/sets/${encodeURIComponent(decoded)}`} className="panel" style={{ margin: "16px 0" }}>
         <div className="field">
@@ -58,7 +59,7 @@ export default async function SetDetailPage({ params, searchParams }: Props) {
       </form>
       <SetCompletion completion={set.completion} targets={set.targets} />
       <OwnerSetCompletion identity={set.identity} mode={mode} includePromos={includePromos} />
-      <p className="support">{set.mode === "fixture" ? `Synthetic fixture data · ${set.notice}` : `Catalogue unavailable · ${set.notice}`}</p>
+      <p className="support">{catalogueModeLabel(set.mode)} · {set.notice}</p>
     </>
   );
 }

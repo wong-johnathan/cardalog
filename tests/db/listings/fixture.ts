@@ -41,7 +41,7 @@ export async function listingsFixture(options: { seed?: (c: pg.Client, ids: Awai
   };
   try {
     await f.db.c.query("BEGIN");
-    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
     await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
     await f.db.c.query("COMMIT");
     await provisionValidatorOwners(f.db.c, f.db.schema, validators);
@@ -50,6 +50,9 @@ export async function listingsFixture(options: { seed?: (c: pg.Client, ids: Awai
     await f.db.c.query("BEGIN");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'LISTING',1 FROM unnest(ARRAY['ListingCreate.v1','ListingEdit.v1','ListingClose.v1']) cmd`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+    // Match deployment's non-secret approval columns and exact provider identities.
+    await f.db.c.query(`GRANT SELECT (game_code,source,enabled,approved_at) ON "ProviderApproval" TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "SourceIdentity" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),${entrySignatures.join(",")} TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "Session","User","AuthToken","Variant","Printing","Card","VariantPolicy","KeepOverride","Listing","ListingPhoto","StockVersion","MutationPrincipal","MutationReceipt","Reservation","ReservationAllocation","Lot","PricePoint" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "Listing","MutationReceipt" TO "${role}"`);

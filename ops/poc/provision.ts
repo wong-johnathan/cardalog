@@ -5,6 +5,7 @@ import { provisionJobOwner } from '../../prisma/provision-job-owner';
 import { provisionDeletionOwner } from '../../prisma/provision-deletion-owner';
 import { deletionEntries, deletionInternals } from '../../prisma/deletion-contract';
 import { demoPartitions } from '../../src/worker/demo';
+import { parseTcgcsvConfig, tcgcsvGames } from './tcgcsv-config.mjs';
 
 const q = (s:string) => `"${s.replaceAll('"','""')}"`;
 export const roles = { web:'cardalog_poc_web', worker:'cardalog_poc_worker', guard:'cardalog_poc_guard', jobs:'cardalog_poc_jobs', deletion:'cardalog_poc_deletion', domain:'cardalog_poc_domain', catalogue:'cardalog_poc_catalogue', retention:'cardalog_poc_retention' } as const;
@@ -15,7 +16,10 @@ export const socialCommands = [
 ] as const;
 export async function provision(c:pg.Client, env:NodeJS.ProcessEnv) {
   const schema='cardalog_poc';
-  const partitions=demoPartitions(env.POC_DEMO_CATALOGUE).map(plan=>plan.partition);
+  const fixturePartitions=demoPartitions(env.POC_DEMO_CATALOGUE).map(plan=>plan.partition);
+  const live=parseTcgcsvConfig(env);
+  const livePartitions=live.games.map(game=>`TCGCSV:${game}`);
+  const partitions=[...fixturePartitions,...livePartitions];
   // This is dedicated-instance admin-only tooling, not imported by the web or
   // worker. Existing role passwords are never reset on an init rerun.
   await c.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
@@ -96,12 +100,32 @@ export async function provision(c:pg.Client, env:NodeJS.ProcessEnv) {
       ...deletionWebEntries];
     for(const fn of functions) await c.query(`GRANT EXECUTE ON FUNCTION cardalog_poc.${fn} TO ${web}`);
     await c.query(`GRANT EXECUTE ON FUNCTION cardalog_poc.valid_cost(bigint,cardalog_poc."CostProvenance") TO ${web}`);
-    // Opt-in SYNTHETIC catalogue is the only automatically scheduled writer.
-    // No real provider success, deletion, external journal or key capabilities.
-    // Reconcile only known demo capabilities when an operator deliberately
-    // reruns init with writers stopped. Never alter historical checkpoints or
-    // grant a provider namespace. Opting out does not delete catalogue data.
-    const knownPartitions=demoPartitions('four-games').map(plan=>plan.partition);
+    // TCGCSV is explicitly approved by the private operator with an evidence
+    // reference. The table remains admin-only for writes. Serialize approval
+    // and capability changes with the guarded ingestion principal, so a
+    // commit cannot slip between an approval check and revocation.
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended('principal:ingestion.v1',3))");
+    await c.query(`UPDATE cardalog_poc."ProviderApproval" SET enabled=false WHERE source='TCGCSV' AND enabled AND NOT(game_code::text=ANY($1::text[]))`,[live.games]);
+    for(const game of live.games) await c.query(`INSERT INTO cardalog_poc."ProviderApproval"(game_code,source,approval_ref,approved_at,enabled)
+      VALUES($1::cardalog_poc."GameCode",'TCGCSV',$2,clock_timestamp(),true)
+      ON CONFLICT(game_code,source) DO UPDATE SET
+        approved_at=CASE WHEN NOT "ProviderApproval".enabled OR "ProviderApproval".approval_ref<>EXCLUDED.approval_ref THEN EXCLUDED.approved_at ELSE "ProviderApproval".approved_at END,
+        approval_ref=EXCLUDED.approval_ref,enabled=true`,[game,live.approvalRef]);
+    // Evidence stays private to the operator and validating guard owner.
+    await c.query(`GRANT SELECT (game_code,source,enabled,approved_at) ON cardalog_poc."ProviderApproval" TO ${web},${worker}`);
+    await c.query(`GRANT SELECT ON cardalog_poc."TCGCSVSyncStatus" TO ${web}`);
+    for(const role of [roles.web,roles.worker]) {
+      const unsafe=(await c.query(`SELECT has_any_column_privilege($1,'cardalog_poc."ProviderApproval"','INSERT') OR
+        has_any_column_privilege($1,'cardalog_poc."ProviderApproval"','UPDATE') OR
+        has_any_column_privilege($1,'cardalog_poc."ProviderApproval"','REFERENCES') OR
+        has_table_privilege($1,'cardalog_poc."ProviderApproval"','DELETE,TRUNCATE,TRIGGER') OR
+        has_column_privilege($1,'cardalog_poc."ProviderApproval"','approval_ref','SELECT') OR
+        has_table_privilege($1,'cardalog_poc."TCGCSVSyncStatus"','INSERT,UPDATE,DELETE,TRIGGER') unsafe`,[role])).rows[0]?.unsafe;
+      if(unsafe!==false) throw new Error('POC_PROVIDER_APPROVAL_GRANT_DRIFT');
+    }
+    // Reconcile only these known fixture and live partitions. Neither a mode
+    // switch nor opt-out deletes already-imported records or checkpoints.
+    const knownPartitions=[...demoPartitions('four-games').map(plan=>plan.partition),...tcgcsvGames.map(game=>`TCGCSV:${game}`)];
     await c.query(`DELETE FROM cardalog_poc_jobs.capability WHERE login=$1 AND service='ingestion.v1' AND kind='ingestion' AND source=ANY($2::text[]) AND NOT(source=ANY($3::text[]))`,[roles.worker,knownPartitions,partitions]);
     if(partitions.length) {
       await command(roles.worker,'IngestPage.v1','INGESTION');
@@ -110,6 +134,13 @@ export async function provision(c:pg.Client, env:NodeJS.ProcessEnv) {
     }
     await c.query(`GRANT SELECT ON cardalog_poc."WorkerJob",cardalog_poc."Card",cardalog_poc."Printing",cardalog_poc."Variant",cardalog_poc."SourceIdentity",cardalog_poc."MutationReceipt" TO ${worker}`);
     for(const fn of ['claim_job_v1(text,text,integer)','takeover_job_v1(text,text,integer)','renew_job_v1(text,text,uuid,bigint,integer)','ingest_page_v1(uuid,uuid,bigint,jsonb)','record_ingestion_failure_v1(uuid,uuid,bigint,text,text)']) await c.query(`GRANT EXECUTE ON FUNCTION cardalog_poc.${fn} TO ${worker}`);
+    const entry='cardalog_poc.ingest_tcgcsv_page_v1(uuid,uuid,bigint,jsonb)';
+    const tcgcsvGrants=(await c.query<{grantee:string}>(`SELECT pg_get_userbyid(a.grantee) grantee FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid=$1::regprocedure AND a.grantee<>p.proowner AND a.privilege_type='EXECUTE'`,[entry])).rows;
+    if(tcgcsvGrants.some(g=>g.grantee!==roles.worker)) throw new Error('POC_TCGCSV_ENTRY_GRANT_DRIFT');
+    if(live.games.length) await c.query(`GRANT EXECUTE ON FUNCTION ${entry} TO ${worker}`);
+    else await c.query(`REVOKE EXECUTE ON FUNCTION ${entry} FROM ${worker}`);
     await c.query('COMMIT');
   } catch(e) { await c.query('ROLLBACK');throw e; }
 }

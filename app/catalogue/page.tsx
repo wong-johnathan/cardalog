@@ -5,6 +5,7 @@ import { CatalogueTabs } from "../../src/components/catalogue/CatalogueTabs";
 import { CatalogueBrowser } from "../../src/components/catalogue/CatalogueBrowser";
 import { loadBrowse, SITE_URL, UNAVAILABLE_NOTICE } from "../../src/components/catalogue/load";
 import { queryFromRecord, toApiParams, viewFromNormalized } from "../../src/components/catalogue/query";
+import { fixtureCatalogueEnabled } from "../../src/worker/demo";
 import { serializeJsonLd } from "../../src/components/catalogue/seo";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export async function generateMetadata({
     title: "Catalogue",
     description,
     alternates: { canonical: `${SITE_URL}/catalogue` },
-    robots: filtered ? { index: false, follow: true } : { index: true, follow: true },
+    robots: fixtureCatalogueEnabled(process.env) ? (filtered ? { index: false, follow: true } : { index: true, follow: true }) : { index: false, follow: false },
   };
 }
 
@@ -49,7 +50,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
             initialNotice={result.data.notice}
             showTabs
           />
-          <script
+          {result.data.mode === "fixture" && <script
             type="application/ld+json"
             dangerouslySetInnerHTML={{
               __html: serializeJsonLd({
@@ -65,7 +66,7 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
                 })),
               }),
             }}
-          />
+          />}
         </>
       ) : (
         <>

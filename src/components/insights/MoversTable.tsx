@@ -18,6 +18,9 @@ export function MoversTable({
   from,
   to,
   rounding,
+  comparison,
+  totalRanked,
+  totalExcluded,
 }: {
   rows: readonly MoverRow[];
   excluded: readonly MoverExcluded[];
@@ -25,13 +28,18 @@ export function MoversTable({
   from: string;
   to: string;
   rounding: string;
+  comparison?: string;
+  totalRanked?: number;
+  totalExcluded?: number;
 }) {
+  const daily = comparison === "UTC_DAY_LATEST_MARKET";
   return (
     <section className={styles.section} aria-labelledby="movers-table">
       <h2 id="movers-table">Price movers</h2>
       <p className="support">
         Window {from} → {to} (UTC). Percentage changes are signed basis points ({rounding.toLowerCase().replaceAll("_", " ")}). Only comparable USD finish-scoped windows are ranked.
       </p>
+      {daily && <p className="support">Comparing the latest actual market quote on each selected UTC day; showing up to 100 ranked variants ({totalRanked ?? rows.length} total).</p>}
       {rows.length === 0 ? (
         <p role="status" className="support">No comparable movers in this window.</p>
       ) : (
@@ -44,6 +52,7 @@ export function MoversTable({
                 <th scope="col">Game</th>
                 <th scope="col">Change (USD)</th>
                 <th scope="col">Change (%)</th>
+                {daily && <th scope="col">Actual observations (UTC)</th>}
               </tr>
             </thead>
             <tbody>
@@ -55,6 +64,7 @@ export function MoversTable({
                     <td>{card ? (GAME_LABELS[card.game] ?? card.game) : "—"}</td>
                     <td>{formatCents(row.delta_cents)}</td>
                     <td>{formatBasisPoints(row.percent_basis_points)}</td>
+                    {daily && <td>{row.baseline_as_of ?? "—"} → {row.current_as_of ?? "—"}</td>}
                   </tr>
                 );
               })}
@@ -64,7 +74,7 @@ export function MoversTable({
       )}
       {excluded.length > 0 && (
         <details className={styles.excluded}>
-          <summary>Excluded {excluded.length} {excluded.length === 1 ? "variant" : "variants"}</summary>
+          <summary>Excluded {totalExcluded ?? excluded.length} {(totalExcluded ?? excluded.length) === 1 ? "variant" : "variants"}{daily && (totalExcluded ?? excluded.length) > excluded.length ? ` (showing ${excluded.length} examples)` : ""}</summary>
           <ul>
             {excluded.map((item) => {
               const card = byId[item.id];

@@ -73,7 +73,7 @@ export type HistoryDay = Readonly<{
 export type HistoryResponse = CatalogueStatus &
   Readonly<{ variant_id: string; days: readonly HistoryDay[] }>;
 
-export type MoverRow = Readonly<{ id: string; delta_cents: string; percent_basis_points: string }>;
+export type MoverRow = Readonly<{ id: string; delta_cents: string; percent_basis_points: string; baseline_as_of?: string; current_as_of?: string }>;
 export type MoverExcluded = Readonly<{ id: string; reason: string }>;
 
 export type MoversResponse = CatalogueStatus &
@@ -86,12 +86,15 @@ export type MoversResponse = CatalogueStatus &
     rows: readonly MoverRow[];
     excluded: readonly MoverExcluded[];
     byId: Readonly<Record<string, { name: string; game: Game }>>;
+    comparison?: string;
+    total_ranked?: number;
+    total_excluded?: number;
   }>;
 
 export type SetSummaryResponse = CatalogueStatus &
   Readonly<{
     game: Game | "ALL";
-    rows: readonly { game: Game; set_code: string; count: number }[];
+    rows: readonly { game: Game; set_code: string; set_name?: string | null; count: number }[];
   }>;
 
 export type Completion = {
