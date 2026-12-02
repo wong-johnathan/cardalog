@@ -7,7 +7,6 @@ import { z } from "zod";
 import { PreferencesSchema, PreferencesUpdateSchema, type Preferences, type AuthUser } from "../../contracts/auth";
 import { GameSchema, type Game } from "../../contracts/common";
 import { ACTIVE_GAME_CODES, GAME_LABELS } from "../../games";
-import { useAuth } from "../shell/AppShell";
 import { PrivateWorkspace } from "./PrivateWorkspace";
 import { errorMessage, readSocial, writeSocial } from "./transport";
 import styles from "./social.module.css";
@@ -22,11 +21,8 @@ function AccountWorkspace({ user }: { user: AuthUser }) {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [exportGame, setExportGame] = useState<Game>("RIFTBOUND");
-  const [deleteConfirmation, setDeleteConfirmation] = useState("");
-  const [deletionRequested, setDeletionRequested] = useState(false);
   const inFlight = useRef(false);
   const generation = useRef(0);
-  const { refresh } = useAuth();
   const router = useRouter();
   const [signedOut, setSignedOut] = useState(false);
 
@@ -51,7 +47,7 @@ function AccountWorkspace({ user }: { user: AuthUser }) {
   }, [load]);
 
   async function act(perform: () => Promise<void>) {
-    if (inFlight.current || busy || deletionRequested) return;
+    if (inFlight.current || busy) return;
     inFlight.current = true; setBusy(true); setError(""); setFeedback("");
     try { await perform(); }
     catch (err) { setError(errorMessage(err)); }
@@ -79,19 +75,6 @@ function AccountWorkspace({ user }: { user: AuthUser }) {
     });
   }
 
-  function deleteAccount(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (deleteConfirmation !== "DELETE MY ACCOUNT") return;
-    void act(async () => {
-      await writeSocial("/api/account/deletion", {}, z.strictObject({ state: z.literal("REQUESTED") }), { csrf: true });
-      setDeletionRequested(true);
-      setPreferences(null);
-      setDeleteConfirmation("");
-      setFeedback("Your deletion request was accepted. This does not confirm that data cleanup has finished.");
-      await refresh();
-    });
-  }
-
   if (signedOut) return <p role="status">You have been signed out. <Link href="/sign-in">Sign in again</Link>.</p>;
   return <div className={styles.stack} aria-busy={busy}>
     <section className="panel">
@@ -101,12 +84,12 @@ function AccountWorkspace({ user }: { user: AuthUser }) {
         {!user.email_verified && <Link className="button" href="/verify-email">Verify email</Link>}
         {user.has_password && <Link className="button" href="/change-password">Change password</Link>}
         {user.operator && <Link className="button" href="/moderation">Operator reports</Link>}
-        <button onClick={signOut} disabled={busy || deletionRequested}>Sign out</button>
+        <button onClick={signOut} disabled={busy}>Sign out</button>
       </div>
     </section>
     {error && <p className="notice danger" role="alert">{error}</p>}
     {feedback && <p className="notice" role="status">{feedback}</p>}
-    {!deletionRequested && <>
+    <>
       <section className="panel">
         <h2>Game and sharing preferences</h2>
         <p>Set a preferred game while keeping your account shared across all four workspaces. Sharing your account or collection is always optional.</p>
@@ -141,15 +124,9 @@ function AccountWorkspace({ user }: { user: AuthUser }) {
       </section>
       <section className="panel">
         <h2>Account deletion</h2>
-        <p className="notice warning">Requesting deletion may disable your account and begin privacy cleanup. This deployment does not certify production data-removal readiness. An accepted request is not proof of completed erasure.</p>
-        <form onSubmit={deleteAccount}>
-          <div className="field">
-            <label htmlFor="delete-confirmation">Type DELETE MY ACCOUNT to confirm the request</label>
-            <input id="delete-confirmation" value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} disabled={busy} autoComplete="off" />
-          </div>
-          <button type="submit" disabled={busy || deleteConfirmation !== "DELETE MY ACCOUNT"}>Request account deletion</button>
-        </form>
+        <p className="notice warning">Account deletion is unavailable in this private deployment. External deletion, retention and key-removal readiness has not been established. Do not treat this deployment as a production data-erasure service.</p>
+        <button type="button" disabled>Request account deletion</button>
       </section>
-    </>}
+    </>
   </div>;
 }

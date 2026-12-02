@@ -147,9 +147,10 @@ To rerun admin initialization deliberately, stop compatible writers first:
     docker compose up -d web worker
 
 Rerun validates existing roles/command mappings, never resets passwords/seeds,
-and reuses the 28-entry Prisma ledger. It temporarily closes ONLY the three
-known web photo-entry grants to satisfy the existing deletion-owner installer's
-closed-EXECUTE precondition, verifies ownership/body/ACL contracts, then restores
+and reuses the 29-entry Prisma ledger. It temporarily closes ONLY the three
+known web photo-entry grants and survivor-owned message acknowledgement to satisfy
+the existing deletion-owner installer's closed-EXECUTE precondition, verifies
+ownership/body/ACL contracts, then restores
 the exact intended entry grants. Unknown grants fail closed, not silently fixed.
 Never run admin init concurrently with operator changes or live writers. A
 partial failed provisioning is NOT service readiness; keep writers stopped and
@@ -243,3 +244,20 @@ Host, cross-site, anonymous and raw unguarded writes. It grants no fixture
 privileges. This direct-handler proof is NOT built browser, private object
 storage, SMTP or restart-persistence acceptance; the hosted journey retains all
 those gates.
+
+
+### Shared accounts, messages and reports
+
+The private Compose web role uses the existing guarded message, trust and
+report recipes for authenticated sessions and participant-scoped conversations.
+Operator report detail is restricted to an already-authorized operator;
+startup does not assign operator status to any account. Moderation actions
+remain disabled because disable-cleanup worker support is not provisioned.
+Reservation/transfer execution is also intentionally not enabled: the due-transfer
+and disable-cleanup workers are required to safely release held stock and settle
+pending transactions. Completed-reservation reviews require an existing completed
+transaction; no fake completion is generated. Owner and consented profile/inventory
+exports omit private finance and history. Existing
+detached conversation records remain read-only except for a survivor's guarded
+read acknowledgement. Account deletion initiation and external deletion,
+retention and key-worker authority are not provisioned by this PoC.

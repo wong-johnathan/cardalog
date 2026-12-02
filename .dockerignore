@@ -7,3 +7,7 @@ dist
 .disposable-db
 playwright-report
 test-results
+
+coverage
+*.tsbuildinfo
+src/server/generated

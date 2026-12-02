@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import pg from 'pg';
-import { provision, roles, authCommands } from './provision';
+import { provision, roles, authCommands, socialCommands } from './provision';
 import { acceptedMigrations, assertAcceptedMigrationHistory } from './migration-history';
 import { AuthService } from '../../src/server/auth/service';
 import { createPoolQueryable } from '../../src/server/auth/runtime';
@@ -16,6 +16,18 @@ import { resolveInventoryActor } from '../../src/server/inventory/runtime';
 import { handleListingsRequest } from '../../src/server/listings/http';
 import { ListingsService } from '../../src/server/listings/service';
 import { resolveListingsActor } from '../../src/server/listings/runtime';
+import { handleMessagesRequest } from '../../src/server/messages/http';
+import { resolveMessagesActor } from '../../src/server/messages/runtime';
+import { MessagesService } from '../../src/server/messages/service';
+import { handleModerationRequest } from '../../src/server/moderation/http';
+import { resolveModerationActor } from '../../src/server/moderation/runtime';
+import { ModerationService } from '../../src/server/moderation/service';
+import { handleTrustRequest } from '../../src/server/trust/http';
+import { resolveTrustActor } from '../../src/server/trust/runtime';
+import { TrustService } from '../../src/server/trust/service';
+import { SharingReader } from '../../src/server/sharing/service';
+import { ExportService } from '../../src/server/exports/service';
+import { ThreadSchema, ThreadSummarySchema, ReportSchema, ReferenceSchema } from '../../src/contracts/social';
 
 const base=process.env.TEST_DATABASE_URL!;
 if(process.env.CARDALOG_DISPOSABLE_DB!=='1'||!new URL(base).pathname.endsWith('_test')) throw new Error('DISPOSABLE_DB_REQUIRED');
@@ -140,6 +152,102 @@ try {
   assert.equal((await admin.query('SELECT count(*)::int n FROM "MutationReceipt"')).rows[0].n,receiptsBefore+3);
   await assert.rejects(pool.query('UPDATE "Lot" SET quantity=999 WHERE user_id=$1',[registered.user_id]));
   console.log('PASS R3 restricted deployed web role: internal-URL ADD -> KEEP -> listing CREATE, persisted stock/receipts; Origin/Host/cross-site/anonymous/raw-write negatives');
+  // Actual restricted-role social/share journey; no seeded operator and no
+  // fixture role shortcut. Real guarded registration and verification for
+  // buyer and unrelated collector use the same deployment login.
+  const registerVerified=async(name:string)=>{
+    const startIndex=mail.length;
+    const user=await service.register({provider:'password',email:`poc-${randomUUID()}@example.invalid`,password:randomBytes(24).toString('hex'),display_name:name},{command:'register.v1',idempotencyKey:randomUUID()});
+    assert.equal(mail[startIndex]?.kind,'VERIFY');
+    await service.verifyEmail(mail[startIndex]!.token);
+    assert.equal((await service.resolveSubject(user.session_token))?.email_verified,true);
+    return user;
+  };
+  const buyer=await registerVerified('Synthetic buyer');
+  const outsider=await registerVerified('Synthetic nonparticipant');
+  const socialReq=(path:string, token:string|null, body?:unknown)=>new Request(`http://social-internal.test:3000${path}`,{
+    method:body===undefined?'GET':'POST',
+    headers:{host:'localhost:3000',origin:'http://localhost:3000','content-type':'application/json',...(token?{cookie:`cardalog_session=${token}`}:{})},
+    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+  });
+  const messagesDeps={resolve:async(request:Request)=>{
+    const subject=await resolveMessagesActor(runtime,request);
+    return subject?new MessagesService(runtime,subject):null;
+  }};
+  const moderationDeps={resolve:async(request:Request)=>{
+    const subject=await resolveModerationActor(runtime,request);
+    return subject?new ModerationService(runtime,subject):null;
+  }};
+  const trustDeps={resolve:async(request:Request)=>{
+    const subject=await resolveTrustActor(runtime,request);
+    return subject?new TrustService(runtime,subject):null;
+  }};
+  const data=async(response:Response)=>{
+    assert.equal(response.status,200,await response.clone().text());
+    assert.match(response.headers.get('cache-control')??'',/private, no-store/);
+    return (await response.json()).data as unknown;
+  };
+  const enquire={listing_id:listing.listing_id,idempotency_key:randomUUID()};
+  assert.equal((await handleMessagesRequest(socialReq('/api/messages/enquire',null,enquire),'ENQUIRE',messagesDeps)).status,401);
+  assert.equal((await handleMessagesRequest(socialReq('/api/messages/enquire',resetLogin.session_token,enquire),'ENQUIRE',messagesDeps)).status,403);
+  const opened=ThreadSchema.parse(await data(await handleMessagesRequest(socialReq('/api/messages/enquire',buyer.session_token,enquire),'ENQUIRE',messagesDeps)));
+  assert.equal(opened.buyer_id,buyer.user_id);
+  assert.equal(opened.seller_id,registered.user_id);
+  const conversation=opened.conversation_id;
+  const delivered=ThreadSchema.parse(await data(await handleMessagesRequest(socialReq('/api/messages/send',buyer.session_token,{conversation_id:conversation,body:'Synthetic restricted-role enquiry',idempotency_key:randomUUID()}),'SEND',messagesDeps)));
+  const text=delivered.messages.find(m=>m.kind==='TEXT');assert.ok(text);
+  const threadsPath='/api/messages/threads';
+  assert.deepEqual(await data(await handleMessagesRequest(socialReq(threadsPath,outsider.session_token),'THREADS',messagesDeps)),[]);
+  const sellerThreads=ThreadSummarySchema.array().parse(await data(await handleMessagesRequest(socialReq(threadsPath,resetLogin.session_token),'THREADS',messagesDeps)));
+  assert.equal(sellerThreads.length,1);assert.equal(sellerThreads[0]!.conversation_id,conversation);
+  assert.equal(sellerThreads[0]!.unread_count,2);
+  const threadPath=`/api/messages/thread?conversation_id=${conversation}`;
+  assert.equal((await handleMessagesRequest(socialReq(threadPath,outsider.session_token),'THREAD',messagesDeps)).status,404);
+  assert.equal((await handleMessagesRequest(socialReq('/api/messages/send',outsider.session_token,{conversation_id:conversation,body:'Synthetic nonparticipant denial',idempotency_key:randomUUID()}),'SEND',messagesDeps)).status,404);
+  const read=ThreadSchema.parse(await data(await handleMessagesRequest(socialReq('/api/messages/read',resetLogin.session_token,{conversation_id:conversation,last_read_message_id:text.message_id,idempotency_key:randomUUID()}),'READ',messagesDeps)));
+  assert.equal(read.unread_count,0);
+  const reportInput={target_kind:'MESSAGE',target_id:text.message_id,reason:'Synthetic participant report',idempotency_key:randomUUID()};
+  assert.equal((await handleModerationRequest(socialReq('/api/reports',outsider.session_token,reportInput),'REPORT',moderationDeps)).status,404);
+  const reported=ReportSchema.parse(await data(await handleModerationRequest(socialReq('/api/reports',resetLogin.session_token,reportInput),'REPORT',moderationDeps)));
+  assert.equal(reported.target_id,text.message_id);
+  assert.equal((await handleModerationRequest(socialReq('/api/reports',resetLogin.session_token),'REPORTS',moderationDeps)).status,403);
+  assert.equal((await handleModerationRequest(socialReq('/api/moderation/act',buyer.session_token,{report_id:reported.report_id,action:'DISABLE_USER',reason:'Synthetic nonoperator denial',idempotency_key:randomUUID()}),'ACT',moderationDeps)).status,403);
+  const reference=ReferenceSchema.parse(await data(await handleTrustRequest(socialReq('/api/references',buyer.session_token,{subject_id:registered.user_id,body:'Synthetic trust reference',idempotency_key:randomUUID()}),'REFERENCE',trustDeps)));
+  assert.equal(reference.author_id,buyer.user_id);
+  assert.equal((await handleTrustRequest(socialReq('/api/reviews',buyer.session_token,{reservation_id:randomUUID(),rating:5,body:null,idempotency_key:randomUUID()}),'REVIEW',trustDeps)).status,403);
+  await assert.rejects(pool.query(`INSERT INTO "Message"(id,conversation_id,sender_id,kind,body) VALUES($1,$2,$3,'TEXT','unguarded synthetic denial')`,[randomUUID(),conversation,buyer.user_id]),{code:'42501'});
+  assert.equal((await admin.query('SELECT count(*)::int n FROM "Message" WHERE conversation_id=$1',[conversation])).rows[0].n,2);
+  assert.equal((await admin.query('SELECT count(*)::int n FROM "Report" WHERE target_id=$1',[text.message_id])).rows[0].n,1);
+  assert.equal((await admin.query('SELECT count(*)::int n FROM "ModerationAction"')).rows[0].n,0);
+  const sellerActor=await service.resolveSubject(resetLogin.session_token);assert.ok(sellerActor);
+  const sharing=new SharingReader(createPoolQueryable(pool));
+  const exporter=new ExportService(createPoolQueryable(pool),sellerActor);
+  const anonymousExporter=new ExportService(createPoolQueryable(pool),null);
+  await assert.rejects(sharing.profile(registered.user_id),{message:'NOT_FOUND'});
+  await assert.rejects(sharing.inventory(registered.user_id),{message:'NOT_FOUND'});
+  await assert.rejects(anonymousExporter.csv(),{message:'FORBIDDEN'});
+  await assert.rejects(anonymousExporter.csv(registered.user_id),{message:'NOT_FOUND'});
+  await service.updatePreferences(sellerActor,{preferred_game:'MTG',profile_public:true,inventory_public:true});
+  assert.equal((await sharing.profile(registered.user_id)).display_name,'PoC probe');
+  const sharedHoldings=await sharing.inventory(registered.user_id);
+  assert.equal(sharedHoldings[0]?.variant_id,variant);assert.equal(sharedHoldings[0]?.quantity,'2');
+  assert.deepEqual(Object.keys(sharedHoldings[0]!).sort(),['collector_number','condition','finish','game','language','name','quantity','set_code','variant_id']);
+  assert.match(await exporter.csv(),/variant_id,game,name,set_code,collector_number,finish,language,condition,quantity/);
+  assert.equal(await exporter.csv(),await anonymousExporter.csv(registered.user_id));
+  const exported=await exporter.decklist('MTG');assert.match(exported.text,/^2 SYNTHETIC/);assert.deepEqual(exported.omissions,[]);
+  await service.updatePreferences(sellerActor,{preferred_game:'MTG',profile_public:false,inventory_public:false});
+  await assert.rejects(sharing.profile(registered.user_id),{message:'NOT_FOUND'});
+  await assert.rejects(anonymousExporter.csv(registered.user_id),{message:'NOT_FOUND'});
+  // Never grant operator identity or deletion/key/worker authority to web.
+  const [permissions]=(await pool.query(`SELECT
+    has_function_privilege(current_user,'request_deletion_v1(uuid,uuid)','EXECUTE') deletion,
+    has_function_privilege(current_user,'detached_ack_v1(uuid,uuid,uuid,uuid,text)','EXECUTE') detached_ack,
+    has_function_privilege(current_user,'enter_moderation_v1(text,uuid,uuid,uuid,text,text,uuid)','EXECUTE') moderation,
+    has_table_privilege(current_user,'"CounterpartMessage"','INSERT') detached_write,
+    has_table_privilege(current_user,'"RetainedEvidence"','SELECT') retained_read`)).rows;
+  assert.deepEqual(permissions,{deletion:false,detached_ack:true,moderation:false,detached_write:false,retained_read:false});
+  assert.equal((await admin.query('SELECT count(*)::int n FROM cardalog_poc_guard.command WHERE login=$1 AND command=ANY($2)',[roles.web,socialCommands.map(([name])=>name)])).rows[0].n,socialCommands.length);
+  console.log('PASS deployed restricted role: two verified participant accounts enquire/send/ack/report/reference; nonparticipant/anonymous/nonoperator/raw-write denies; consent and safe export checks; external deletion withheld');
   const before=(await admin.query('SELECT count(*)::int n FROM "MutationReceipt"')).rows[0].n;
   await provision(admin,env);
   init();
