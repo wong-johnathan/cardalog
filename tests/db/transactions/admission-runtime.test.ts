@@ -180,7 +180,21 @@ it("runtime cannot forge context/tickets/helper identity through GUC, temp shado
     await f.a.query('CREATE TEMP TABLE context(xid xid8,phase text)');
     await expect(f.a.query('UPDATE "Listing" SET note=\'bad\' WHERE id=$1',[f.ids.listing])).rejects.toMatchObject({code:"42501"});
     const unguarded=(await f.db.c.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind='r' AND NOT EXISTS(SELECT 1 FROM pg_trigger t WHERE t.tgrelid=c.oid AND t.tgname='guard_admit' AND t.tgenabled='O' AND NOT t.tgdeferrable)`,[f.db.schema])).rows;
-    expect(unguarded).toEqual([]);
+    // ProviderApproval is the one explicitly migrator-owned, non-runtime
+    // authorization table. Its authority is closed by column/table ACLs, not
+    // by a runtime mutation recipe. Continue to require every other table's
+    // immediate guard and prove the exception against a populated row.
+    expect(unguarded).toEqual([{relname:'ProviderApproval'}]);
+    await f.db.c.query(`INSERT INTO "ProviderApproval"(game_code,source,approval_ref,approved_at,enabled) VALUES('MTG','TCGCSV','Authored test approval only',now(),true)`);
+    await f.db.c.query(`GRANT SELECT(game_code,source,enabled,approved_at) ON "ProviderApproval" TO "${f.role}"`);
+    expect((await f.a.query(`SELECT game_code,source,enabled FROM "ProviderApproval"`)).rows).toEqual([{game_code:'MTG',source:'TCGCSV',enabled:true}]);
+    for(const sql of [
+      `SELECT approval_ref FROM "ProviderApproval"`,
+      `INSERT INTO "ProviderApproval"(game_code,source,approval_ref,approved_at,enabled) VALUES('POKEMON','TCGCSV','Unauthorized runtime fixture',now(),true)`,
+      `UPDATE "ProviderApproval" SET enabled=false WHERE game_code='MTG' AND source='TCGCSV'`,
+      `DELETE FROM "ProviderApproval" WHERE game_code='MTG' AND source='TCGCSV'`,
+    ]) await expect(f.a.query(sql)).rejects.toMatchObject({code:'42501'});
+    expect((await f.db.c.query(`SELECT game_code,source,approval_ref,enabled FROM "ProviderApproval"`)).rows).toEqual([{game_code:'MTG',source:'TCGCSV',approval_ref:'Authored test approval only',enabled:true}]);
   } finally {await f.close();}
 });
 

@@ -53,6 +53,6 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": ["@prisma/engines", "prisma", "esbuild", "sharp", "@embedded-postgres/linux-x64"],
-    "overrides": { "@embedded-postgres/linux-x64": "17.6.0-beta.15", "@prisma/config>effect": "3.22.1", "@typescript-eslint/typescript-estree>minimatch": "11.0.1" }
+    "overrides": { "@embedded-postgres/linux-x64": "17.6.0-beta.15", "@prisma/config>effect": "3.22.1", "@typescript-eslint/typescript-estree>minimatch": "11.0.8", "cross-spawn": "7.1.0" }
   }
 }
