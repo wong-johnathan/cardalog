@@ -27,7 +27,7 @@ model Card {
   Game            Game       @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
   Printing        Printing[]
 
-  @@unique([game_code, name])
+  @@index([game_code, name])
   @@unique([id, game_code])
 }
 
@@ -112,6 +112,7 @@ model Game {
   display_name   String
   Card           Card[]
   PreferredGame  PreferredGame[]
+  ProviderApproval ProviderApproval[]
   Quarantine     Quarantine[]
   SourceIdentity SourceIdentity[]
   VariantPolicy  VariantPolicy[]
@@ -316,6 +317,19 @@ model PricePoint {
 
   @@unique([variant_id, source, currency, quote_type, as_of])
   @@index([variant_id, currency, quote_type, as_of(sort: Desc)], map: "price_current")
+  @@index([as_of(sort: Desc), variant_id], map: "price_tcgcsv_observed", where: raw("((source = 'TCGCSV'::text) AND (quote_type = 'MARKET'::text) AND (currency = 'USD'::text) AND (source_scope = 'FINISH'::text))"))
+}
+
+/// Admin-only source approval evidence. Only its non-evidence status columns are granted to runtime readers.
+model ProviderApproval {
+  game_code GameCode
+  source String
+  approval_ref String
+  approved_at DateTime @db.Timestamptz(6)
+  enabled Boolean @default(false)
+  Game Game @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([game_code, source])
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -553,6 +567,7 @@ model SourceIdentity {
   Game        Game     @relation(fields: [game_code], references: [code], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([game_code, source, source_id])
+  @@unique([game_code, source, target_id], map: "source_identity_tcgcsv_variant", where: raw("((source = 'TCGCSV'::text) AND (target_kind = 'VARIANT'::text))"))
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.

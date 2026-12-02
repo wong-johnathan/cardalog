@@ -45,7 +45,7 @@ export async function inventoryFixture(options: { fresh?: boolean; disabled?: bo
   };
   try {
     await f.db.c.query("BEGIN");
-    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
     await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
     await f.db.c.query("COMMIT");
     await provisionValidatorOwners(f.db.c, f.db.schema, validators);
@@ -54,6 +54,9 @@ export async function inventoryFixture(options: { fresh?: boolean; disabled?: bo
     await f.db.c.query("BEGIN");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,'INVENTORY',1 FROM unnest(ARRAY['InventoryAdd.v1','InventoryKeep.v1','InventoryCommit.v1','InventoryCost.v1']) cmd`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+    // Match deployment's non-secret approval columns and exact provider identities.
+    await f.db.c.query(`GRANT SELECT (game_code,source,enabled,approved_at) ON "ProviderApproval" TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "SourceIdentity" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")} TO "${role}"`);
     await f.db.c.query(`GRANT SELECT ON "Session","User","Variant","Printing","Card","VariantPolicy","KeepOverride","CostCorrection","StockAdjustmentAllocation","MutationPrincipal","MutationReceipt","StockVersion","StockAdjustment","Outbox","Listing","Reservation","ReservationAllocation","Lot","LedgerEntry","Transfer" TO "${role}"`);
     await f.db.c.query(`GRANT INSERT ON "Lot","KeepOverride","CostCorrection","StockAdjustment","StockAdjustmentAllocation","Outbox","MutationReceipt" TO "${role}"`);

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { selectReference, productionReferencePolicy, handleValuationRequest, type ReferencePolicy, type QuoteRow } from "../../../src/server/inventory/valuation";
+import { selectReference, productionReferencePolicy, persistedReferencePolicy, handleValuationRequest, type ReferencePolicy, type QuoteRow } from "../../../src/server/inventory/valuation";
 import { GET } from "../../../app/api/collection/valuation/route";
 const policy: ReferencePolicy = { MTG: { SCRYFALL: { enabled: true, rights: "VERIFIED" } } };
 const now = Date.parse("2026-10-27T12:00:00Z");
@@ -35,6 +35,18 @@ it("denies unverified enablement and multiple enabled sources without precedence
   expect(select([quote()], { MTG: { SCRYFALL: { enabled: true, rights: "VERIFIED" }, TCGCSV: { enabled: true, rights: "VERIFIED" } } }).reasons).toEqual(["AMBIGUOUS_QUOTE"]);
 });
 
+it("persisted TCGCSV approval enables a native market quote for only active games", () => {
+  const market = quote({ source: "TCGCSV", quote_type: "MARKET", value_cents: "99" });
+  expect(select([market], persistedReferencePolicy(false))).toMatchObject({ reference: null, reasons: ["NO_ENABLED_SOURCE", "RIGHTS_UNVERIFIED"] });
+  for (const [game, finish] of [["MTG", "ETCHED_FOIL"], ["POKEMON", "REVERSE_HOLOFOIL"], ["LORCANA", "COLD_FOIL"], ["RIFTBOUND", "FOIL"]]) {
+    expect(selectReference(game!, finish!, [market, quote({ value_cents: "9000" })], now, persistedReferencePolicy(true))).toMatchObject({
+      reference: { source: "TCGCSV", currency: "USD", quote_type: "MARKET", source_scope: "FINISH", value_cents: "99", freshness: "CURRENT" },
+    });
+    expect(selectReference(game!, finish!, [quote()], now, persistedReferencePolicy(true)).reference).toBeNull();
+  }
+  expect(selectReference("GA", "NORMAL", [market], now, persistedReferencePolicy(true)).reference).toBeNull();
+});
+
 it("real route rejects anonymous before pool construction; failures never leak financial SQL or log", async () => {
   const request = new Request("http://localhost/api/collection/valuation");
   expect((await GET(request)).status).toBe(401);
@@ -47,4 +59,20 @@ it("real route rejects anonymous before pool construction; failures never leak f
     expect(log).not.toHaveBeenCalled();
     expect((await handleValuationRequest(new Request(request.url, { method: "POST" }), async () => ({ read: vi.fn() }))).status).toBe(405);
   } finally { log.mockRestore(); }
+});
+
+it("valuation accepts only an optional game scope and retains aggregate and private read behavior", async () => {
+  const read = vi.fn();
+  const resolve = async () => ({ read });
+  const route = (query = "") => handleValuationRequest(new Request(`http://localhost/api/collection/valuation${query}`), resolve);
+  for (const [query, scope] of [["", undefined], ["?game=ALL", undefined], ["?game=MTG", "MTG"], ["?game=LORCANA", "LORCANA"]] as const) {
+    expect((await route(query)).status).toBe(200);
+    expect(read).toHaveBeenLastCalledWith(scope);
+  }
+  read.mockClear();
+  for (const query of ["?game=&game=MTG", "?game=", "?game=UNKNOWN", "?game=MTG&game=LORCANA", "?owner=other", "?game=MTG&source=SCRYFALL"]) {
+    expect((await route(query)).status).toBe(422);
+  }
+  expect(read).not.toHaveBeenCalled();
+  expect((await handleValuationRequest(new Request("http://localhost/api/collection/valuation?game=UNKNOWN"), async () => null)).status).toBe(401);
 });

@@ -12,11 +12,11 @@ describe('PoC accepted migration history', () => {
     expect(probe).toContain('assertAcceptedMigrationHistory(');
   });
 
-  it('pins all checked-in accepted identities, including R7 migration029', async () => {
+  it('pins all checked-in accepted identities, including TCGCSV migration030', async () => {
     const { acceptedMigrations, assertAcceptedMigrationHistory } = await history();
     expect(acceptedMigrations).toEqual(migrations);
-    expect(acceptedMigrations).toHaveLength(29);
-    expect(acceptedMigrations.at(-1)).toBe('202611280029_catalogue_query_indexes');
+    expect(acceptedMigrations).toHaveLength(30);
+    expect(acceptedMigrations.at(-1)).toBe('202612020030_tcgcsv_ingestion');
     expect(() => assertAcceptedMigrationHistory(completed().reverse())).not.toThrow();
   });
 
@@ -25,10 +25,10 @@ describe('PoC accepted migration history', () => {
     const rows: { migration_name: string; finished_at: Date | null; rolled_back_at: Date | null }[] = completed();
     if (defect === 'missing') rows.pop();
     if (defect === 'extra') rows.push({ ...rows[0]!, migration_name: '202611280030_unaccepted' });
-    if (defect === 'wrong identity') rows[28]!.migration_name = '202611280029_wrong';
-    if (defect === 'duplicate') rows[28] = { ...rows[0]! };
-    if (defect === 'unfinished') rows[28]!.finished_at = null;
-    if (defect === 'rolled back') rows[28]!.rolled_back_at = new Date(1);
+    if (defect === 'wrong identity') rows[29]!.migration_name = '202611280029_wrong';
+    if (defect === 'duplicate') rows[29] = { ...rows[0]! };
+    if (defect === 'unfinished') rows[29]!.finished_at = null;
+    if (defect === 'rolled back') rows[29]!.rolled_back_at = new Date(1);
     expect(() => assertAcceptedMigrationHistory(rows)).toThrow();
   });
 });

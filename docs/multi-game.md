@@ -1,0 +1,52 @@
+# Multi-game architecture and rollout
+
+Cardalog is the platform being extended; `lorcana_management` is a separate product and is not modified or migrated by this work.
+
+## Active game modules
+
+| Code | Workspace | Catalogue facets | Candidate data sources (unverified) |
+| --- | --- | --- | --- |
+| RIFTBOUND | /games/riftbound | domain, energy | Riot `riftbound-content-v1` (app-specific approval/key or written license required) |
+| POKEMON | /games/pokemon | element, stage | TCGdex (no key); Scrydex (key/team ID) |
+| LORCANA | /games/lorcana | ink, inkable | LorcanaJSON (downloadable data files) |
+| MTG | /games/mtg | color, mana_value | Scryfall (bulk data downloads) |
+
+See `src/games/` for source metadata. These are discovery candidates only: a provider appearing in the table or registry does not make it approved for any ingestion, redistribution, image caching or price use. Legacy GA identity remains available to existing records and aggregate reads.
+
+## Source review for private/self-hosted collection management (2026-12-02)
+
+**TCGCSV is the selected first provider.** The implemented private-use TCGCSV path documents source approval at deployment, normalizes factual products and finish-level USD pricing and uses the existing fenced ingestion kernel. See [integration and setup](tcgcsv-ingestion.md). The other sources below remain candidates, with no automatic fetch or asserted approval.
+
+The requested scope is private, self-hosted collection management; commercial and public deployment are not assumed. Source discovery is not a legal-use decision: personal access and local caching do not automatically grant rights to card artwork, rules text, market feeds or redistribution. Restrict any future first import to separately cleared factual structured metadata (provider IDs, set/collector identifiers, finishes, release dates and supported facts), retaining attribution and provenance. Keep provider image, text, and price features off unless independently cleared.
+
+- **Riftbound:** Riot [digital-tools documentation](https://developer.riotgames.com/docs/riftbound) recognizes card libraries and deckbuilders, but requires a written license or valid app-specific API key; its [developer policy](https://developer.riotgames.com/policies/riftbound) also excludes apps with small personal audiences from API approval and limits assets to those provided by the Riot API. The [API list](https://developer.riotgames.com/apis/) includes `riftbound-content-v1`. Do not scrape the gallery or substitute an unofficial source for Riot assets. Seek written authorization or an approved key; until then keep this game's external adapter disabled.
+- **Pokémon:** The original [Pokémon TCG API docs](https://docs.pokemontcg.io/) announce deprecation, no new registrations, and existing key functionality only through March 1, 2027. Do not build a new dependency on it. TCGdex is the more practical no-key structured-data candidate: its [database repository](https://github.com/tcgdex/cards-database) documents an MIT license and a self-hostable build, its [REST API](https://tcgdex.dev/rest) provides JSON, and its [FAQ](https://tcgdex.dev/faq) encourages local caching for bulk use and warns of incomplete/ambiguous variant and marketplace mappings. Preserve the MIT notice for licensed material. Its license is not proof of rights to third-party Pokémon artwork, card text or marketplace prices; [Pokémon's own guidance](https://support.pokemon.com/hc/en-us/articles/360000634094-Can-I-use-Pok%C3%A9mon-images-or-materials) asks projects not to use its IP. Scrydex is another candidate with [API documentation](https://scrydex.com/docs/pokemon/api-reference) and [caching guidance](https://scrydex.com/docs/getting-started/best-practices), but its [terms](https://scrydex.com/terms) restrict redistribution/wholesale sourcing and preserve underlying third-party rights. Do not assume a paid API subscription licenses every use.
+- **Lorcana:** [LorcanaJSON's provider website source](https://github.com/LorcanaJSON/LorcanaJSON-website/blob/main/index.html) explicitly targets developers and describes downloadable data, format versions, and storing generation metadata to decide when to refresh. Its [MIT-licensed generator repository](https://github.com/LorcanaJSON/LorcanaJSON) covers code, not necessarily the underlying game assets. The website's footer invokes the [Ravensburger Community Code](https://files.disneylorcana.com/community-code-en.pdf), which is a conduct policy, not an explicit content license; the [official legal notice](https://disneylorcana.com/en/legal-notice/) restricts reuse of the website's contents. Review rights for the precise structured facts before importing; independently verify any rules text/art/price rights. No authentication barrier is documented for the downloadable JSON catalogue, but this is not blanket approval for copying every field.
+- **Magic: The Gathering:** Scryfall's [official API FAQ](https://scryfall.com/docs/faqs/i-m-having-trouble-accessing-the-scryfall-api-or-i-m-blocked-17) specifically recommends locally processing bulk data instead of repeated API lookups and keeping API traffic below ten requests per second. Use the [bulk-data documentation](https://scryfall.com/docs/api/bulk-data) for implementation once reviewed. The full live [API/data-and-image-use guidance](https://scryfall.com/docs/api) was inaccessible during this review; do not treat the FAQ alone as clearance. Wizards' [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy) requires free access, non-endorsement attribution and compliance with its copying/IP restrictions. A private no-key local factual metadata import is a reasonable candidate for review; image and price use remain separate decisions.
+
+A future provider-independent option is an explicit **local import** of operator-supplied structured records for which use is authorized. This requires its own versioned admission and canonical mapping, but no provider key or live network access; it cannot use the existing synthetic fixture admission. Having facts locally does not authorize exposing copyrighted artwork, live pricing or publicly sharing the source dataset.
+
+## Boundaries
+
+- Game definitions own metadata, facets and candidate source information. Do not put Lorcana-only fields in the common Card schema.
+- A provider identity must include game, provider name and external identity; the canonical card/printing/variant model must remain stable across retries.
+- Catalogue, set, price mover, owner collection and public marketplace reads apply game filters in the database. An aggregate read is explicitly selected or the backwards-compatible default, never a fallback for a malformed game ID.
+- Inventory and transaction mutations use authoritative variant identity and existing stock-version/lock/receipt guards. A variant belongs to a card/printing and thus has exactly one game; a client assertion cannot change it.
+- The worker schedules an independent fenced partition per game/source. An interrupted partition does not turn another game's checkpoint into its own.
+- No production provider is invoked by the four-game demo. It uses distinct authored synthetic rows and no fabricated market quote.
+
+## Live integration acceptance for additional providers
+
+For each game, complete these steps before turning on live ingestion:
+
+1. Document the permitted source endpoints, attribution, image/text/price rights, caching, rate limits, permitted self-hosted/public use, and a reviewed source-use decision. Keep catalogue, artwork and pricing decisions distinct.
+2. Build that game's provider adapter under the game module; validate raw responses and emit canonical card, printing, variant, language, finish and source identity fields. Preserve real provider identifiers as strings; quarantine ambiguous or incomplete mappings rather than merging by name.
+3. Add a versioned source authority record (game, source, permitted capabilities, evidence reference, reviewed/expiry dates, private or public scope), source-specific admission, persistence and reconciliation via a reviewed forward database migration. Existing `ingest_page_v1` in migration 022 validates only synthetic envelopes and authored fixtures; `productionAdapter()` explicitly fails closed. Keep that path unchanged. Do not relabel real records as `SYNTHETIC:v1`, change historical migration bytes, loosen worker role permissions, or use fixture flags as production clearance. Update protected object/function contracts and provisioning together with a new provider admission path.
+4. Implement provider-specific checkpoints, retry caps, per-game observability, price freshness and missing-price handling. The current catalogue reader, owner-completion and inventory reference policy deliberately use fixture-only or disabled reference sources. Update all relevant readers (including marketplace-reference and bulk-price projections) to consume the same reviewed policy; include provider attribution where required, retain unknown (null) prices, and keep unapproved art unavailable.
+5. Test imports, replay/idempotence, new releases, reprints, ambiguous mappings, variant/finish differences, prices and provider failures using approved fixtures. Measure actual catalogue completeness and performance. Test a backup and isolated restore.
+
+Keep one shared application image/deployment; do not run a separate web application and database per game.
+
+### Offline owner-authorized manifest option
+
+A future private-install option can import fact-only locally supplied metadata (names, sets, collector numbers, typed attributes, physical finishes) that the operator is permitted to use. Do not bypass the current fixture guard by assigning provider records a synthetic namespace. An additive migration should introduce a separate, explicitly provisioned owner-manifest ingestion entry and fenced capability, persist the reviewed source decision and manifest digest, and expose only admitted namespaces to catalogue readers. Unapproved art, rules text and price quotes stay absent. The frozen fixture admission accepts authored English normal/foil rows and remains unchanged. TCGCSV uses separate forward-only admission; it creates a stable identity per market product, without guessing cross-product reprint relationships. Additional providers need reviewed identity reconciliation before claiming full reprint coverage. Existing user lots, listings and historical receipts must remain valid.

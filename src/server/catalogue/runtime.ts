@@ -6,6 +6,7 @@ import { handleCatalogueRequest, type CatalogueAction } from "./http";
 import { readSessionToken } from "../auth/cookie";
 import { resolveInventoryActor } from "../inventory/runtime";
 import { OwnerCompletionReader, handleOwnerCompletionRequest } from "./owner-completion";
+import { fixtureCatalogueEnabled } from "../../worker/demo";
 let db: PrismaClient | undefined;
 export function getCatalogueDb() {
   const url = process.env.DATABASE_URL;
@@ -15,7 +16,7 @@ export function getCatalogueDb() {
 }
 export function getCatalogueReader() {
   // Explicit demo flag, never a production rights/source enablement flag.
-  return new CatalogueReader(getCatalogueDb(), process.env.CATALOGUE_MODE === "fixture");
+  return new CatalogueReader(getCatalogueDb(), fixtureCatalogueEnabled(process.env));
 }
 export function catalogueRoute(request: Request, action: CatalogueAction) { return handleCatalogueRequest(request, action, getCatalogueReader); }
 export function ownerCompletionRoute(request: Request) {
@@ -23,6 +24,6 @@ export function ownerCompletionRoute(request: Request) {
     if (!readSessionToken(req.headers.get("cookie"))) return null;
     const db = getCatalogueDb();
     const actor = await resolveInventoryActor(db, req);
-    return actor ? new OwnerCompletionReader(db, actor, process.env.CATALOGUE_MODE === "fixture") : null;
+    return actor ? new OwnerCompletionReader(db, actor, fixtureCatalogueEnabled(process.env)) : null;
   });
 }

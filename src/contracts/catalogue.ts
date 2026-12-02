@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { GameSchema, IdSchema, UtcInstantSchema, UnitMoneySchema } from "./common";
+import { GAME_FACETS, GAME_FACET_KEYS } from "../games";
 
-export const catalogueFacets = {
-  MTG: ["color", "mana_value"], POKEMON: ["element", "stage"], GA: ["element", "level"],
-  RIFTBOUND: ["domain", "energy"], LORCANA: ["ink", "inkable"],
-} as const;
+export const catalogueFacets = GAME_FACETS;
 export const CatalogueQuerySchema = z.strictObject({
   game: z.enum(["ALL", ...GameSchema.options]).default("ALL"), q: z.string().trim().max(500).default(""),
   sort: z.enum(["name", "name_desc", "relevance", "release_desc", "collector_number"]).optional(),
@@ -16,12 +14,11 @@ export const CatalogueQuerySchema = z.strictObject({
   energy: z.string().max(80).optional(), ink: z.string().max(80).optional(), inkable: z.enum(["true", "false"]).optional(),
 });
 export type CatalogueQuery = z.infer<typeof CatalogueQuerySchema>;
-const gameKeys = [...new Set(Object.values(catalogueFacets).flat())];
 export function normalizeCatalogueQuery(input: unknown) {
   const parsed = CatalogueQuerySchema.parse(input);
   const supported: readonly string[] = parsed.game === "ALL" ? [] : catalogueFacets[parsed.game];
   const cleared_facets: string[] = [];
-  for (const key of gameKeys) if (parsed[key] !== undefined && !supported.includes(key)) { delete parsed[key]; cleared_facets.push(key); }
+  for (const key of GAME_FACET_KEYS) if (parsed[key] !== undefined && !supported.includes(key)) { delete parsed[key]; cleared_facets.push(key); }
   return { query: { ...parsed, sort: parsed.sort ?? (parsed.q ? "relevance" as const : "name" as const) }, cleared_facets };
 }
 export const PublicAttributesSchema = z.record(z.string(), z.union([z.string(), z.number().int(), z.boolean(), z.array(z.string())]));
@@ -34,7 +31,7 @@ export const CatalogueRecordSchema = z.strictObject({
 });
 export type CatalogueRecord = z.infer<typeof CatalogueRecordSchema>;
 export const QuoteSchema = z.strictObject({
-  source: z.string().min(1), currency: z.literal("USD"), quote_type: z.enum(["SNAPSHOT", "ARCHIVE", "PROVIDER_AGGREGATE"]),
+  source: z.string().min(1), currency: z.literal("USD"), quote_type: z.enum(["SNAPSHOT", "ARCHIVE", "PROVIDER_AGGREGATE", "MARKET"]),
   source_scope: z.literal("FINISH"), value: UnitMoneySchema.nullable(), as_of: UtcInstantSchema,
 });
 export const AnalysisRequestSchema = z.strictObject({ fixture_id: z.string().min(1).max(100), revision: z.string().max(30), game: GameSchema, name: z.string().min(1).max(300) });

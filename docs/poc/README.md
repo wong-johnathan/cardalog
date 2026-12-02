@@ -1,25 +1,99 @@
 # Cardalog private PoC: persistent Compose + password-only auth
 
-This branch is `cardalog/poc-compose-password`, based on
-`636fca0057bcd36f0cdcb540630dfb839388a0d5`. This is not production/release,
+This private stack derives from the verified `cardalog/poc-compose-password`
+implementation. The four-game synthetic demo remains a PoC, not production/release,
 full B9, B8 key-retention, provider, backup-SLA or five-game acceptance.
-Do not expose this stack publicly. No Google credentials, SMTP account, live
-card provider, AI request, Redis or Kubernetes is needed.
+Do not expose this stack publicly. No Google credentials, SMTP account,
+AI request, Redis or Kubernetes is needed. The default and synthetic demo
+configurations never fetch real providers; opt-in private TCGCSV mode may
+fetch real catalogue and USD market-price data only with operator-confirmed
+permission as described below.
 
 ## Start (on a Docker-capable machine)
 
-    git checkout cardalog/poc-compose-password
-    node scripts/poc/setup.mjs --demo
+    node scripts/poc/setup.mjs --demo-four-games
     docker compose up --build -d --wait --wait-timeout 240
 
 The setup command creates `.env` with unpredictable secrets, mode 0600, and
-never overwrites an existing file or prints its values. Omit `--demo` for an
-empty catalogue. `--demo` explicitly enables one authored SYNTHETIC MTG card,
-not a real card/provider import; its price is missing/null, not zero. No demo
-user is created. Without the opt-in, the real worker is idle because no cleared
-provider or safe external deletion/key backend is configured. The demo worker
-uses the existing fenced ingestion SQL and persists a receipt/checkpoint. It
-never bypasses a trigger or authenticates as an administrator.
+never overwrites an existing file or prints its values. Omit the flag for an
+empty catalogue. The four-game option explicitly schedules authored SYNTHETIC
+fixtures for MTG, Pokémon, Riftbound and Lorcana, each with a distinct job
+partition, persisted checkpoint and lease/fence. Each has examples of the
+supported game facets and NORMAL/FOIL finishes. The original `--demo` option
+continues to schedule just the original MTG card. The four-game option retains
+that card and schedules one additional MTG printing, so a fresh four-game
+demo has five cards and nine variants, including two variants for each new
+game example. These are not real cards, provider data/coverage, or a claim
+of support for additional real-game finishes; all reference prices are
+missing/null, not zero. No demo user is created.
+
+Both options explicitly opt the web into fixture-only catalogue reads
+(`SYNTHETIC:v1` with synthetic notices). Without the opt-in the worker is idle
+and the public catalogue is unavailable unless TCGCSV has been explicitly
+approved. No safe external deletion/key backend is configured. The demo worker uses the
+existing fenced ingestion SQL and never bypasses a trigger or authenticates
+as an administrator.
+
+### Approved private TCGCSV import
+
+Use TCGCSV only if the operator has confirmed permission for private storage
+and use of its upstream catalogue/pricing data; see [provider usage guidance](https://tcgcsv.com/docs).
+Record an evidence reference (for example a permission note identifier and
+date, **not** the permission document, personal data, or any secret).
+The setup command merely configures the operator's explicit decision;
+it does not itself establish rights to the data. For a fresh installation:
+
+    node scripts/poc/setup.mjs --tcgcsv --approval-ref "Private permission confirmed 2026-12-02"
+    docker compose up --build -d --wait --wait-timeout 240
+
+Supply your actual reference in place of the example. It must be a nonempty,
+single-line reference, at most 400 characters, using ordinary ASCII letters,
+numbers, spaces or simple punctuation (`.:;_/@()+,-`). The opt-in enables
+`TCGCSV_ENABLED_GAMES=MTG,POKEMON,LORCANA,RIFTBOUND`. You may omit games from
+that comma-separated list before starting the stack. Codes must be exact
+uppercase, distinct, with no spaces. Mode `POC_DEMO_CATALOGUE=false` is required;
+fixture and real ingestion are mutually exclusive.
+
+Only the one-shot admin init receives the enabled-game list and approval
+reference. It records per-game approval rows and the matching scoped worker
+capabilities, and gives web/worker read-only approval status without access to
+the private reference. Runtime environment flags cannot bypass approval.
+The worker's separate fenced checkpoint per approved game allows background
+ingestion without blocking application startup. Price observations are from
+the provider's snapshot and exact product/finish, not an estimate for missing
+prices, grades or other finishes. Import coverage is not guaranteed: ambiguous
+or unsupported products/finishes may be skipped, and source downtime can delay
+updates. No publisher card art, rules text or descriptions are imported by
+this factual adapter.
+
+For an existing installation, keep all existing secrets and volumes. Stop
+writers, edit the existing `.env` to set `POC_DEMO_CATALOGUE=false`, the
+approved `TCGCSV_ENABLED_GAMES` list and `TCGCSV_APPROVAL_REFERENCE`, rebuild,
+and rerun the one-shot admin initialization before starting web/worker:
+
+    docker compose stop web worker
+    docker compose build
+    docker compose run --rm init
+    docker compose up -d web worker
+
+To revoke approval, remove a game from `TCGCSV_ENABLED_GAMES` (or set the list
+empty), and perform the same stopped-writer admin-init procedure. The admin
+disables the omitted game approvals and removes their worker capability;
+if none remain, the TCGCSV entrypoint is closed to the worker. This is not a
+data-erasure operation: prior rows, identities and checkpoints are retained.
+Use the same procedure before resuming ingestion after new permission.
+
+For an existing installation, **do not rerun setup or regenerate secrets**.
+To upgrade the single-game demo to four, stop web/worker, change only
+`POC_DEMO_CATALOGUE=four-games` in the existing `.env`, rebuild the application
+image, rerun the one-shot admin init, then start the services as documented
+below. The existing MTG page bytes/receipt remain unchanged; the next page
+can be applied after the original lease expires. Set
+`POC_DEMO_CATALOGUE=false` using the same stopped-writer init procedure to
+disable new demo writes and hide fixture catalogue reads. Neither mode
+switch deletes existing data. A worker can continue other demo partitions
+when one repeatedly fails; an exhausted partition is logged and can be
+retried after correcting the problem and restarting the worker.
 
 Open exactly `http://localhost:3000` (not the container DNS name, LAN IP or
 127.0.0.1 alias). Mailpit: `http://localhost:8025`. Private S3 API:
@@ -30,10 +104,10 @@ The initially investigated MinIO Docker Hub tags were unavailable; RustFS
 registry manifests were verified instead. Runtime compatibility is a CI gate,
 not established by a registry lookup.
 
-Compose's one-shot init runs the frozen migration history001–028 and the
+Compose's one-shot init runs the forward-only migration history001–030 and the
 existing owner/validator/guard provisioning. The isolated `cardalog_poc` schema
 avoids the existing drift normalizer's `public`/`profile_public` collision.
-No historical SQL, schema model or body inventory is changed. The restricted
+No historical SQL migrations are rewritten. The restricted
 web/worker roles use an admin-set per-database search_path; all current runtime
 queries are schema-unqualified raw SQL. Runtime roles cannot own schema, install
 DDL, edit the command registry or become the admin. The web does not receive the
@@ -90,7 +164,7 @@ one with the other or rewrite a signed URL host. CORS permits the exact browser
 origin, PUT/GET/HEAD and Content-Type, and exposes ETag. Final bytes are copied to
 a server-owned immutable key. A staging PUT can still be replayed until its
 capability expires; this is NOT proof of external writer closure. Physical
-cleanup, journal, key expiry and real-provider guarantees remain UNAVAILABLE.
+cleanup, journal and key expiry guarantees remain UNAVAILABLE.
 Owner-authorized pending-upload reconciliation observes the staging object, not
 the persisted final destination. `PRESENT_UNVERIFIED` means bytes were observed,
 not that MIME/size/finalize validation passed. Missing staging stays `MISSING`
@@ -125,9 +199,10 @@ To rerun admin initialization deliberately, stop compatible writers first:
     docker compose up -d web worker
 
 Rerun validates existing roles/command mappings, never resets passwords/seeds,
-and reuses the 28-entry Prisma ledger. It temporarily closes ONLY the three
-known web photo-entry grants to satisfy the existing deletion-owner installer's
-closed-EXECUTE precondition, verifies ownership/body/ACL contracts, then restores
+and reuses the 30-entry Prisma ledger. It temporarily closes ONLY the three
+known web photo-entry grants and survivor-owned message acknowledgement to satisfy
+the existing deletion-owner installer's closed-EXECUTE precondition, verifies
+ownership/body/ACL contracts, then restores
 the exact intended entry grants. Unknown grants fail closed, not silently fixed.
 Never run admin init concurrently with operator changes or live writers. A
 partial failed provisioning is NOT service readiness; keep writers stopped and
@@ -178,7 +253,7 @@ The non-publishing `.github/workflows/poc-compose.yml` is called by verification
 on pull requests and main/PoC-branch pushes (or explicit workflow_dispatch).
 It builds the real image and stack,
 uses Chromium UI signup/login and actual SMTP/DB/private stock S3 APIs, checks
-worker persisted state, replays staging PUT without corrupting final bytes, and
+four-game worker persisted state and game-scoped catalogue API reads, replays staging PUT without corrupting final bytes, and
 checks two saved objects/account across recreation and down/up WITHOUT -v.
 It has contents:read only, a timeout, no registry push/PR/merge/deployment action.
 Its unique disposable project is always removed WITH volumes at job end; that
@@ -202,7 +277,7 @@ This harness check is not authenticated storage/persistence acceptance.
 
 On an authorized disposable Docker test host only (no existing .env):
 
-    node scripts/poc/setup.mjs --demo
+    node scripts/poc/setup.mjs --demo-four-games
     COMPOSE_PROJECT_NAME=cardalog-poc-smoke-manual POC_SMOKE_DISPOSABLE=1 node scripts/poc/smoke.mjs
 
 Standalone Compose can be selected with POC_COMPOSE_BIN=/absolute/docker-compose.
@@ -221,3 +296,20 @@ Host, cross-site, anonymous and raw unguarded writes. It grants no fixture
 privileges. This direct-handler proof is NOT built browser, private object
 storage, SMTP or restart-persistence acceptance; the hosted journey retains all
 those gates.
+
+
+### Shared accounts, messages and reports
+
+The private Compose web role uses the existing guarded message, trust and
+report recipes for authenticated sessions and participant-scoped conversations.
+Operator report detail is restricted to an already-authorized operator;
+startup does not assign operator status to any account. Moderation actions
+remain disabled because disable-cleanup worker support is not provisioned.
+Reservation/transfer execution is also intentionally not enabled: the due-transfer
+and disable-cleanup workers are required to safely release held stock and settle
+pending transactions. Completed-reservation reviews require an existing completed
+transaction; no fake completion is generated. Owner and consented profile/inventory
+exports omit private finance and history. Existing
+detached conversation records remain read-only except for a survivor's guarded
+read acknowledgement. Account deletion initiation and external deletion,
+retention and key-worker authority are not provisioned by this PoC.

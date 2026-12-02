@@ -4,12 +4,13 @@ import type { PrismaClient } from "../generated/prisma/client";
 import { GameSchema } from "../../contracts/common";
 import { OwnerCompletionOptionsSchema, type OwnerCompletion, type OwnerCompletionOptions } from "../../contracts/owner-completion";
 import type { InventoryActor } from "../inventory/service";
-import { CatalogueReader, catalogueNotice } from "./service";
+import { CatalogueReader, catalogueStatus } from "./service";
 
 function validateIdentity(identity: string) {
   const [game, ...code] = identity.split(":");
-  GameSchema.parse(game);
+  const parsedGame = GameSchema.parse(game);
   z.string().min(1).max(100).parse(code.join(":"));
+  return parsedGame;
 }
 
 // No owner selector in this read contract. The actor is resolved from the opaque
@@ -17,25 +18,27 @@ function validateIdentity(identity: string) {
 export class OwnerCompletionReader {
   constructor(private readonly db: PrismaClient, private readonly actor: InventoryActor, private readonly fixtureMode = false) {}
   async read(identity: string, rawOptions: OwnerCompletionOptions = { mode: "PRINTINGS", include_promos: false }): Promise<OwnerCompletion> {
-    validateIdentity(identity);
+    const game = validateIdentity(identity);
     const options = OwnerCompletionOptionsSchema.parse(rawOptions);
     const scope: OwnerCompletion["scope"] = { ...options, language: "en", ownership: "SESSION_OWNER_REMAINING_COPIES",
-      estimate_policy: "LOWEST_ELIGIBLE_CURRENT_REFERENCE_PER_MISSING_TARGET", reference_source: "SYNTHETIC:v1", reference_scope: "FINISH",
-      reference_policy: "USD_SNAPSHOT_CURRENT_WITHIN_24H", realizable_sale_value: false };
+      estimate_policy: "LOWEST_ELIGIBLE_CURRENT_REFERENCE_PER_MISSING_TARGET", reference_source: this.fixtureMode ? "SYNTHETIC:v1" : "TCGCSV", reference_scope: "FINISH",
+      reference_policy: this.fixtureMode ? "USD_SNAPSHOT_CURRENT_WITHIN_24H" : "USD_MARKET_CURRENT_WITHIN_24H", realizable_sale_value: false };
     return this.db.$transaction(async tx => {
       const active = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT s.id FROM "Session" s JOIN "User" u ON u.id=s.user_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.disabled_at IS NULL', this.actor.session_id, this.actor.user_id);
       if (!active.length) throw new Error("FORBIDDEN");
-      if (!this.fixtureMode) return { identity, denominator: null, owned_eligible_variants: null, owned_targets: null, missing_count: null,
+      const reader = new CatalogueReader(tx, this.fixtureMode);
+      const mode = await reader.modeForGame(game);
+      if (mode === "unavailable") return { identity, denominator: null, owned_eligible_variants: null, owned_targets: null, missing_count: null,
         missing_estimate: null, known_missing_subtotal: null, missing_price_targets: null, reason: "CATALOGUE_UNAVAILABLE", estimate_reason: "CATALOGUE_UNAVAILABLE",
-        scope, mode: "unavailable", notice: "Production source use and mapping not cleared.", production_coverage: "UNMEASURED" };
+        scope, ...catalogueStatus(mode) };
       // Presence only: remaining listed/reserved copies are still owned. Never
       // select costs, lot ids/history, listing/deal state or contact fields.
       const owned = await tx.$queryRawUnsafe<{ variant_id: string }[]>('SELECT DISTINCT l.variant_id FROM "Lot" l JOIN "Variant" v ON v.id=l.variant_id JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id WHERE l.user_id=$1::uuid AND l.quantity>0 AND c.game_code=$2 AND p.set_code=$3', this.actor.user_id, identity.split(":")[0], identity.slice(identity.indexOf(":") + 1));
-      const { model, owned_eligible_variants } = await new CatalogueReader(tx, true).completion(identity, options, Object.fromEntries(owned.map(r => [r.variant_id, 1])));
+      const { model, owned_eligible_variants } = await reader.completion(identity, options, Object.fromEntries(owned.map(r => [r.variant_id, 1])));
       return { identity, denominator: model.denominator, owned_eligible_variants, owned_targets: model.owned_targets, missing_count: model.missing.length,
         missing_estimate: model.missing_price_targets ? null : model.known_missing_subtotal, known_missing_subtotal: model.known_missing_subtotal,
         missing_price_targets: model.missing_price_targets, reason: null, estimate_reason: model.missing_price_targets ? "MISSING_CURRENT_REFERENCE" : null,
-        scope, mode: "fixture", notice: catalogueNotice, production_coverage: "UNMEASURED" };
+        scope, ...catalogueStatus(mode) };
     }, { isolationLevel: "RepeatableRead" });
   }
 }

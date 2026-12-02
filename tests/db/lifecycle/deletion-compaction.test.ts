@@ -11,7 +11,7 @@ async function fixture(role: 'seller'|'buyer') {
  await db.c.query(`INSERT INTO "${db.schema}_guard".command VALUES($1,'DeletionStep.v1','SUBJECT_EFFECT',1)`,[login]);
  await db.c.query('INSERT INTO "Session" VALUES($1,$2,$3,clock_timestamp()+interval \'1 hour\',NULL)',[sid,subject,randomUUID()]);
  await db.c.query('SELECT request_deletion_v1($1,$2)',[subject,sid]);
- for(const {tablename} of (await db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1',[db.schema])).rows) await db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+ for(const {tablename} of (await db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'',[db.schema])).rows) await db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
  const lease=(await db.c.query('SELECT * FROM claim_subject_v1($1,60)',[subject])).rows[0];
  await db.c.query('SELECT deletion_disable_v1($1,$2,$3,0)',[subject,lease.run_id,lease.fence]);
  return {db,ids,subject,lease};

@@ -54,7 +54,7 @@ export async function socialFixture(pending = false) {
   };
   try {
     await f.db.c.query("BEGIN");
-    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'', [f.db.schema])).rows) await f.db.c.query(`ALTER TABLE "${tablename}" ENABLE TRIGGER guard_admit`);
     await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');
     await f.db.c.query("COMMIT");
     await provisionValidatorOwners(f.db.c, f.db.schema, validators);
@@ -64,6 +64,9 @@ export async function socialFixture(pending = false) {
     await f.db.c.query("BEGIN");
     await f.db.c.query(`INSERT INTO "${f.db.schema}_guard".command SELECT $1,cmd,recipe,1 FROM unnest(ARRAY['MessageEnquire.v1','MessageSend.v1','MessageRead.v1','ReviewCreate.v1','ReferenceCreate.v1','ReportCreate.v1','ModerationAct.v1'],ARRAY['MESSAGE','MESSAGE','MESSAGE','TRUST','TRUST','REPORT','MODERATION']) AS t(cmd,recipe)`, [role]);
     await f.db.c.query(`GRANT USAGE ON SCHEMA "${f.db.schema}" TO "${role}"`);
+    // Match deployment's non-secret approval columns and exact provider identities.
+    await f.db.c.query(`GRANT SELECT (game_code,source,enabled,approved_at) ON "ProviderApproval" TO "${role}"`);
+    await f.db.c.query(`GRANT SELECT ON "SourceIdentity" TO "${role}"`);
     await f.db.c.query(`GRANT EXECUTE ON FUNCTION require_read_committed_v1(),valid_cost(bigint,"CostProvenance"),${entrySignatures.join(",")},${jobSignatures.join(",")} TO "${role}"`);
     // Migration025's survivor-only read projection and closed ACK entry. No
     // retention/private-chain rights or direct detached-message DML are granted.

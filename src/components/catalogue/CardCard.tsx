@@ -16,7 +16,7 @@ export function CardCard({ card }: { card: PublicCard }) {
         <span className={styles.cardName}>{card.name}</span>
         <span className={styles.cardGame}>{GAME_LABELS[card.game] ?? card.game}</span>
         <span className={styles.cardMeta}>
-          {card.set_code} · {card.collector_number}
+          {typeof card.attributes.set_name === "string" ? card.attributes.set_name : card.set_code} · {card.collector_number}
         </span>
         <span className={styles.cardMeta}>
           {FINISH_LABELS[card.finish] ?? card.finish} · {languageLabel}

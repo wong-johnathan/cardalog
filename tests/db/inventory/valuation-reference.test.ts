@@ -98,10 +98,29 @@ it("persisted source/currency/type/scope/time boundaries and all five games reco
   try {
     await f.db.c.query(`GRANT SELECT ON "PricePoint" TO "${f.role}"`);
     const policy: ReferencePolicy = Object.fromEntries(games.map(game => [game, { [game === "MTG" ? "SCRYFALL" : "TCGCSV"]: { enabled: true, rights: "VERIFIED" } }]));
-    const result = await new InventoryValuationReader(f.runtime, { user_id: f.ids.seller, session_id: f.session }, policy).read();
+    const reader = new InventoryValuationReader(f.runtime, { user_id: f.ids.seller, session_id: f.session }, policy);
+    const result = await reader.read();
     expect(result).toMatchObject({ status: "PARTIAL", total_quantity: 14, priced_quantity: 7, stale_quantity: 1, unvalued_quantity: 6, current_value: { amount_cents: "480", currency: "USD" }, stale_value: { amount_cents: "80", currency: "USD" } });
     for (const name of ["eur", "scope", "type", "source", "future"]) expect(result.references.find(r => r.variant_id === variants[name])?.reference).toBeNull();
     expect(result.unavailable_reasons.find(r => r.variant_id === variants.stale)?.reasons).toEqual(["STALE_ONLY"]);
     for (const game of games) expect(result.references.find(r => r.variant_id === variants[game])?.reference).toMatchObject({ source_scope: "FINISH", value_cents: "80", mapping: "EXACT" });
+    // Scope applies to holdings and quote/reference computation, not just
+    // displayed rows. No separate owner parameter enters the query.
+    for (const game of ["POKEMON", "GA", "RIFTBOUND", "LORCANA"] as const) {
+      const scoped = await reader.read(game);
+      expect(scoped).toMatchObject({ status: "COMPLETE", total_quantity: 1, priced_quantity: 1, current_value: { amount_cents: "80", currency: "USD" }, unavailable_reasons: [] });
+      expect(scoped.references.map(row => row.variant_id)).toEqual([variants[game]]);
+      expect((await f.service.read(variants[game]!, game)).owned).toBe(1);
+      await expect(f.service.read(variants[game]!, "MTG")).rejects.toThrow("NOT_FOUND");
+    }
+    const mtg = await reader.read("MTG");
+    expect(mtg.total_quantity).toBe(10);
+    for (const game of ["POKEMON", "GA", "RIFTBOUND", "LORCANA"]) expect(mtg.references.some(r => r.variant_id === variants[game])).toBe(false);
+    expect((await reader.read()).references).toEqual(result.references);
+    const resolve = async (req: Request) => { const actor = await resolveInventoryActor(f.runtime, req); return actor ? new InventoryValuationReader(f.runtime, actor, policy) : null; };
+    const request = new Request("http://localhost/api/collection/valuation?game=LORCANA", { headers: { cookie: `cardalog_session=${f.buyerToken}` } });
+    const response = await handleValuationRequest(request, resolve);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { status: "EMPTY", total_quantity: 0, references: [] } });
   } finally { await f.close(); }
 });

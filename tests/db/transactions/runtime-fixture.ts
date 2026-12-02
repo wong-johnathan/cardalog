@@ -59,7 +59,7 @@ export async function runtimeFixture(options: { freshOwner?: boolean; connection
     // End the explicitly isolated migrator seed phase BEFORE provisioning.
     // Provisioning must reject disabled or retargeted ingress, never repair it.
     await f.db.c.query("BEGIN");
-    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [f.db.schema])).rows) {
+    for (const { tablename } of (await f.db.c.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 AND tablename<>\'ProviderApproval\'', [f.db.schema])).rows) {
       await f.db.c.query(`ALTER TABLE "${f.db.schema}"."${tablename}" ENABLE TRIGGER guard_admit`);
     }
     await f.db.c.query('ALTER TABLE "MutationReceipt" ENABLE TRIGGER guard_fresh_receipt');

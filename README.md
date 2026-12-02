@@ -1,37 +1,80 @@
-# Cardalog foundation (B0)
+# Cardalog
 
-Bounded toolchain/transport scaffold, not a working domain application. Approved baseline and downstream ownership: /opt/data/cardalog-team/workspace/TASK_PLAN.md and contracts/B0.md. No provider calls, real auth or migration history exist yet.
+A shared trading card catalogue, collection and marketplace platform, with independent workspaces for **Riftbound, Pokémon, Lorcana and Magic: The Gathering**. One account, one PostgreSQL database and one application image; game-specific card metadata, facets, providers and background-job partitions are defined independently.
 
-## Reproduce
+## Quick start — approved private self-hosted TCGCSV
 
-Use Node 26.5.1 (actual local verification runtime) and pnpm 10.34.8. No global package installation is needed:
+Requirements: Docker Engine with Compose v2, and Node.js for the one-time secret generation script.
 
-    npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
-    npm exec --yes --package=pnpm@10.34.8 -- pnpm verify:local
+```sh
+git clone https://github.com/wong-johnathan/cardalog.git
+cd cardalog
+node scripts/poc/setup.mjs --tcgcsv --approval-ref "your private-use permission reference"
+docker compose up --build -d --wait --wait-timeout 240
+```
 
-With pnpm already available, commands are pnpm lint, pnpm typecheck, pnpm test and pnpm build. verify:local runs those four and retains each log/exit code under .verification/<timestamp>/. This is explicitly a local subset, not full acceptance.
+Only use the TCGCSV option after confirming that your private installation may store and use upstream catalogue and pricing data; supply your actual approval reference. **No API key is required.** The worker imports factual, market-listed physical singles and current USD market prices across the four requested games, subject to exact product and finish mapping. The first import runs in the background; open **http://localhost:3000/data** for game-by-game progress. Create an account at **http://localhost:3000**; verification/reset messages appear in the local [Mailpit inbox](http://localhost:8025). Missing or unmapped quotes remain unavailable, never zero. No publisher artwork or rules text is fetched.
 
-pnpm verify uses exactly the same four commands plus probe:db, test:db, test:browser and test:load. Missing suites or infrastructure fail nonzero; no pass-with-no-tests. CI calls that same full entry point and builds the image separately. Full CI is intentionally NOT green until later domain suites and infrastructure are supplied by B1..B9/F*. No remote CI has executed. B9 owns final infrastructure/service setup, migration checks, backup/restore and actual image/web/worker parity. Browser runs require the already-provisioned Chromium via CHROMIUM_EXECUTABLE_PATH; do not install/download a browser as a workaround.
+- Use `node scripts/poc/setup.mjs` for an empty catalogue, or `--demo-four-games` for authored synthetic data (not real cards or prices).
+- `--demo` retains the original single-MTG-card smoke-test mode.
+- The script only creates an absent `.env`; it never overwrites existing secrets. For an existing private PoC installation, preserve the file and follow the [mode upgrade procedure](docs/poc/README.md): stop compatible writers, preserve all secrets and volumes, set the approved provider mode, rebuild, rerun the admin initializer to provision scoped worker capabilities, and recreate the web and worker.
+- `docker compose down` preserves named data volumes. Do not append `--volumes` unless you intentionally want to erase the installation.
 
-## Local modes
+**Deployment scope:** this is a private PoC, not a production internet release. New reservations and their expiry/automatic transfer lifecycle, moderation writes, and account-deletion cleanup are not enabled by this stack. The shared catalogue, collection, listing/photo, messaging/report and account preference surfaces use the existing guarded services. The bundled mail service is local-only; public deployment needs a trusted HTTPS origin, a real mail delivery design, least-privilege object storage, approved live provider data, backup and operational acceptance. See the [private deployment guide](docs/poc/README.md) for the full setup, secrets, ports, restart, and recovery instructions.
 
-    pnpm dev
-    pnpm build
-    CARDALOG_TRUSTED_ORIGIN=http://127.0.0.1:3001 HOSTNAME=127.0.0.1 PORT=3001 node .next/standalone/server.js
-    node scripts/smoke-web.mjs
+## Architecture
 
-The last smoke verifies starter content/noindex/no powered-by at loopback port3001; it is not browser or product acceptance. Container web uses standalone server.js with static assets. pnpm web exposes Next start for local host/container configuration. pnpm worker executes the compiled same-repo worker entry. No jobs are registered yet: it exits2 with BLOCKED, rather than pretending work was done. B4/B7/B8 implement jobs; B9 finalizes packaging. This worker file is a deliberate unavailable-mode guard, not a delivered job processor.
+```
+                Next.js web + API
+                  |          |
+        shared domain     game registry
+                  |          |
+             PostgreSQL    four active games
+                  |
+       dedicated worker partitions
+                  |
+             S3-compatible photo storage
+```
 
-`CARDALOG_TRUSTED_ORIGIN` is the server-controlled security authority for authenticated browser mutations. Set it to the one exact browser-visible origin, including scheme and any nondefault port (for example `http://127.0.0.1:3001` for a direct local listener or `https://cardalog.example` for explicitly configured TLS termination). It accepts only one canonical `http` or `https` origin with no credentials, path, trailing slash, query, fragment, wildcard or comma-separated alternatives. Missing or malformed configuration fails the mutation origin check closed. `SITE_URL` remains SEO metadata and is not a security fallback. Forwarded headers and the framework Request URL scheme are never trusted to select HTTP versus HTTPS; a TLS-terminating ingress must independently preserve the configured Host and enforce that external origin.
+The same application image runs the web, worker, database-role/migration initializer and object storage initializer. PostgreSQL and object storage persist independently of application containers; the migrations run before web/worker availability. A separate worker handles background ingestion rather than coupling it to web requests.
 
-## Disposable database
+```
+app/                          Next.js routes and game workspace entry points
+src/games/                    Browser-safe game registry and per-game definitions
+src/contracts/                Strict transport contracts
+src/components/               Shared catalogue, collection, market and account UI
+src/server/catalogue/         Scoped catalogue, sets, pricing and completion
+src/server/inventory/         Lots, keep rules, valuation and stock mutations
+src/server/listings/          Marketplace and seller listings
+src/server/deals/             Reservations and transaction accounting
+src/server/messages/          Participant-scoped messaging
+src/server/auth/              Sessions and authentication
+src/worker/                   Independent background jobs and fenced ingestion
+prisma/                       Schema and migration history
+tests/                        Unit, PostgreSQL, browser and load tests
+```
 
-.env.example contains only synthetic local credentials. Scripts do not automatically load .env. Explicitly set TEST_DATABASE_URL to a disposable PostgreSQL database ending _test and CARDALOG_DISPOSABLE_DB=1, then pnpm probe:db. It performs a real pg-driver connection, temporary-table write/read and rollback, never uses DATABASE_URL. pg/Prisma7 client/adapter are pinned; B1 owns generated Prisma schema/client and migrations, so B0 does not generate an invented schema. createDatabasePool is lazy/server-only and does not connect on import.
+### Game separation
 
-compose.yaml describes local-only disposable db/web/worker with synthetic credentials, tmpfs PostgreSQL data and loopback host ports. Compose parsing does not prove an image build or running DB. This host has no reachable Docker daemon or Postgres server; the real loopback driver probe failed ECONNREFUSED. Required capability: authorized reachable Docker daemon or separately provisioned disposable PostgreSQL endpoint. No daemon/database installation or cloud workaround was attempted.
+The active game selector routes to `/games/riftbound`, `/games/pokemon`, `/games/lorcana`, and `/games/mtg`. Existing aggregate routes remain available; their game query controls server-side reads. Catalogue filters, sets, valuations, price movers and listing results are scoped by game, not only by client visibility. Individual records and mutations use variant IDs with their persisted printing/card association; stock and receipt rules remain shared and transactional.
 
-## Shared seams
+The existing identity model is `Game → Card → Printing → Variant`. Card identity and provider identity are scoped by game; inventory lots, offers, reservations and prices reference variants. Grand Archive's existing persisted identity stays backward-compatible but is not an active workspace. This avoids dropping data or editing the historical migration ledger.
 
-src/contracts/common.ts is browser-safe: strict string USD cents, bounded unit money, cost provenance null/zero distinction, identities/conditions, UTC dates, quantity/version, query common fields, idempotency key UTF8 bounds, safe errors, receipt references and canonical validated payloads. Domain cards extend supported facets/sorts, write their exact DTOs and enforce auth/object authorization; a common sort string does not enable an unsupported sort. src/server/db.ts defines server-created actor/context and service interfaces; importing the types does not implement auth. B1 implements authoritative scoped receipts and transaction kernel. Canonicalization is NOT a substitute for strict domain validation, hashing, authentication or database idempotency.
+A game definition records its labels, slug, supported facets, and candidate providers. Candidate providers are **not clearance or credentials**. The TCGCSV adapter is available only for per-game operator-approved private use; the database stores the approval decision and the worker requires it before access. Other live sources and artwork remain unavailable. See [TCGCSV integration](docs/tcgcsv-ingestion.md) and [game integration notes](docs/multi-game.md).
 
-B0 supports AC-020/041/042/043/059/060 infrastructure only; it does not establish their full acceptance. No release/publication/deployment authority is conferred. F0 takes over app layout/page UI through the serialized ancestry; frontend does not edit shared contracts, schema or root configuration.
+## Development and verification
+
+The pinned toolchain in CI is Node 26.5.1 and pnpm 10.34.8. Install and verify:
+
+```sh
+npm exec --yes --package=pnpm@10.34.8 -- pnpm install --frozen-lockfile
+npm exec --yes --package=pnpm@10.34.8 -- pnpm verify:local
+```
+
+Local verification runs lint, typecheck, unit tests and build. Full verification includes disposable restricted-role database checks, browser tests and the real HTTP load profile:
+
+```sh
+CARDALOG_DISPOSABLE_DB=1 pnpm verify
+```
+
+Use an authorized disposable test database only. See [test and CI parity](docs/poc/MAIN-INTEGRATION.md) for runner requirements. Deployment/publishing gates must not be bypassed.

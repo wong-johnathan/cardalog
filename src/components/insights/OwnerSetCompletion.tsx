@@ -83,7 +83,7 @@ function OwnerCompletionResult({ data }: { data: OwnerCompletion }) {
       )}
       <p className="support">
         Remaining owner copies · English · {data.scope.mode === "PRINTINGS" ? "one target per printing" : "one target per finish"}
-        {data.scope.include_promos ? " · promos included" : " · promos excluded"}. Reference prices are synthetic fixture snapshots, not realizable sale value.
+        {data.scope.include_promos ? " · promos included" : " · promos excluded"}. Reference prices are {data.mode === "live" ? "TCGCSV market references" : "synthetic fixture snapshots"}, not realizable sale value.
       </p>
     </div>
   );

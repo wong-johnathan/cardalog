@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { PrismaClient } from "../generated/prisma/client";
 import { executeGuarded } from "../transactions/kernel";
 import type { LockPlan, Tx } from "../transactions/locks";
-import { canonicalPayload, IdSchema } from "../../contracts/common";
+import { canonicalPayload, GameSchema, IdSchema, type Game } from "../../contracts/common";
 import {
   AddLotRequestSchema, CorrectCostRequestSchema, InventoryCommitRequestSchema,
   InventoryPreviewRequestSchema, KeepRequestSchema,
@@ -47,22 +47,25 @@ export class InventoryService {
     const rows = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT s.id FROM "Session" s JOIN "User" u ON u.id=s.user_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.disabled_at IS NULL', this.actor.session_id, this.actor.user_id);
     if (!rows.length) throw new Error("FORBIDDEN");
   }
-  private async snapshot(tx: Tx, variant: string): Promise<{ state: State; planner: InventoryState }> {
+  private async snapshot(tx: Tx, variant: string, game?: Game): Promise<{ state: State; planner: InventoryState }> {
     await this.authorize(tx);
+    // Resolve the immutable variant's owning game before reading private lots.
+    // The optional game is a view boundary, never a caller-supplied identity.
+    const [policy] = await tx.$queryRawUnsafe<{ keep: number }[]>('SELECT COALESCE(k.keep,p.keep_default,CASE WHEN v.finish=\'NORMAL\' THEN 4 ELSE 1 END) keep FROM "Variant" v JOIN "Printing" pr ON pr.id=v.printing_id JOIN "Card" ca ON ca.id=pr.card_id LEFT JOIN "KeepOverride" k ON k.user_id=$1::uuid AND k.variant_id=v.id LEFT JOIN "VariantPolicy" p ON p.user_id=$1::uuid AND p.game_code=ca.game_code WHERE v.id=$2::uuid AND ($3::"GameCode" IS NULL OR ca.game_code=$3::"GameCode")', this.actor.user_id, variant, game ?? null);
+    if (!policy) throw new Error("NOT_FOUND");
     // Keep PostgreSQL microseconds in FIFO ordering; JS Date would truncate ties.
     const lots = await tx.$queryRawUnsafe<LotRow[]>('SELECT id,condition,quantity,unit_cost_cents::text,cost_provenance,to_char(acquired_at AT TIME ZONE \'UTC\',\'YYYY-MM-DD"T"HH24:MI:SS.US"Z"\') acquired_at,fifo_tie_id,version,cost_version FROM "Lot" WHERE user_id=$1::uuid AND variant_id=$2::uuid ORDER BY acquired_at,fifo_tie_id,id', this.actor.user_id, variant);
     const [stock] = await tx.$queryRawUnsafe<{ version: number }[]>('SELECT version FROM "StockVersion" WHERE user_id=$1::uuid AND variant_id=$2::uuid', this.actor.user_id, variant);
-    const [policy] = await tx.$queryRawUnsafe<{ keep: number }[]>('SELECT COALESCE(k.keep,p.keep_default,CASE WHEN v.finish=\'NORMAL\' THEN 4 ELSE 1 END) keep FROM "Variant" v JOIN "Printing" pr ON pr.id=v.printing_id JOIN "Card" ca ON ca.id=pr.card_id LEFT JOIN "KeepOverride" k ON k.user_id=$1::uuid AND k.variant_id=v.id LEFT JOIN "VariantPolicy" p ON p.user_id=$1::uuid AND p.game_code=ca.game_code WHERE v.id=$2::uuid', this.actor.user_id, variant);
-    if (!policy) throw new Error("NOT_FOUND");
     const pinned = await tx.$queryRawUnsafe<{ lot_id: string; n: number }[]>('SELECT p.lot_id,SUM(p.quantity)::int n FROM "ReservationAllocation" p JOIN "Reservation" r ON r.id=p.reservation_id AND r.current_revision_id=p.revision_id WHERE r.seller_id=$1::uuid AND r.variant_id=$2::uuid AND r.status IN (\'PENDING\',\'PROCESSING\') GROUP BY p.lot_id', this.actor.user_id, variant);
     const offered = await tx.$queryRawUnsafe<{ condition: Condition; n: number }[]>('SELECT condition,SUM(quantity)::int n FROM "Listing" WHERE seller_id=$1::uuid AND variant_id=$2::uuid AND status=\'ACTIVE\' GROUP BY condition', this.actor.user_id, variant);
     const planner: InventoryState = { stock_version: stock?.version ?? 0, keep: policy.keep, lots: lots.map(l => ({ ...l, pinned: pinned.find(p => p.lot_id === l.id)?.n ?? 0 })), offered: Object.fromEntries(offered.map(o => [o.condition, o.n])) };
     const trim = planInventory(planner, { operation: "TRIM" });
     return { planner, state: { ...trim, stock_version: planner.stock_version, lots: lots.map(l => ({ id: l.id, variant_id: variant, condition: l.condition, quantity: l.quantity, cost: costOf(l), acquired_at: l.acquired_at, fifo_tie_id: l.fifo_tie_id, version: l.version, cost_version: l.cost_version })) } };
   }
-  async read(variant: string): Promise<State> {
+  async read(variant: string, game?: Game): Promise<State> {
     IdSchema.parse(variant);
-    return this.db.$transaction(async tx => (await this.snapshot(tx, variant)).state, { isolationLevel: "RepeatableRead" });
+    if (game !== undefined) GameSchema.parse(game);
+    return this.db.$transaction(async tx => (await this.snapshot(tx, variant, game)).state, { isolationLevel: "RepeatableRead" });
   }
   private allocations(snapshot: { state: State; planner: InventoryState }, body: Body) {
     return planInventory(snapshot.planner, operationOf(body)).allocations.map(a => {

@@ -32,6 +32,7 @@ export const acceptedMigrations = [
   '202610290027_listingphoto_cleanup_enqueue',
   '202611250028_photo_pending_retirement',
   '202611280029_catalogue_query_indexes',
+  '202612020030_tcgcsv_ingestion',
 ] as const;
 
 type MigrationRow = {
