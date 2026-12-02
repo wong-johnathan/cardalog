@@ -93,3 +93,38 @@ test("GET private read remains independent of mutation origin configuration and 
   expect(result.status).toBe(401);
   expect(resolve).toHaveBeenCalledOnce();
 });
+
+test("GET lot reads dispatch a validated optional game and reject unknown, duplicate or foreign query fields", async () => {
+  const variantId = "00000000-0000-4000-8000-000000000001";
+  const read = vi.spyOn(InventoryService.prototype, "read").mockResolvedValue({
+    stock_version: 1, keep: 4, lots: [], owned: 0, offered: 0, reserved: 0, retained: 0, removable: 0,
+  });
+  try {
+    const resolve = async () => Object.create(InventoryService.prototype) as InventoryService;
+    const route = (query = "") => handleInventoryRequest(new Request(`https://cardalog.test/api/collection/lots?variant_id=${variantId}${query}`), "READ", { resolve });
+    for (const [query, scope] of [["", undefined], ["&game=ALL", undefined], ["&game=POKEMON", "POKEMON"], ["&game=RIFTBOUND", "RIFTBOUND"]] as const) {
+      expect((await route(query)).status).toBe(200);
+      expect(read).toHaveBeenLastCalledWith(variantId, scope);
+    }
+    read.mockClear();
+    for (const query of ["&game=", "&game=UNKNOWN", "&game=MTG&game=POKEMON", "&owner=other", `&variant_id=${variantId}`]) {
+      expect((await route(query)).status).toBe(422);
+    }
+    expect(read).not.toHaveBeenCalled();
+    read.mockRejectedValue(new Error("NOT_FOUND"));
+    const mismatch = await route("&game=LORCANA");
+    expect(mismatch.status).toBe(404);
+    expect(await mismatch.json()).toEqual({ ok: false, error: { code: "NOT_FOUND" } });
+  } finally { read.mockRestore(); }
+});
+
+test("mutation game selectors cannot override the immutable variant or preview scope", async () => {
+  const add = vi.spyOn(InventoryService.prototype, "add");
+  try {
+    const requestWithScope = internalRequest({}, "https://cardalog.test/api/collection/lots?game=MTG");
+    const body = { variant_id: "00000000-0000-4000-8000-000000000001", expected_stock_version: 0, idempotency_key: "game-scope", condition: "NM", quantity: 2 };
+    const result = await handleInventoryRequest(new Request(requestWithScope, { body: JSON.stringify(body) }), "ADD", { resolve: async () => Object.create(InventoryService.prototype) as InventoryService });
+    expect(result.status).toBe(422);
+    expect(add).not.toHaveBeenCalled();
+  } finally { add.mockRestore(); }
+});

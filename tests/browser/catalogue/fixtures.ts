@@ -124,6 +124,7 @@ export function historyResponse(): HistoryResponse {
 
 export function moversResponse(): MoversResponse {
   return {
+    game: "ALL",
     from: "2026-01-01T00:00:00Z",
     to: "2026-01-03T00:00:00Z",
     timezone: "UTC",
@@ -133,6 +134,7 @@ export function moversResponse(): MoversResponse {
       { id: allPublicCards[1]!.id, delta_cents: "-10", percent_basis_points: "-1000" },
     ],
     excluded: [{ id: allPublicCards[2]!.id, reason: "ZERO_BASELINE" }],
+    byId: Object.fromEntries(allPublicCards.slice(0, 3).map(row => [row.id, { name: row.name, game: row.game }])),
     mode: "fixture",
     notice: FIXTURE_NOTICE,
     production_coverage: "UNMEASURED",

@@ -78,12 +78,20 @@ export type MoverExcluded = Readonly<{ id: string; reason: string }>;
 
 export type MoversResponse = CatalogueStatus &
   Readonly<{
+    game: Game | "ALL";
     from: string;
     to: string;
     timezone: "UTC";
     rounding: string;
     rows: readonly MoverRow[];
     excluded: readonly MoverExcluded[];
+    byId: Readonly<Record<string, { name: string; game: Game }>>;
+  }>;
+
+export type SetSummaryResponse = CatalogueStatus &
+  Readonly<{
+    game: Game | "ALL";
+    rows: readonly { game: Game; set_code: string; count: number }[];
   }>;
 
 export type Completion = {

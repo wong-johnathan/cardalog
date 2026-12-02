@@ -1,6 +1,6 @@
 import "server-only";
 import { ZodError } from "zod";
-import { IdSchema } from "../../contracts/common";
+import { GameSchema, IdSchema } from "../../contracts/common";
 import {
   BulkCommitRequestSchema, BulkPreviewRequestSchema, BulkStatusRequestSchema,
   ListingCloseRequestSchema, ListingCreateRequestSchema, ListingEditRequestSchema,
@@ -26,8 +26,10 @@ export async function handleListingsRequest(request: Request, action: ListingsAc
     let data: unknown;
     switch (action) {
       case "LIST": {
-        if ([...url.searchParams.keys()].length) return failure(422, "VALIDATION");
-        data = await service.readSeller();
+        const keys = [...url.searchParams.keys()];
+        if (keys.length > 1 || keys.some(key => key !== "game")) return failure(422, "VALIDATION");
+        const game = url.searchParams.get("game");
+        data = game !== null && game !== "ALL" ? await service.readSellerForGame(GameSchema.parse(game)) : await service.readSeller();
         break;
       }
       case "READ": {

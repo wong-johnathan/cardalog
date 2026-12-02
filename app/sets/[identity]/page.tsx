@@ -4,6 +4,7 @@ import { CatalogueTabs } from "../../../src/components/catalogue/CatalogueTabs";
 import { loadSet, SITE_URL, UNAVAILABLE_NOTICE } from "../../../src/components/catalogue/load";
 import { SetCompletion } from "../../../src/components/insights/SetCompletion";
 import { OwnerSetCompletion } from "../../../src/components/insights/OwnerSetCompletion";
+import { isGameCode } from "../../../src/games";
 import { GAME_LABELS } from "../../../src/components/catalogue/money";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function SetDetailPage({ params, searchParams }: Props) {
     <>
       <p className="support">{GAME_LABELS[game] ?? game}</p>
       <h1>{decoded}</h1>
-      <CatalogueTabs active="sets" />
+      <CatalogueTabs active="sets" game={isGameCode(game) ? game : "ALL"} />
       <form method="get" action={`/sets/${encodeURIComponent(decoded)}`} className="panel" style={{ margin: "16px 0" }}>
         <div className="field">
           <label htmlFor="mode">Completion mode</label>

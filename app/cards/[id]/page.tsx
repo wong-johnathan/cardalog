@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { GameScopeHint } from "../../../src/components/shell/GameWorkspaceNav";
+import { gameSectionHref, gameWorkspaceHref } from "../../../src/components/shell/game-navigation";
 import { loadDetail, loadHistory, SITE_URL, UNAVAILABLE_NOTICE } from "../../../src/components/catalogue/load";
 import { ReferencePrice } from "../../../src/components/catalogue/ReferencePrice";
 import { ArtFallback } from "../../../src/components/catalogue/ArtFallback";
@@ -46,12 +48,17 @@ export default async function CardDetailPage({ params }: Props) {
 
   return (
     <>
-      <p className="support">{GAME_LABELS[card.game] ?? card.game}</p>
+      <GameScopeHint game={card.game} path={`/cards/${encodeURIComponent(card.id)}`} />
+      <p className="support"><a href={gameWorkspaceHref(card.game)}>{GAME_LABELS[card.game] ?? card.game}</a> · <a href={gameSectionHref("/catalogue", card.game)}>Catalogue</a></p>
       <h1>{card.name}</h1>
       <div className={styles.section}>
         <ArtFallback name={card.name} />
       </div>
       <ReferencePrice reference={card.reference} />
+      <div className="actions">
+        <a className="button primary" href={`/collection?game=${encodeURIComponent(card.game)}&variant_id=${encodeURIComponent(card.id)}`}>Manage my copies</a>
+        <a className="button" href={`/marketplace/sell?game=${encodeURIComponent(card.game)}&variant_id=${encodeURIComponent(card.id)}`}>Sell copies</a>
+      </div>
 
       <section className={styles.section} aria-labelledby="identity-heading">
         <h2 id="identity-heading">Identity</h2>

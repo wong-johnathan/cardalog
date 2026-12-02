@@ -84,6 +84,7 @@ services:
       INVENTORY_PREVIEW_KEY: ${INVENTORY_PREVIEW_KEY:?Run setup}
       LISTINGS_PREVIEW_KEY: ${LISTINGS_PREVIEW_KEY:?Run setup}
       AI_MODE: simulation
+      POC_DEMO_CATALOGUE: ${POC_DEMO_CATALOGUE:-false}
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:

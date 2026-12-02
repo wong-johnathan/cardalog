@@ -30,6 +30,7 @@ try {
  }
  for(const name of ['db','storage','mailpit']) assert.ok(s[name].image.includes('@sha256:'));
  assert.equal(s.web.environment.AUTH_GOOGLE_ENABLED,'false');assert.equal(s.web.environment.AUTH_PASSWORD_ENABLED,'true');
+ for(const service of ['init','web','worker']) assert.equal(s[service].environment.POC_DEMO_CATALOGUE,'true');
  assert.ok(s.web.environment.DATABASE_URL.includes('cardalog_poc_web'));
  assert.ok(!JSON.stringify(s.web).includes(values.POC_ADMIN_PASSWORD));
  assert.ok(!JSON.stringify(s.worker).includes(values.POC_ADMIN_PASSWORD));

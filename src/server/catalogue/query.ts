@@ -1,17 +1,40 @@
 import "server-only";
 import { catalogueFacets, normalizeCatalogueQuery } from "../../contracts/catalogue";
+import { GameSchema, type Game } from "../../contracts/common";
+import { z } from "zod";
 
 // Only values are parameterized. Identifiers and sort fragments are selected
 // from server-owned allowlists; public queries never join private stock/finance.
 export const catalogueColumns = `v.id,p.card_id,p.id printing_id,c.game_code game,c.name,p.set_code,p.collector_number,v.language,v.finish,p.is_promo,to_char(p.release_date,'YYYY-MM-DD') release_date,s.source,s.source_id,c.gameplay_fields attributes,p.faces`;
 export const catalogueFrom = `FROM "Variant" v JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id JOIN "SourceIdentity" s ON s.target_kind='VARIANT' AND s.target_id=v.id AND s.game_code=c.game_code`;
+
+export const CatalogueGameScopeSchema = z.enum(["ALL", ...GameSchema.options]);
+export type CatalogueGameScope = "ALL" | Game;
+
+// Every public aggregate honours the same admitted fixture-only namespace as
+// the catalogue. Scope before reading prices/variants, not after ranking or
+// grouping them. All game/set values remain bound SQL parameters.
+export function catalogueScopeSql(rawGame: CatalogueGameScope = "ALL", setCode?: string) {
+  const game = CatalogueGameScopeSchema.parse(rawGame);
+  const values: string[] = [];
+  const conditions = ["s.source='SYNTHETIC:v1'"];
+  if (game !== "ALL") {
+    values.push(game);
+    conditions.push(`c.game_code=$${values.length}::"GameCode"`);
+  }
+  if (setCode !== undefined) {
+    values.push(z.string().min(1).max(100).parse(setCode));
+    conditions.push(`p.set_code=$${values.length}::text`);
+  }
+  return { game, where: conditions.join(" AND "), values };
+}
 export function cataloguePageSql(input: unknown) {
   const normalized = normalizeCatalogueQuery(input);
   const { query } = normalized;
-  const values: unknown[] = [];
+  const scope = catalogueScopeSql(query.game);
+  const values: unknown[] = [...scope.values];
   const bind = (value: unknown) => { values.push(value); return `$${values.length}`; };
-  const conditions = ["s.source='SYNTHETIC:v1'"];
-  if (query.game !== "ALL") conditions.push(`c.game_code=${bind(query.game)}::"GameCode"`);
+  const conditions = [scope.where];
   if (query.q) conditions.push(`strpos(lower(c.name||' '||coalesce((SELECT string_agg(face->>'name',' ' ORDER BY ordinal) FROM jsonb_array_elements(p.faces) WITH ORDINALITY AS f(face,ordinal)),'')),${bind(query.q.toLowerCase())}::text)>0`);
   for (const [key, column] of [["set", "p.set_code"], ["finish", "v.finish"], ["language", "v.language"]] as const) {
     if (query[key] !== undefined) conditions.push(`${column}=${bind(query[key])}::text`);

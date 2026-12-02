@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { CatalogueTabs } from "../../../src/components/catalogue/CatalogueTabs";
-import { loadAllBrowse, loadMovers, SITE_URL, UNAVAILABLE_NOTICE } from "../../../src/components/catalogue/load";
+import { loadMovers, SITE_URL, UNAVAILABLE_NOTICE } from "../../../src/components/catalogue/load";
 import { MoversTable } from "../../../src/components/insights/MoversTable";
+import { GAME_LABELS } from "../../../src/games";
+import { gameScopeFromQuery } from "../../../src/components/shell/game-navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -20,23 +23,19 @@ function first(value: string | string[] | undefined): string | undefined {
 
 export default async function MoversPage({ searchParams }: Props) {
   const query = await searchParams;
+  const game = gameScopeFromQuery(query.game);
+  if (!game) notFound();
   const from = first(query.from) ?? "2026-01-01T00:00:00Z";
   const to = first(query.to) ?? "2026-01-07T00:00:00Z";
-  const [movers, browse] = await Promise.all([
-    loadMovers(from, to),
-    loadAllBrowse({ game: "ALL" }),
-  ]);
-
-  const byId: Record<string, { name: string; game: string }> = {};
-  if (browse.ok) {
-    for (const card of browse.data.rows) byId[card.id] = { name: card.name, game: card.game };
-  }
+  const movers = await loadMovers(from, to, game);
 
   return (
     <>
+      {game !== "ALL" && <p className="eyebrow">{GAME_LABELS[game]}</p>}
       <h1>Price movers</h1>
-      <CatalogueTabs active="movers" />
+      <CatalogueTabs active="movers" game={game} />
       <form method="get" action="/prices/movers" className="panel" style={{ margin: "16px 0" }}>
+        {game !== "ALL" && <input type="hidden" name="game" value={game} />}
         <div className="field">
           <label htmlFor="from">From (UTC instant)</label>
           <input id="from" name="from" defaultValue={from} />
@@ -49,7 +48,7 @@ export default async function MoversPage({ searchParams }: Props) {
       </form>
       {movers.ok ? (
         <>
-          <MoversTable rows={movers.data.rows} excluded={movers.data.excluded} byId={byId} from={movers.data.from} to={movers.data.to} rounding={movers.data.rounding} />
+          <MoversTable rows={movers.data.rows} excluded={movers.data.excluded} byId={movers.data.byId} from={movers.data.from} to={movers.data.to} rounding={movers.data.rounding} />
           <p className="support">{movers.data.mode === "fixture" ? `Synthetic fixture data · ${movers.data.notice}` : `Catalogue unavailable · ${movers.data.notice}`}</p>
         </>
       ) : (

@@ -7,7 +7,10 @@ if(process.env.POC_SMOKE_DISPOSABLE!=='1'||!/^cardalog-poc-smoke-[a-z0-9-]+$/.te
 const bin=process.env.POC_COMPOSE_BIN??'docker';
 const prefix=bin==='docker'?['compose']:[];
 const args=[...prefix,'-f','docker-compose.yml','--project-name',project];
-const secrets=(await readFile('.env','utf8')).split('\n').filter(l=>/^(POC_.*(?:PASSWORD|KEY)|.*PREVIEW_KEY)=/.test(l)).map(l=>l.slice(l.indexOf('=')+1)).filter(Boolean);
+const envFile=(await readFile('.env','utf8')).split('\n');
+const demoMode=process.env.POC_DEMO_CATALOGUE??envFile.find(line=>line.startsWith('POC_DEMO_CATALOGUE='))?.split('=')[1];
+if(!['true','four-games'].includes(demoMode)) throw new Error('EXPLICIT_SYNTHETIC_SMOKE_MODE_REQUIRED');
+const secrets=envFile.filter(l=>/^(POC_.*(?:PASSWORD|KEY)|.*PREVIEW_KEY)=/.test(l)).map(l=>l.slice(l.indexOf('=')+1)).filter(Boolean);
 function sanitize(text) {
   for(const secret of secrets) text=text.replaceAll(secret,'[REDACTED]');
   return text.replace(/postgres(?:ql)?:\/\/[^\s]+/g,'[REDACTED_DB_URL]').replace(/X-Amz-Signature=[0-9a-f]+/gi,'X-Amz-Signature=[REDACTED]');
@@ -26,6 +29,7 @@ let failure;
 try {
   up();
   await journey({
+    demoMode,
     query:async sql=>compose('exec','-T','db','psql','-U','cardalog_poc_admin','-d','cardalog_poc','-Atq','-c',sql),
     checkDeleted:async key=>{compose('exec','-T','web','node','--conditions=react-server','--import','tsx','ops/poc/check-staging.ts',key);},
     restart:async mode=>{

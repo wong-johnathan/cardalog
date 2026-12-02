@@ -1,7 +1,7 @@
 import "server-only";
 import { ZodError } from "zod";
 import { AddLotRequestSchema, KeepRequestSchema, InventoryPreviewRequestSchema, InventoryCommitRequestSchema, CorrectCostRequestSchema } from "../../contracts/inventory";
-import { IdSchema } from "../../contracts/common";
+import { GameSchema, IdSchema, type Game } from "../../contracts/common";
 import type { InventoryService } from "./service";
 import { isSameOriginMutation } from "../http/same-origin";
 
@@ -9,6 +9,14 @@ export type InventoryAction = "READ" | "ADD" | "KEEP" | "PREVIEW" | "REMOVE" | "
 export type InventoryHttpDependencies = { resolve: (request: Request) => Promise<InventoryService | null> };
 const response = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie", "X-Content-Type-Options": "nosniff" } });
 const failure = (status: number, code: string) => response(status, { ok: false, error: { code } });
+
+// Owner read scopes accept an omitted or explicit ALL value for backward
+// compatibility; malformed, blank, duplicate or unknown values fail closed.
+export function parseCollectionGame(query: URLSearchParams): Game | undefined {
+  const games = query.getAll("game");
+  if (games.length > 1) throw new Error("VALIDATION");
+  return games.length === 0 || games[0] === "ALL" ? undefined : GameSchema.parse(games[0]);
+}
 
 // No raw exception, validation issue, token, cost or SQL is logged or serialized.
 // This adapter is also used by direct-handler DB tests, not a second writer.
@@ -21,9 +29,13 @@ export async function handleInventoryRequest(request: Request, action: Inventory
     if (!service) return failure(401, "UNAUTHENTICATED");
     if (action === "READ") {
       const url = new URL(request.url);
-      if ([...url.searchParams.keys()].some(k => k !== "variant_id") || url.searchParams.getAll("variant_id").length !== 1) return failure(422, "VALIDATION");
-      return response(200, { ok: true, data: await service.read(IdSchema.parse(url.searchParams.get("variant_id"))) });
+      if ([...url.searchParams.keys()].some(k => k !== "variant_id" && k !== "game") || url.searchParams.getAll("variant_id").length !== 1) return failure(422, "VALIDATION");
+      const game = parseCollectionGame(url.searchParams);
+      return response(200, { ok: true, data: await service.read(IdSchema.parse(url.searchParams.get("variant_id")), game) });
     }
+    // Writes remain scoped solely by the validated variant or signed preview
+    // token, not a mutable page filter or query string.
+    if ([...new URL(request.url).searchParams].length) return failure(422, "VALIDATION");
     if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return failure(422, "VALIDATION");
     const body: unknown = await request.json().catch(() => null);
     let data: unknown;

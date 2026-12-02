@@ -1,0 +1,15 @@
+.workspace { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr); gap: 24px; align-items: start; }
+.stack { display: grid; gap: 20px; min-width: 0; }
+.list { padding: 0; margin: 0; list-style: none; display: grid; gap: 8px; }
+.list button { width: 100%; text-align: left; justify-content: flex-start; display: block; }
+.list button[aria-current="true"] { background: var(--soft); border-color: var(--primary); }
+.list button span { display: block; }
+.messages { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 12px; }
+.message { border: 1px solid var(--separator); border-radius: 9px; padding: 14px; min-width: 0; overflow-wrap: anywhere; }
+.message[data-own="true"] { background: var(--soft); }
+.message header { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; }
+.message p { margin: 8px 0; white-space: pre-wrap; }
+.checkbox { display: flex; gap: 12px; align-items: center; font-size: 16px; font-weight: 500; }
+.checkbox input { width: 20px; height: 20px; min-height: 20px; flex-shrink: 0; }
+.sensitive { overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 800px) { .workspace { grid-template-columns: 1fr; gap: 16px; } }

@@ -3,6 +3,9 @@ import type { PrismaClient } from "../generated/prisma/client";
 import type { InventoryActor } from "./service";
 import { calculateInventoryValuation } from "../../../finance/valuation";
 import type { InventoryReference, ValuationPosition } from "../../contracts/inventory";
+import { GameSchema, type Game } from "../../contracts/common";
+import { ZodError } from "zod";
+import { parseCollectionGame } from "./http";
 
 export type SourceRule = Readonly<{ enabled: boolean; rights: "VERIFIED" | "UNVERIFIED" | "DENIED" }>;
 export type ReferencePolicy = Readonly<Partial<Record<string, Readonly<Partial<Record<"SCRYFALL" | "TCGCSV", SourceRule>>>>>>;
@@ -44,13 +47,16 @@ export function selectReference(game: string, finish: string, rows: readonly Quo
 
 export class InventoryValuationReader {
   constructor(private readonly db: PrismaClient, private readonly actor: InventoryActor, private readonly policy: ReferencePolicy = productionReferencePolicy) {}
-  async read() {
+  async read(game?: Game) {
+    if (game !== undefined) GameSchema.parse(game);
     // One consistent snapshot of identity, remaining units, quotes and DB time.
     // No mutation kernel/admission is invoked by this read-only path.
     return this.db.$transaction(async tx => {
       const auth = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT s.id FROM "Session" s JOIN "User" u ON u.id=s.user_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.disabled_at IS NULL', this.actor.session_id, this.actor.user_id);
       if (!auth.length) throw new Error("FORBIDDEN");
-      const holdings = await tx.$queryRawUnsafe<{ variant_id: string; quantity: string; game_code: string; finish: string }[]>('SELECT l.variant_id,SUM(l.quantity)::text quantity,c.game_code,v.finish FROM "Lot" l JOIN "Variant" v ON v.id=l.variant_id JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id WHERE l.user_id=$1::uuid AND l.quantity>0 GROUP BY l.variant_id,c.game_code,v.finish ORDER BY l.variant_id', this.actor.user_id);
+      // Apply the game boundary to the authoritative catalog join before
+      // aggregating quantities or fetching quote references.
+      const holdings = await tx.$queryRawUnsafe<{ variant_id: string; quantity: string; game_code: string; finish: string }[]>('SELECT l.variant_id,SUM(l.quantity)::text quantity,c.game_code,v.finish FROM "Lot" l JOIN "Variant" v ON v.id=l.variant_id JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id WHERE l.user_id=$1::uuid AND l.quantity>0 AND ($2::"GameCode" IS NULL OR c.game_code=$2::"GameCode") GROUP BY l.variant_id,c.game_code,v.finish ORDER BY l.variant_id', this.actor.user_id, game ?? null);
       const times = await tx.$queryRawUnsafe<{ now: string }[]>(`SELECT to_char(transaction_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') now`);
       const now = times[0]!.now;
       const positions: ValuationPosition[] = [];
@@ -74,9 +80,12 @@ export async function handleValuationRequest(request: Request, resolve: (request
     if (!reader) return fail(401, "UNAUTHENTICATED");
     if (request.method !== "GET") return fail(405, "METHOD_NOT_ALLOWED");
     // Collection-only owner read. Caller cannot select another owner or source.
-    if ([...new URL(request.url).searchParams].length) return fail(422, "VALIDATION");
-    return reply(200, { ok: true, data: await reader.read() });
+    const query = new URL(request.url).searchParams;
+    if ([...query.keys()].some(key => key !== "game")) return fail(422, "VALIDATION");
+    const game = parseCollectionGame(query);
+    return reply(200, { ok: true, data: await reader.read(game) });
   } catch (error) {
+    if (error instanceof ZodError || (error instanceof Error && error.message === "VALIDATION")) return fail(422, "VALIDATION");
     return error instanceof Error && error.message === "FORBIDDEN" ? fail(403, "FORBIDDEN") : fail(503, "UNAVAILABLE");
   }
 }

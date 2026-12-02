@@ -11,13 +11,10 @@ import {
 import type { BrowseResponse, PublicCard } from "./types";
 import { CardGrid } from "./CardGrid";
 import { GAME_LABELS } from "./money";
+import { CatalogueTabs } from "./CatalogueTabs";
+import { FACET_LABELS } from "../../games";
+import { GAME_CONTEXT_EVENT } from "../shell/game-navigation";
 import styles from "./catalogue.module.css";
-
-const FACET_LABELS: Readonly<Record<string, string>> = Object.freeze({
-  set: "Set", rarity: "Rarity", type: "Type", finish: "Finish", language: "Language",
-  color: "Color", mana_value: "Mana value", element: "Element", stage: "Stage",
-  level: "Level", domain: "Domain", energy: "Energy", ink: "Ink", inkable: "Inkable",
-});
 
 type View = Readonly<{ query: ViewQuery; rows: readonly PublicCard[]; total: number; mode: string; notice: string }>;
 
@@ -27,9 +24,10 @@ export type CatalogueBrowserProps = Readonly<{
   initialTotal: number;
   initialMode: string;
   initialNotice: string;
+  showTabs?: boolean;
 }>;
 
-export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, initialMode, initialNotice }: CatalogueBrowserProps) {
+export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, initialMode, initialNotice, showTabs = false }: CatalogueBrowserProps) {
   const id = useId();
   const gate = useRef(new ResponseGate());
   const cache = useRef(new Map<string, View>());
@@ -60,7 +58,10 @@ export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, init
       } else {
         setAnnouncement("");
       }
-      if (pushHistory) window.history.pushState(null, "", `/catalogue?${serializeQuery(normalized)}`);
+      if (pushHistory) {
+        window.history.pushState(null, "", `/catalogue?${serializeQuery(normalized)}`);
+        window.dispatchEvent(new Event(GAME_CONTEXT_EVENT));
+      }
       return true;
     } catch (error) {
       if (token !== gate.current.current()) return true;
@@ -130,6 +131,7 @@ export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, init
 
   return (
     <section className={styles.browser} aria-busy={busy}>
+      {showTabs && <CatalogueTabs active="cards" game={view.query.game} />}
       <div className={styles.toolbar}>
         <form role="search" className={styles.searchForm} onSubmit={onSearch}>
           <label htmlFor={`${id}-search`}>Search cards</label>

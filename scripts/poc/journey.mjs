@@ -6,7 +6,7 @@ import { apiData } from './api-response.mjs';
 
 // Real browser requests only: no interception, storageState, fixture session,
 // Cookie/Origin overrides or manually manufactured auth cookies.
-export async function journey({query,restart,checkDeleted,origin='http://localhost:3000',mailOrigin='http://localhost:8025'}) {
+export async function journey({query,restart,checkDeleted,origin='http://localhost:3000',mailOrigin='http://localhost:8025',demoMode='true'}) {
   const browser=await chromium.launch({headless:true,...(process.env.POC_BROWSER_EXECUTABLE?{executablePath:process.env.POC_BROWSER_EXECUTABLE,args:['--no-sandbox','--disable-dev-shm-usage']}: {})});
   const context=await browser.newContext();const page=await context.newPage();
   const email=`poc-${randomUUID()}@example.invalid`,password=randomBytes(24).toString('hex');
@@ -53,9 +53,34 @@ export async function journey({query,restart,checkDeleted,origin='http://localho
     assert.equal((await api('/api/auth/session')).user.email_verified,true);
     console.log('PASS real SMTP verification and guarded token consumption');
     let variant='';
-    for(let n=0;n<60;n++) {variant=await query(`SELECT id FROM cardalog_poc."Variant" LIMIT 1`);if(variant)break;await new Promise(r=>setTimeout(r,500));}
+    const fourGames=demoMode==='four-games';
+    const gameCodes=['MTG','POKEMON','RIFTBOUND','LORCANA'];
+    for(let n=0;n<60;n++) {
+      variant=await query(`SELECT target_id FROM cardalog_poc."SourceIdentity" WHERE game_code='MTG' AND source='SYNTHETIC:v1' AND source_id='poc-demo-variant'`);
+      if(variant && (!fourGames||await query(`SELECT count(*) FROM cardalog_poc."WorkerJob" WHERE kind='ingestion' AND cursor IN ('poc-four-demo-MTG-v1','poc-four-demo-POKEMON-v1','poc-four-demo-RIFTBOUND-v1','poc-four-demo-LORCANA-v1') AND quarantine_count=0`)==='4')) break;
+      await new Promise(r=>setTimeout(r,500));
+    }
     assert.match(variant,/^[0-9a-f-]{36}$/);
-    assert.equal(await query(`SELECT count(*) FROM cardalog_poc."WorkerJob" WHERE kind='ingestion' AND cursor='poc-demo-v1' AND accepted_count=1`),'1');
+    if(fourGames) {
+      assert.equal(await query(`SELECT sum(accepted_count) FROM cardalog_poc."WorkerJob" WHERE kind='ingestion'`),'9');
+      assert.equal(await query(`SELECT count(*) FROM cardalog_poc."Variant"`),'9');
+      const gameIds=new Set();
+      for(const game of gameCodes) {
+        const route=`/api/catalogue?game=${game}&set=POC-FOUR-DEMO`;
+        const response=await page.request.get(origin+route);
+        const body=apiData(route,'GET',{status:response.status(),text:await response.text()});
+        assert.equal(body.mode,'fixture');
+        assert.equal(body.total,2);
+        assert.equal(body.rows.length,2);
+        for(const row of body.rows) {
+          assert.equal(row.game,game);
+          assert.ok(!gameIds.has(row.id));
+          gameIds.add(row.id);
+        }
+        assert.deepEqual(body.rows.map(row=>row.finish).sort(),['FOIL','NORMAL']);
+      }
+      console.log('PASS four independent synthetic ingestion checkpoints, scoped catalogue projections and distinct variant identities');
+    } else assert.equal(await query(`SELECT count(*) FROM cardalog_poc."WorkerJob" WHERE kind='ingestion' AND cursor='poc-demo-v1' AND accepted_count=1`),'1');
     assert.equal(await query(`SELECT count(*) FROM cardalog_poc."PricePoint" WHERE value_cents IS NOT NULL`),'0');
     console.log('PASS real worker persisted synthetic checkpoint; no invented market price');
     await api('/api/collection/lots',{variant_id:variant,condition:'NM',quantity:2,expected_stock_version:0,idempotency_key:randomUUID()});

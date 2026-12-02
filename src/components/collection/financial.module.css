@@ -8,6 +8,27 @@
   gap: 16px;
 }
 
+.gameTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gameTabs a {
+  padding: 9px 12px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--surface);
+}
+
+.gameTabs a[aria-current="page"] {
+  border-color: var(--primary);
+  background: var(--soft);
+  font-weight: 600;
+}
+
 .valuation {
   margin-bottom: 4px;
 }

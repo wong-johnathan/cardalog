@@ -92,3 +92,28 @@ describe("listings HTTP authorization contract", () => {
     expect(await response.json()).toEqual({ ok: false, error: { code: "FORBIDDEN" } });
   });
 });
+
+describe("game-scoped seller listing reads", () => {
+  test("selects the owner-specific game read instead of aggregating", async () => {
+    const readSeller = vi.fn(async () => []);
+    const readSellerForGame = vi.fn(async () => []);
+    const resolve = async () => ({ readSeller, readSellerForGame }) as unknown as ListingsService;
+    let response = await handleListingsRequest(new Request("http://localhost/api/listings?game=RIFTBOUND"), "LIST", { resolve });
+    expect(response.status).toBe(200);
+    expect(readSellerForGame).toHaveBeenCalledWith("RIFTBOUND");
+    expect(readSeller).not.toHaveBeenCalled();
+    response = await handleListingsRequest(new Request("http://localhost/api/listings?game=ALL"), "LIST", { resolve });
+    expect(response.status).toBe(200);
+    expect(readSeller).toHaveBeenCalledOnce();
+  });
+
+  test.each(["game=", "game=UNKNOWN", "game=MTG&game=POKEMON", "owner=another-owner"])("rejects invalid scope %s without reading listings", async (query) => {
+    const readSeller = vi.fn(async () => []);
+    const readSellerForGame = vi.fn(async () => []);
+    const resolve = async () => ({ readSeller, readSellerForGame }) as unknown as ListingsService;
+    const response = await handleListingsRequest(new Request("http://localhost/api/listings?" + query), "LIST", { resolve });
+    expect(response.status).toBe(422);
+    expect(readSeller).not.toHaveBeenCalled();
+    expect(readSellerForGame).not.toHaveBeenCalled();
+  });
+});

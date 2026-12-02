@@ -4,12 +4,10 @@
 // renders the authoritative normalized query returned by the API.
 
 import type { CatalogueQuery } from "../../contracts/catalogue";
-import { catalogueFacets } from "../../contracts/catalogue";
+import { GAME_FACETS, GAME_FACET_KEYS, isGameCode, type GameCode } from "../../games";
+export { GAME_FACET_KEYS } from "../../games";
 
 export const COMMON_FACETS = ["set", "rarity", "type", "finish", "language"] as const;
-export const GAME_FACET_KEYS = [
-  "color", "mana_value", "element", "stage", "level", "domain", "energy", "ink", "inkable",
-] as const;
 
 export const SORTS: ReadonlyArray<readonly [string, string]> = [
   ["name", "Name (A–Z)"],
@@ -20,7 +18,7 @@ export const SORTS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 export type ViewQuery = Readonly<{
-  game: "ALL" | "MTG" | "POKEMON" | "GA" | "RIFTBOUND" | "LORCANA";
+  game: "ALL" | GameCode;
   q: string;
   sort: string;
   page: number;
@@ -40,7 +38,7 @@ export function queryFromRecord(input: Readonly<Record<string, string | string[]
   const one = (value: string | string[] | undefined): string | undefined =>
     typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
   const game = one(input.game);
-  const normalizedGame = game === "ALL" || game === "MTG" || game === "POKEMON" || game === "GA" || game === "RIFTBOUND" || game === "LORCANA" ? game : "ALL";
+  const normalizedGame = game === "ALL" || isGameCode(game) ? game : "ALL";
   const q = one(input.q) ?? "";
   const sort = one(input.sort);
   const pageRaw = one(input.page);
@@ -97,7 +95,7 @@ export function viewFromNormalized(parsed: CatalogueQuery, q = ""): ViewQuery {
 
 export function gameFacets(game: ViewQuery["game"]): readonly string[] {
   if (game === "ALL") return [];
-  return catalogueFacets[game] as readonly string[];
+  return GAME_FACETS[game];
 }
 
 // Count semantics (ui-r2 §count): a non-default game counts once, plus one per

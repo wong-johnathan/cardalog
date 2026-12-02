@@ -34,6 +34,12 @@ test("real cookie sessions authorize owner positives; other owner/anonymous/erro
     expect(owner.headers.get("vary")).toBe("Cookie");
     const data = (await owner.json()).data;
     expect(data.owned).toBe(7);
+    const scoped = await handleInventoryRequest(request(`lots?variant_id=${f.ids.variant}&game=MTG`, f.token), "READ", deps);
+    expect(scoped.status).toBe(200);
+    expect((await scoped.json()).data).toEqual(data);
+    const mismatch = await handleInventoryRequest(request(`lots?variant_id=${f.ids.variant}&game=POKEMON`, f.token), "READ", deps);
+    expect(mismatch.status).toBe(404);
+    expect(await mismatch.json()).toEqual({ ok: false, error: { code: "NOT_FOUND" } });
     const other = await handleInventoryRequest(request(`lots?variant_id=${f.ids.variant}`, f.buyerToken), "READ", deps);
     expect(other.status).toBe(200);
     expect((await other.json()).data.lots).toEqual([]);

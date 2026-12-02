@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { PrivateLot } from "../../contracts/inventory";
+import type { Game } from "../../contracts/common";
 import type { AffectedReservation } from "../../contracts/deals";
 import { apiGet, apiSend, ApiError, conflictMessage, idempotencyKey } from "./http";
 import { CONDITION_LABELS, costProvenanceLabel, costProvenanceNote, formatCents } from "./money";
@@ -60,31 +61,35 @@ function costFromParse(parsed: CostParse): Cost | null {
 
 const CONDITIONS: Condition[] = ["NM", "LP", "MP", "HP", "DAMAGED"];
 
-export function LotPanel({ variantId }: { variantId: string }) {
+export function LotPanel({ variantId, game, onChanged }: { variantId: string; game?: Game; onChanged?: () => void }) {
   const [load, setLoad] = useState<Load>({ phase: "loading" });
   const [error, setError] = useState<string>("");
 
   const refresh = useCallback(async () => {
     setLoad({ phase: "loading" });
     try {
-      const state = await apiGet<CollectionState>(`/api/collection/lots?variant_id=${encodeURIComponent(variantId)}`);
+      const query = new URLSearchParams({ variant_id: variantId });
+      if (game) query.set("game", game);
+      const state = await apiGet<CollectionState>(`/api/collection/lots?${query.toString()}`);
       setLoad({ phase: "ready", state });
     } catch (e) {
       setLoad({ phase: "error", code: e instanceof ApiError ? e.code : "UNAVAILABLE" });
     }
-  }, [variantId]);
+  }, [variantId, game]);
 
   useEffect(() => {
     // Defer the initial read out of the synchronous effect body.
     void Promise.resolve().then(() => { void refresh(); });
   }, [refresh]);
 
+  const refreshAfterMutation = () => { void refresh(); onChanged?.(); };
+
   if (load.phase === "loading") return <p role="status">Loading this card’s lots…</p>;
   if (load.phase === "error") {
     return (
       <div className="notice danger" role="alert">
-        <p>These lots could not be loaded.</p>
-        <button type="button" className="button" onClick={() => void refresh()}>Retry</button>
+        <p>{load.code === "NOT_FOUND" && game ? "This card does not belong to the selected game or is unavailable." : "These lots could not be loaded."}</p>
+        {load.code !== "NOT_FOUND" && <button type="button" className="button" onClick={() => void refresh()}>Retry</button>}
       </div>
     );
   }
@@ -96,7 +101,7 @@ export function LotPanel({ variantId }: { variantId: string }) {
       <p className="support">
         Owned {state.owned} · Offered {state.offered} · Reserved {state.reserved} · Retained after keep {state.retained} · Removable {state.removable}
       </p>
-      <KeepForm variantId={variantId} stockVersion={state.stock_version} keep={state.keep} onDone={() => void refresh()} onError={setError} />
+      <KeepForm variantId={variantId} stockVersion={state.stock_version} keep={state.keep} onDone={refreshAfterMutation} onError={setError} />
       {error && <p role="alert" className="notice danger">{error}</p>}
       {state.lots.length === 0 ? (
         <p className="support">No lots yet for this card.</p>
@@ -108,13 +113,13 @@ export function LotPanel({ variantId }: { variantId: string }) {
           </thead>
           <tbody>
             {state.lots.map((lot) => (
-              <LotRow key={lot.id} lot={lot} stockVersion={state.stock_version} onDone={() => void refresh()} />
+              <LotRow key={lot.id} lot={lot} stockVersion={state.stock_version} onDone={refreshAfterMutation} />
             ))}
           </tbody>
         </table>
       )}
-      <AddForm variantId={variantId} stockVersion={state.stock_version} onDone={() => void refresh()} />
-      <StockOps variantId={variantId} stockVersion={state.stock_version} onDone={() => void refresh()} />
+      <AddForm variantId={variantId} stockVersion={state.stock_version} onDone={refreshAfterMutation} />
+      <StockOps variantId={variantId} stockVersion={state.stock_version} onDone={refreshAfterMutation} />
     </section>
   );
 }

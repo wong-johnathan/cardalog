@@ -4,7 +4,7 @@ import type { PrismaClient } from "../generated/prisma/client";
 import { definiteRollbackCode, executeGuarded, isIdempotencyConflict } from "../transactions/kernel";
 import type { LockPlan, Tx } from "../transactions/locks";
 import { IdSchema } from "../../contracts/common";
-import type { Condition } from "../../contracts/common";
+import { GameSchema, type Condition, type Game } from "../../contracts/common";
 import {
   BulkCommitRequestSchema, BulkPreviewRequestSchema, BulkStatusRequestSchema,
   ListingCloseRequestSchema, ListingCreateRequestSchema, ListingEditRequestSchema,
@@ -257,6 +257,19 @@ export class ListingsService {
     return this.db.$transaction(async (tx) => {
       await this.authorize(tx);
       const ids = await tx.$queryRawUnsafe<{ id: string }[]>('SELECT id FROM "Listing" WHERE seller_id=$1::uuid ORDER BY id', this.actor.user_id);
+      const out: SellerListing[] = [];
+      for (const { id } of ids) out.push(await this.projectSeller(tx, id));
+      return out;
+    }, { isolationLevel: "RepeatableRead" });
+  }
+
+  async readSellerForGame(game: Game): Promise<SellerListing[]> {
+    const scopedGame = GameSchema.parse(game);
+    return this.db.$transaction(async (tx) => {
+      await this.authorize(tx);
+      const ids = await tx.$queryRawUnsafe<{ id: string }[]>(
+        'SELECT l.id FROM "Listing" l JOIN "Variant" v ON v.id=l.variant_id JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id WHERE l.seller_id=$1::uuid AND c.game_code=$2::"GameCode" ORDER BY l.id',
+        this.actor.user_id, scopedGame);
       const out: SellerListing[] = [];
       for (const { id } of ids) out.push(await this.projectSeller(tx, id));
       return out;

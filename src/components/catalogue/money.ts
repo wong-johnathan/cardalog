@@ -35,11 +35,4 @@ export const FINISH_LABELS: Readonly<Record<string, string>> = Object.freeze({
   FOIL: "Foil",
 });
 
-export const GAME_LABELS: Readonly<Record<string, string>> = Object.freeze({
-  ALL: "All games",
-  MTG: "Magic: The Gathering",
-  POKEMON: "Pokemon",
-  GA: "Grand Archive",
-  RIFTBOUND: "Riftbound",
-  LORCANA: "Lorcana",
-});
+export { GAME_LABELS } from "../../games";

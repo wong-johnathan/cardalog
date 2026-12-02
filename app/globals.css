@@ -5,3 +5,18 @@
 @media(max-width:339px){.header-inner,.main,.site-footer{padding-inline:12px}.primary-nav a{font-size:13px}.panel,.dialog-body{padding:16px}.dialog-header{padding:16px}.hero h1{font-size:28px}.metric{font-size:28px}}
 button[aria-disabled=true]{cursor:not-allowed;background:var(--soft);color:var(--muted);border-color:var(--line)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Game workspace navigation stays separate from the shared five-item primary
+   nav, including on mobile. Every game link remains directly keyboard usable. */
+.game-workspace-nav{max-width:1312px;margin:0 auto;padding:10px 32px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.game-workspace-nav a{display:inline-flex;align-items:center;padding:8px 12px;min-height:44px;border:1px solid var(--separator);border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;background:var(--surface)}
+.game-workspace-nav a:hover,.game-workspace-nav a[aria-current=page]{background:var(--soft)}
+.game-workspace-nav a[aria-current=page]{border-color:var(--primary);text-decoration:underline}
+.game-workspace-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:24px 0;list-style:none;padding:0}
+.game-workspace-grid li{min-width:0;display:flex}
+.workspace-card{display:flex;flex-direction:column;gap:4px;min-height:100px;width:100%;background:var(--surface);padding:16px;border:1px solid var(--separator);border-radius:9px;text-decoration:none}
+.workspace-card:hover{border-color:var(--primary);background:var(--soft)}
+.workspace-card-label{font-size:18px;font-weight:700}
+@media(max-width:899px){.game-workspace-nav{padding-inline:24px}}
+@media(max-width:479px){.game-workspace-nav{padding-inline:16px}}
+@media(max-width:339px){.game-workspace-nav{padding-inline:12px}}

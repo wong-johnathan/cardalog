@@ -48,3 +48,19 @@ it("real route rejects anonymous before pool construction; failures never leak f
     expect((await handleValuationRequest(new Request(request.url, { method: "POST" }), async () => ({ read: vi.fn() }))).status).toBe(405);
   } finally { log.mockRestore(); }
 });
+
+it("valuation accepts only an optional game scope and retains aggregate and private read behavior", async () => {
+  const read = vi.fn();
+  const resolve = async () => ({ read });
+  const route = (query = "") => handleValuationRequest(new Request(`http://localhost/api/collection/valuation${query}`), resolve);
+  for (const [query, scope] of [["", undefined], ["?game=ALL", undefined], ["?game=MTG", "MTG"], ["?game=LORCANA", "LORCANA"]] as const) {
+    expect((await route(query)).status).toBe(200);
+    expect(read).toHaveBeenLastCalledWith(scope);
+  }
+  read.mockClear();
+  for (const query of ["?game=&game=MTG", "?game=", "?game=UNKNOWN", "?game=MTG&game=LORCANA", "?owner=other", "?game=MTG&source=SCRYFALL"]) {
+    expect((await route(query)).status).toBe(422);
+  }
+  expect(read).not.toHaveBeenCalled();
+  expect((await handleValuationRequest(new Request("http://localhost/api/collection/valuation?game=UNKNOWN"), async () => null)).status).toBe(401);
+});

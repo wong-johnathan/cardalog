@@ -1,5 +1,6 @@
 import "server-only";
 import { getCatalogueReader } from "../../server/catalogue/runtime";
+import type { CatalogueGameScope } from "../../server/catalogue/query";
 
 // Server-side read seam for the public SSR pages. The pages consume the
 // delivered B7 read models only; they never query tables directly or invent
@@ -49,6 +50,9 @@ export function loadHistory(id: string, from: string, to: string) {
 export function loadSet(identity: string, options: { mode: "PRINTINGS" | "ALL_FINISHES"; include_promos: boolean }) {
   return run((reader) => reader.set(identity, options));
 }
-export function loadMovers(from: string, to: string) {
-  return run((reader) => reader.movers(from, to));
+export function loadMovers(from: string, to: string, game: CatalogueGameScope = "ALL") {
+  return run((reader) => reader.movers(from, to, game));
+}
+export function loadSets(game: CatalogueGameScope = "ALL") {
+  return run((reader) => reader.sets(game));
 }

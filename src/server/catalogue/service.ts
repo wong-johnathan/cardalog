@@ -1,10 +1,10 @@
 import "server-only";
 import type { PrismaClient } from "../generated/prisma/client";
 import { CatalogueRecordSchema, type CatalogueRecord } from "../../contracts/catalogue";
-import { IdSchema } from "../../contracts/common";
+import { GameSchema, IdSchema, type Game } from "../../contracts/common";
 import { browseCatalogue, publicCard } from "./projection";
 import { priceHistory, rankMovers, setCompletion, type InsightPoint } from "../insights/models";
-import { catalogueColumns, catalogueFrom, cataloguePageSql } from "./query";
+import { catalogueColumns, catalogueFrom, cataloguePageSql, catalogueScopeSql, type CatalogueGameScope } from "./query";
 
 export const catalogueNotice = "Authored synthetic fixtures only — not live provider data or complete five-game coverage.";
 type PublicCount = { total: number; unicode_fallback: boolean }[];
@@ -30,11 +30,12 @@ function publicCount(db: Pick<PrismaClient, "$queryRawUnsafe">, sql: string, val
 }
 export class CatalogueReader {
   constructor(private readonly db: Pick<PrismaClient, "$queryRawUnsafe">, private readonly fixtureMode = false) {}
-  private async records(): Promise<CatalogueRecord[]> {
+  private async records(game: CatalogueGameScope = "ALL", setCode?: string): Promise<CatalogueRecord[]> {
     // P1 has no production source-use clearance. No environment source flags
     // override it. Demo mode reads only explicitly authored namespaces.
+    const scope = catalogueScopeSql(game, setCode);
     if (!this.fixtureMode) return [];
-    const rows = await this.db.$queryRawUnsafe<unknown[]>(`SELECT v.id,p.card_id,p.id printing_id,c.game_code game,c.name,p.set_code,p.collector_number,v.language,v.finish,p.is_promo,to_char(p.release_date,'YYYY-MM-DD') release_date,s.source,s.source_id,c.gameplay_fields attributes,p.faces FROM "Variant" v JOIN "Printing" p ON p.id=v.printing_id JOIN "Card" c ON c.id=p.card_id JOIN "SourceIdentity" s ON s.target_kind='VARIANT' AND s.target_id=v.id AND s.game_code=c.game_code WHERE s.source='SYNTHETIC:v1' ORDER BY v.id`);
+    const rows = await this.db.$queryRawUnsafe<unknown[]>(`SELECT ${catalogueColumns} ${catalogueFrom} WHERE ${scope.where} ORDER BY v.id`, ...scope.values);
     return rows.map(row => CatalogueRecordSchema.parse(row));
   }
   private async points(id: string): Promise<InsightPoint[]> {
@@ -57,7 +58,7 @@ export class CatalogueReader {
       publicCount(this.db, sql.count, sql.countValues),
       this.db.$queryRawUnsafe<unknown[]>(sql.page, ...sql.values),
     ]);
-    if (count[0]!.unicode_fallback) return { ...browseCatalogue(await this.records(), input), ...this.status() };
+    if (count[0]!.unicode_fallback) return { ...browseCatalogue(await this.records(sql.query.game), input), ...this.status() };
     return { query: sql.query, cleared_facets: sql.cleared_facets, total: count[0]!.total,
       rows: rows.map(row => publicCard(CatalogueRecordSchema.parse(row))), ...this.status() };
   }
@@ -72,21 +73,64 @@ export class CatalogueReader {
     await this.detail(id);
     return { variant_id: id, days: priceHistory(await this.points(id), from, to), ...this.status() };
   }
-  async movers(from: string, to: string) {
-    const records = await this.records();
-    const values = await Promise.all(records.map(async r => {
-      const points = await this.points(r.id);
-      return { id: r.id, baseline: points.find(p => Date.parse(p.as_of) === Date.parse(from)) ?? null, current: points.find(p => Date.parse(p.as_of) === Date.parse(to)) ?? null };
-    }));
-    return { ...rankMovers(values, from, to), ...this.status() };
+  async movers(from: string, to: string, rawGame: CatalogueGameScope = "ALL") {
+    const scope = catalogueScopeSql(rawGame);
+    // Validate the time window using the established ranking contract even
+    // when fixture mode is disabled (or when there are no variants).
+    const empty = rankMovers([], from, to);
+    type MoverCard = { name: string; game: Game };
+    const byId: Record<string, MoverCard> = {};
+    if (!this.fixtureMode) return { ...empty, game: scope.game, byId, ...this.status() };
+    const moverCardSchema = CatalogueRecordSchema.pick({ id: true, name: true, game: true });
+    const rawRows = await this.db.$queryRawUnsafe<unknown[]>(`SELECT v.id,c.name,c.game_code game ${catalogueFrom} WHERE ${scope.where} ORDER BY v.id`, ...scope.values);
+    const rows = rawRows.map(row => moverCardSchema.parse(row));
+    if (rows.length === 0) return { ...empty, game: scope.game, byId, ...this.status() };
+    const values = [...scope.values];
+    const bind = (value: string) => { values.push(value); return `$${values.length}::timestamptz`; };
+    const start = bind(new Date(from).toISOString());
+    const end = bind(new Date(to).toISOString());
+    // Compare millisecond windows rather than timestamp equality. The
+    // established rankMovers model compares Date.parse (millisecond precision)
+    // to the requested instant, including sub-millisecond stored timestamps.
+    const points = await this.db.$queryRawUnsafe<(InsightPoint & { variant_id: string })[]>(`SELECT pp.variant_id,pp.source,pp.currency,pp.quote_type,pp.source_scope,pp.value_cents::text,to_char(pp.as_of AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as_of ${catalogueFrom} JOIN "PricePoint" pp ON pp.variant_id=v.id WHERE ${scope.where} AND pp.source='SYNTHETIC:v1' AND ((pp.as_of>=${start} AND pp.as_of<${start}+interval '1 millisecond') OR (pp.as_of>=${end} AND pp.as_of<${end}+interval '1 millisecond')) ORDER BY pp.variant_id,pp.as_of`, ...values);
+    const pointsById = new Map<string, InsightPoint[]>();
+    for (const point of points) {
+      const group = pointsById.get(point.variant_id);
+      if (group) group.push(point);
+      else pointsById.set(point.variant_id, [point]);
+    }
+    const rankingInput = rows.map(row => {
+      byId[row.id] = { name: row.name, game: row.game };
+      const variantPoints = pointsById.get(row.id) ?? [];
+      return { id: row.id, baseline: variantPoints.find(p => Date.parse(p.as_of) === Date.parse(from)) ?? null, current: variantPoints.find(p => Date.parse(p.as_of) === Date.parse(to)) ?? null };
+    });
+    return { ...rankMovers(rankingInput, from, to), game: scope.game, byId, ...this.status() };
+  }
+  async sets(rawGame: CatalogueGameScope = "ALL") {
+    const scope = catalogueScopeSql(rawGame);
+    const rows = this.fixtureMode ? await this.db.$queryRawUnsafe<{ game: Game; set_code: string; count: number }[]>(`SELECT c.game_code game,p.set_code,count(*)::int count ${catalogueFrom} WHERE ${scope.where} GROUP BY c.game_code,p.set_code ORDER BY c.game_code,p.set_code`, ...scope.values) : [];
+    return { game: scope.game, rows, ...this.status() };
   }
   private async setTargets(identity: string) {
-    const rows = (await this.records()).filter(r => `${r.game}:${r.set_code}` === identity);
+    const separator = identity.indexOf(":");
+    const game = GameSchema.safeParse(identity.slice(0, separator));
+    const setCode = identity.slice(separator + 1);
+    if (separator < 1 || !game.success || !setCode || setCode.length > 100) throw new Error("NOT_FOUND");
+    const rows = await this.records(game.data, setCode);
     if (!rows.length) throw new Error("NOT_FOUND");
-    const targets = await Promise.all(rows.map(async row => {
-      const ref = this.current(await this.points(row.id), Date.now());
+    // Set estimates need only the latest comparable USD snapshot. Batch the
+    // query in the selected game/set rather than issuing one history request
+    // per printing/finish. Keep null quotes: a missing latest value cannot be
+    // replaced with an older value merely because it is populated.
+    const scope = catalogueScopeSql(game.data, setCode);
+    const now = Date.now();
+    const latest = await this.db.$queryRawUnsafe<(InsightPoint & { variant_id: string })[]>(`SELECT DISTINCT ON (pp.variant_id) pp.variant_id,pp.source,pp.currency,pp.quote_type,pp.source_scope,pp.value_cents::text,to_char(pp.as_of AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as_of ${catalogueFrom} JOIN "PricePoint" pp ON pp.variant_id=v.id WHERE ${scope.where} AND pp.source='SYNTHETIC:v1' AND pp.currency='USD' AND pp.source_scope='FINISH' AND pp.quote_type='SNAPSHOT' AND pp.as_of<$${scope.values.length + 1}::timestamptz ORDER BY pp.variant_id,pp.as_of DESC`, ...scope.values, new Date(now + 1).toISOString());
+    const byId = new Map(latest.map(point => [point.variant_id, point]));
+    const targets = rows.map(row => {
+      const point = byId.get(row.id);
+      const ref = this.current(point ? [point] : [], now);
       return { id: row.id, printing_id: row.printing_id, language: row.language, finish: row.finish, is_promo: row.is_promo, reference_cents: ref?.freshness === "CURRENT" ? ref.value.amount_cents : null };
-    }));
+    });
     return { rows, targets };
   }
   async completion(identity: string, options: { mode: "PRINTINGS" | "ALL_FINISHES"; include_promos: boolean }, owned: Readonly<Record<string, number>>) {

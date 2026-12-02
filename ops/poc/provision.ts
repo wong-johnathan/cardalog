@@ -4,12 +4,14 @@ import { provisionGuardOwner } from '../../prisma/provision-guard-owner';
 import { provisionJobOwner } from '../../prisma/provision-job-owner';
 import { provisionDeletionOwner } from '../../prisma/provision-deletion-owner';
 import { deletionEntries, deletionInternals } from '../../prisma/deletion-contract';
+import { demoPartitions } from '../../src/worker/demo';
 
 const q = (s:string) => `"${s.replaceAll('"','""')}"`;
 export const roles = { web:'cardalog_poc_web', worker:'cardalog_poc_worker', guard:'cardalog_poc_guard', jobs:'cardalog_poc_jobs', deletion:'cardalog_poc_deletion', domain:'cardalog_poc_domain', catalogue:'cardalog_poc_catalogue', retention:'cardalog_poc_retention' } as const;
 export const authCommands = [ ['register.v1','AUTH_REGISTER'],['login.v1','SESSION_LOGIN'],['logout.v1','SESSION_LOGOUT'],['resetrequest.v1','TOKEN_ISSUE'],['resetconfirm.v1','PASSWORD_RESET'],['change.v1','PASSWORD_CHANGE'],['verify.v1','TOKEN_CONSUME'],['preferences.v1','PREFERENCES'] ] as const;
 export async function provision(c:pg.Client, env:NodeJS.ProcessEnv) {
   const schema='cardalog_poc';
+  const partitions=demoPartitions(env.POC_DEMO_CATALOGUE).map(plan=>plan.partition);
   // This is dedicated-instance admin-only tooling, not imported by the web or
   // worker. Existing role passwords are never reset on an init rerun.
   await c.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
@@ -62,10 +64,15 @@ export async function provision(c:pg.Client, env:NodeJS.ProcessEnv) {
     await c.query(`GRANT EXECUTE ON FUNCTION cardalog_poc.valid_cost(bigint,cardalog_poc."CostProvenance") TO ${web}`);
     // Opt-in SYNTHETIC catalogue is the only automatically scheduled writer.
     // No real provider success, deletion, external journal or key capabilities.
-    if(env.POC_DEMO_CATALOGUE==='true') {
+    // Reconcile only known demo capabilities when an operator deliberately
+    // reruns init with writers stopped. Never alter historical checkpoints or
+    // grant a provider namespace. Opting out does not delete catalogue data.
+    const knownPartitions=demoPartitions('four-games').map(plan=>plan.partition);
+    await c.query(`DELETE FROM cardalog_poc_jobs.capability WHERE login=$1 AND service='ingestion.v1' AND kind='ingestion' AND source=ANY($2::text[]) AND NOT(source=ANY($3::text[]))`,[roles.worker,knownPartitions,partitions]);
+    if(partitions.length) {
       await command(roles.worker,'IngestPage.v1','INGESTION');
       await command(roles.worker,'IngestFailure.v1','INGESTION');
-      await c.query(`INSERT INTO cardalog_poc_jobs.capability VALUES($1,'ingestion.v1','ingestion','SYNTHETIC:v1:MTG') ON CONFLICT DO NOTHING`,[roles.worker]);
+      for(const partition of partitions) await c.query(`INSERT INTO cardalog_poc_jobs.capability VALUES($1,'ingestion.v1','ingestion',$2) ON CONFLICT DO NOTHING`,[roles.worker,partition]);
     }
     await c.query(`GRANT SELECT ON cardalog_poc."WorkerJob",cardalog_poc."Card",cardalog_poc."Printing",cardalog_poc."Variant",cardalog_poc."SourceIdentity",cardalog_poc."MutationReceipt" TO ${worker}`);
     for(const fn of ['claim_job_v1(text,text,integer)','takeover_job_v1(text,text,integer)','renew_job_v1(text,text,uuid,bigint,integer)','ingest_page_v1(uuid,uuid,bigint,jsonb)','record_ingestion_failure_v1(uuid,uuid,bigint,text,text)']) await c.query(`GRANT EXECUTE ON FUNCTION cardalog_poc.${fn} TO ${worker}`);
