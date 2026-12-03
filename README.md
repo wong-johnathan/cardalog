@@ -2,7 +2,7 @@
 
 A shared trading card catalogue, collection and marketplace platform, with independent workspaces for **Riftbound, Pokémon, Lorcana and Magic: The Gathering**. One account, one PostgreSQL database and one application image; game-specific card metadata, facets, providers and background-job partitions are defined independently.
 
-## Quick start — approved private self-hosted TCGCSV
+## Quick start — pull-only private self-hosted TCGCSV
 
 Requirements: Docker Engine with Compose v2, and Node.js for the one-time secret generation script.
 
@@ -10,15 +10,30 @@ Requirements: Docker Engine with Compose v2, and Node.js for the one-time secret
 git clone https://github.com/wong-johnathan/cardalog.git
 cd cardalog
 node scripts/poc/setup.mjs --tcgcsv --approval-ref "your private-use permission reference"
-docker compose up --build -d --wait --wait-timeout 240
+docker compose pull
+docker compose up -d --no-build --pull never --wait --wait-timeout 240
 ```
+
+The default `docker-compose.yml` pulls the published `docker.io/wongjohnathanwh741/cardalog:latest` image for web, worker and both one-shot initializers. It contains **no build directives**. No source build or pnpm install is needed on your Docker host. The clone above supplies the Compose and one-time setup files only.
 
 Only use the TCGCSV option after confirming that your private installation may store and use upstream catalogue and pricing data; supply your actual approval reference. **No API key is required.** The worker imports factual, market-listed physical singles and current USD market prices across the four requested games, subject to exact product and finish mapping. The first import runs in the background; open **http://localhost:3000/data** for game-by-game progress. Create an account at **http://localhost:3000**; verification/reset messages appear in the local [Mailpit inbox](http://localhost:8025). Missing or unmapped quotes remain unavailable, never zero. No publisher artwork or rules text is fetched.
 
 - Use `node scripts/poc/setup.mjs` for an empty catalogue, or `--demo-four-games` for authored synthetic data (not real cards or prices).
 - `--demo` retains the original single-MTG-card smoke-test mode.
-- The script only creates an absent `.env`; it never overwrites existing secrets. For an existing private PoC installation, preserve the file and follow the [mode upgrade procedure](docs/poc/README.md): stop compatible writers, preserve all secrets and volumes, set the approved provider mode, rebuild, rerun the admin initializer to provision scoped worker capabilities, and recreate the web and worker.
+- The script only creates an absent `.env`; it never overwrites existing secrets. For an existing private PoC installation, preserve the file and follow the [mode upgrade procedure](docs/poc/README.md): stop compatible writers, preserve all secrets and volumes, set the approved provider mode, pull the published image, rerun the admin initializer to provision scoped worker capabilities, and recreate the web and worker.
 - `docker compose down` preserves named data volumes. Do not append `--volumes` unless you intentionally want to erase the installation.
+
+### Update an existing installation (no build)
+
+Replace your existing Compose file with the new `docker-compose.yml` (or pull the repository changes). Keep the same `.env`, Compose project name and named volumes.
+
+```sh
+docker compose stop web worker
+docker compose pull
+docker compose up -d --no-build --pull never --wait --wait-timeout 240
+```
+
+The initializer must complete successfully before the web and worker start. The explicit pull followed by `--pull never` keeps every app process on the locally downloaded image during the upgrade. To pin a release, set optional `CARDALOG_IMAGE=docker.io/wongjohnathanwh741/cardalog:<full-commit-sha>` (or an immutable manifest digest) in `.env`, then use the same procedure. A database downgrade is not automatic; see the [backup and restore guidance](docs/poc/README.md).
 
 **Deployment scope:** this is a private PoC, not a production internet release. New reservations and their expiry/automatic transfer lifecycle, moderation writes, and account-deletion cleanup are not enabled by this stack. The shared catalogue, collection, listing/photo, messaging/report and account preference surfaces use the existing guarded services. The bundled mail service is local-only; public deployment needs a trusted HTTPS origin, a real mail delivery design, least-privilege object storage, approved live provider data, backup and operational acceptance. See the [private deployment guide](docs/poc/README.md) for the full setup, secrets, ports, restart, and recovery instructions.
 
@@ -63,6 +78,14 @@ The existing identity model is `Game → Card → Printing → Variant`. Card id
 A game definition records its labels, slug, supported facets, and candidate providers. Candidate providers are **not clearance or credentials**. The TCGCSV adapter is available only for per-game operator-approved private use; the database stores the approval decision and the worker requires it before access. Other live sources and artwork remain unavailable. See [TCGCSV integration](docs/tcgcsv-ingestion.md) and [game integration notes](docs/multi-game.md).
 
 ## Development and verification
+
+Developers and CI can build from their checkout explicitly:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait --wait-timeout 240
+```
+
+This override selects the local image tag `cardalog-poc-app:local`, never the published release tag. Use the same explicit pair of files for any subsequent development Compose commands.
 
 The pinned toolchain in CI is Node 26.5.1 and pnpm 10.34.8. Install and verify:
 
