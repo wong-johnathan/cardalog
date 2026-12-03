@@ -12,7 +12,15 @@ permission as described below.
 ## Start (on a Docker-capable machine)
 
     node scripts/poc/setup.mjs --demo-four-games
-    docker compose up --build -d --wait --wait-timeout 240
+    docker compose pull
+    docker compose up -d --no-build --pull never --wait --wait-timeout 240
+
+The default Compose file uses the public Docker Hub application image
+`docker.io/wongjohnathanwh741/cardalog:latest` for the web, worker and
+initializers, with no source build. Set optional `CARDALOG_IMAGE` in the
+existing `.env` to a full commit-SHA tag or immutable manifest digest if a
+pinned release is desired. Deployment does not need Node or pnpm inside the
+host beyond the one-time setup command.
 
 The setup command creates `.env` with unpredictable secrets, mode 0600, and
 never overwrites an existing file or prints its values. Omit the flag for an
@@ -44,7 +52,8 @@ The setup command merely configures the operator's explicit decision;
 it does not itself establish rights to the data. For a fresh installation:
 
     node scripts/poc/setup.mjs --tcgcsv --approval-ref "Private permission confirmed 2026-12-02"
-    docker compose up --build -d --wait --wait-timeout 240
+    docker compose pull
+    docker compose up -d --no-build --pull never --wait --wait-timeout 240
 
 Supply your actual reference in place of the example. It must be a nonempty,
 single-line reference, at most 400 characters, using ordinary ASCII letters,
@@ -68,13 +77,13 @@ this factual adapter.
 
 For an existing installation, keep all existing secrets and volumes. Stop
 writers, edit the existing `.env` to set `POC_DEMO_CATALOGUE=false`, the
-approved `TCGCSV_ENABLED_GAMES` list and `TCGCSV_APPROVAL_REFERENCE`, rebuild,
+approved `TCGCSV_ENABLED_GAMES` list and `TCGCSV_APPROVAL_REFERENCE`, pull the published image,
 and rerun the one-shot admin initialization before starting web/worker:
 
     docker compose stop web worker
-    docker compose build
-    docker compose run --rm init
-    docker compose up -d web worker
+    docker compose pull
+    docker compose run --rm --pull never init
+    docker compose up -d --no-build --pull never --wait --wait-timeout 240
 
 To revoke approval, remove a game from `TCGCSV_ENABLED_GAMES` (or set the list
 empty), and perform the same stopped-writer admin-init procedure. The admin
@@ -85,7 +94,7 @@ Use the same procedure before resuming ingestion after new permission.
 
 For an existing installation, **do not rerun setup or regenerate secrets**.
 To upgrade the single-game demo to four, stop web/worker, change only
-`POC_DEMO_CATALOGUE=four-games` in the existing `.env`, rebuild the application
+`POC_DEMO_CATALOGUE=four-games` in the existing `.env`, pull the published application
 image, rerun the one-shot admin init, then start the services as documented
 below. The existing MTG page bytes/receipt remain unchanged; the next page
 can be applied after the original lease expires. Set
@@ -181,9 +190,10 @@ restricted logins. Do not reuse this storage instance for anything else.
     docker compose ps --all
     docker compose logs --tail 100 web worker init storage-init
     docker compose restart web worker
-    docker compose up -d --no-deps --force-recreate web worker
+    docker compose up -d --no-build --pull never --no-deps --force-recreate web worker
     docker compose down
-    docker compose up --build -d --wait --wait-timeout 240
+    docker compose pull
+    docker compose up -d --no-build --pull never --wait --wait-timeout 240
 
 Do NOT add `-v` to ordinary down. Named postgres-data/photos-data/mail-data
 volumes and the same `.env` preserve identities, password hashes, sessions,
@@ -192,11 +202,28 @@ it on restart. Compose project names scope volumes: changing the project name
 selects different volumes, not the original data. Losing secrets is not repaired
 by rerunning setup. Never rotate PostgreSQL passwords by editing `.env` alone.
 
-To rerun admin initialization deliberately, stop compatible writers first:
+To upgrade to a new published image without a build, replace the Compose file
+if needed, keep the original project name and `.env`, then stop the writers
+before pulling and recreating:
 
     docker compose stop web worker
-    docker compose run --rm init
-    docker compose up -d web worker
+    docker compose pull
+    docker compose up -d --no-build --pull never --wait --wait-timeout 240
+
+The stopped writers do not resume until the image-matched initializers have
+succeeded. Docker Compose recreates an initializer when its image or
+configuration changes; if approval/config changes require a deliberate rerun,
+use the procedure below. A failed migration or initializer is not authority to
+bypass dependencies. A prior image may not support a migrated forward-only
+database; use reviewed rollback or restore procedures rather than assuming
+changing a tag reverses schema changes.
+
+To rerun admin initialization deliberately, stop compatible writers first
+and ensure the desired app image is already pulled:
+
+    docker compose stop web worker
+    docker compose run --rm --pull never init
+    docker compose up -d --no-build --pull never --wait --wait-timeout 240
 
 Rerun validates existing roles/command mappings, never resets passwords/seeds,
 and reuses the 30-entry Prisma ledger. It temporarily closes ONLY the three
@@ -251,7 +278,7 @@ Do not delete `.env` unless deliberately abandoning that installation.
 
 The non-publishing `.github/workflows/poc-compose.yml` is called by verification
 on pull requests and main/PoC-branch pushes (or explicit workflow_dispatch).
-It builds the real image and stack,
+It explicitly uses `docker-compose.build.yml` alongside the pull-only base to build and test the candidate checkout, not a previously published image. It builds the real image and stack,
 uses Chromium UI signup/login and actual SMTP/DB/private stock S3 APIs, checks
 four-game worker persisted state and game-scoped catalogue API reads, replays staging PUT without corrupting final bytes, and
 checks two saved objects/account across recreation and down/up WITHOUT -v.
@@ -281,6 +308,8 @@ On an authorized disposable Docker test host only (no existing .env):
     COMPOSE_PROJECT_NAME=cardalog-poc-smoke-manual POC_SMOKE_DISPOSABLE=1 node scripts/poc/smoke.mjs
 
 Standalone Compose can be selected with POC_COMPOSE_BIN=/absolute/docker-compose.
+Developers can build locally with `docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait --wait-timeout 240`. Use the same pair of files for all development commands. Never add the build override for a pull-only install.
+
 Local developer checks: `node scripts/poc/local-db.mjs`, `pnpm test`, `pnpm lint`,
 `pnpm typecheck`, `pnpm build`. A Compose config render is NOT runtime execution.
 The implementation host has no usable Docker daemon; Docker/image/full-stack

@@ -1,7 +1,9 @@
 name: cardalog-poc
 x-app: &app
-  image: cardalog-poc-app:local
-  build: .
+  # Default deployment pulls one published app image for every app process.
+  # Set CARDALOG_IMAGE to a full-SHA tag or digest to pin a release.
+  image: ${CARDALOG_IMAGE:-docker.io/wongjohnathanwh741/cardalog:latest}
+  pull_policy: always
   init: true
 x-storage-env: &storage-env
   OBJECT_STORAGE_ENDPOINT: http://storage:9000

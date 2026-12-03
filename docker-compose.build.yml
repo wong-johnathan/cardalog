@@ -1,0 +1,18 @@
+# Explicit development/CI override. Never use this file to deploy the
+# published Docker Hub image. Usage:
+# docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait
+x-app-build: &app-build
+  image: cardalog-poc-app:local
+  build:
+    context: .
+  pull_policy: build
+
+services:
+  init:
+    <<: *app-build
+  storage-init:
+    <<: *app-build
+  web:
+    <<: *app-build
+  worker:
+    <<: *app-build

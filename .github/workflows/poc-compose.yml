@@ -28,11 +28,11 @@ jobs:
         run: node_modules/.bin/playwright install --with-deps chromium
       - name: Generate private disposable deployment secrets and explicit four-game authored demo
         run: node scripts/poc/setup.mjs --demo-four-games
-      - name: Actual image, stack and browser smoke
+      - name: Build exact source with explicit override; smoke the actual image, stack and browser
         run: node scripts/poc/smoke.mjs
       - name: Always tear down this job's unique disposable stack
         if: always()
-        run: docker compose -f docker-compose.yml --project-name "$COMPOSE_PROJECT_NAME" down --volumes --remove-orphans --timeout 20
+        run: docker compose -f docker-compose.yml -f docker-compose.build.yml --project-name "$COMPOSE_PROJECT_NAME" down --volumes --remove-orphans --timeout 20
       - name: Sanitized evidence only (never .env, traces or message bodies)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -30,10 +30,11 @@ a permission-document body, a credential, or private personal information.
 
 ```sh
 node scripts/poc/setup.mjs --tcgcsv --approval-ref "your confirmed private-use permission reference"
-docker compose up --build -d --wait --wait-timeout 240
+docker compose pull
+docker compose up -d --no-build --pull never --wait --wait-timeout 240
 ```
 
-No TCGCSV API key is needed. The command generates persistent secrets only
+The default Compose file pulls the published Docker Hub image; no application build is needed. No TCGCSV API key is needed. The command generates persistent secrets only
 when `.env` is absent, and enables the four games by default. The approval
 reference is kept in local admin configuration and is not disclosed by the
 web/worker status surface. Do not expose this private PoC publicly.
