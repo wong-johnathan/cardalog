@@ -5,18 +5,20 @@ import { IdSchema } from "../../../../../../src/contracts/common";
 import { artworkConfig, ArtworkCache } from "../../../../../../src/server/artwork/cache";
 
 export const dynamic = "force-dynamic";
-let cache: ArtworkCache | undefined;
+let cache: ArtworkCache | null | undefined;
 const unavailable = () => new Response(null, {status: 404, headers: {"Cache-Control": "no-store"}});
 export async function GET(request: Request, {params}: {params: Promise<{id: string}>}) {
   try {
-    const config = artworkConfig(process.env);
+    if (cache === undefined) {
+      const config = artworkConfig(process.env);
+      cache = config ? new ArtworkCache(config) : null;
+    }
     const id = IdSchema.safeParse((await params).id);
-    if (!config || !id.success) return unavailable();
+    if (!cache || !id.success) return unavailable();
     const scope = catalogueScopeSql("ALL", undefined, "live");
     const rows = await getCatalogueDb().$queryRawUnsafe<unknown[]>(`SELECT ${catalogueColumns} ${catalogueFrom} WHERE ${scope.where} AND c.game_code='MTG' AND v.id=$1::uuid LIMIT 1`, id.data);
     const row = CatalogueRecordSchema.safeParse(rows[0]);
     if (!row.success) return unavailable();
-    cache ??= new ArtworkCache(config);
     const image = await cache.get(row.data, new URL(request.url).searchParams.get("fill") === "1");
     return image ? new Response(Buffer.from(image), {headers: {"Content-Type": "image/jpeg", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}}) : unavailable();
   } catch { return unavailable(); }

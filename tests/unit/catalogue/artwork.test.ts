@@ -18,6 +18,17 @@ describe("artwork", () => {
     expect(artworkConfig({ARTWORK_PROVIDER: "SCRYFALL"})).toBeNull();
     expect(artworkKey(identity)).toBe("scryfall/v1/123/NORMAL/en/42.jpg");
   });
+  it("accepts more than 500 reviewed products without approving other IDs", () => {
+    const env = {ARTWORK_PROVIDER: "SCRYFALL", ARTWORK_APPROVAL_REF: "reviewed", ARTWORK_USER_AGENT: "Cardalog test", ARTWORK_S3_ENDPOINT: cfg.endpoint, ARTWORK_S3_BUCKET: cfg.bucket, ARTWORK_S3_ACCESS_KEY: cfg.accessKeyId, ARTWORK_S3_SECRET_KEY: cfg.secretAccessKey};
+    const ids = Array.from({length: 3000}, (_, i) => String(100000 + i));
+    const config = artworkConfig({...env, ARTWORK_SCRYFALL_PRODUCT_IDS: ids.join(",")});
+    expect(config?.productIds.size).toBe(3000);
+    expect(config?.productIds.has("102999")).toBe(true);
+    expect(config?.productIds.has("103000")).toBe(false);
+    expect(artworkConfig({...env, ARTWORK_SCRYFALL_PRODUCT_IDS: [...ids, "*"].join(",")})).toBeNull();
+    expect(artworkConfig({...env, ARTWORK_SCRYFALL_PRODUCT_IDS: Array.from({length: 5001}, (_, i) => String(i + 1)).join(",")})).toBeNull();
+    expect(artworkConfig({...env, ARTWORK_SCRYFALL_PRODUCT_IDS: Array.from({length: 3000}, (_, i) => String(1000000000000000 + i)).join(",")})).toBeNull();
+  });
   it("serves cache hits without contacting the provider", async () => {
     const calls: string[] = [];
     const bytes = Uint8Array.from([255,216,255,217]);

@@ -16,8 +16,11 @@ export function artworkKey(identity: ArtworkIdentity, approved?: ReadonlySet<str
 export function artworkConfig(env: Record<string, string | undefined>): Config | null {
   if (env.ARTWORK_PROVIDER !== "SCRYFALL" || !env.ARTWORK_APPROVAL_REF?.trim() || !env.ARTWORK_S3_ENDPOINT || !env.ARTWORK_S3_ACCESS_KEY || !env.ARTWORK_S3_SECRET_KEY || !env.ARTWORK_USER_AGENT?.trim()) return null;
   if (env.ARTWORK_S3_BUCKET !== "cardalog-artwork" || env.OBJECT_STORAGE_BUCKET === env.ARTWORK_S3_BUCKET || env.OBJECT_STORAGE_ACCESS_KEY_ID === env.ARTWORK_S3_ACCESS_KEY || env.OBJECT_STORAGE_SECRET_ACCESS_KEY === env.ARTWORK_S3_SECRET_KEY) return null;
-  const ids = env.ARTWORK_SCRYFALL_PRODUCT_IDS?.split(",") ?? [];
-  if (!ids.length || ids.length > 500 || ids.some(id => !/^[1-9]\d{0,15}$/.test(id) || !Number.isSafeInteger(Number(id)))) return null;
+  const rawIds = env.ARTWORK_SCRYFALL_PRODUCT_IDS;
+  // Bound both the entry count and the environment value before allocating.
+  if (!rawIds || rawIds.length > 30000) return null;
+  const ids = rawIds.split(",");
+  if (ids.length > 5000 || ids.some(id => !/^[1-9]\d{0,15}$/.test(id) || !Number.isSafeInteger(Number(id)))) return null;
   return { endpoint: env.ARTWORK_S3_ENDPOINT, bucket: env.ARTWORK_S3_BUCKET, region: env.ARTWORK_S3_REGION || "us-east-1", accessKeyId: env.ARTWORK_S3_ACCESS_KEY, secretAccessKey: env.ARTWORK_S3_SECRET_KEY, userAgent: env.ARTWORK_USER_AGENT, productIds: new Set(ids) };
 }
 export function matchScryfall(identity: ArtworkIdentity, value: unknown): string | null {
