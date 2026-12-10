@@ -38,6 +38,53 @@ async function applyGame(page: import("@playwright/test").Page, game: string) {
 }
 
 test.describe("catalogue browse", () => {
+  test("load more appends unique cards, retries and resets on search", async ({ page }) => {
+    await page.addInitScript(() => { Object.defineProperty(window, "IntersectionObserver", { value: undefined }); });
+    const calls: string[] = [];
+    let fail = true;
+    await intercept(page, async (url) => {
+      const q = url.searchParams.get("q") ?? "";
+      const n = Number(url.searchParams.get("page"));
+      calls.push(`${q}:${n}`);
+      const data = browseResponse({ game: "ALL", page: 1, page_size: 24 });
+      if (q === "reset") return { body: envelope({ ...data, query: { ...data.query, q }, rows: [], total: 0 }) };
+      if (n === 2 && fail) { fail = false; return { status: 503, body: { ok: false } }; }
+      return { body: envelope({ ...data, query: { ...data.query, q, page: n, page_size: 5 }, total: 10, rows: n === 1 ? data.rows.slice(0, 5) : data.rows.slice(4, 9) }) };
+    });
+    await mountHarness(page, "catalogue");
+    await page.getByLabel("Search cards").fill("cards");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator('a[href^="/cards/"]')).toHaveCount(5);
+    await page.getByRole("button", { name: "Load more" }).click();
+    await expect(page.getByRole("alert")).toContainText("Could not load more");
+    await page.getByRole("button", { name: "Retry loading more" }).click();
+    await expect(page.locator('a[href^="/cards/"]')).toHaveCount(9);
+    await expect(page.getByText("End of results")).toBeVisible();
+    expect(calls).toEqual(["cards:1", "cards:2", "cards:2"]);
+    await page.getByLabel("Search cards").fill("reset");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator('a[href^="/cards/"]')).toHaveCount(0);
+  });
+  test("scrolling near the bottom fetches only the next page and keeps card links", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    const calls: number[] = [];
+    await intercept(page, async (url) => {
+      const n = Number(url.searchParams.get("page"));
+      calls.push(n);
+      const data = browseResponse({ game: "ALL", page: 1, page_size: 24 });
+      return { body: envelope({ ...data, query: { ...data.query, page: n, page_size: 8 }, rows: data.rows.slice((n - 1) * 8, n * 8) }) };
+    });
+    await mountHarness(page, "catalogue");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator('a[href^="/cards/"]')).toHaveCount(8);
+    expect(calls).toEqual([1]);
+    await page.getByRole("button", { name: "Load more" }).scrollIntoViewIfNeeded();
+    await expect(page.locator('a[href^="/cards/"]')).toHaveCount(15);
+    await expect(page.getByText("End of results")).toBeVisible();
+    expect(calls).toEqual([1, 2]);
+    expect(await page.locator('a[href^="/cards/"]').evaluateAll(els => els.map(el => el.getAttribute("href")))).toEqual(browseResponse().rows.map(card => `/cards/${card.id}`));
+  });
+
   test("shows cached card imagery and restores the placeholder when unavailable", async ({ page }) => {
     const data = browseResponse({ game: "MTG", q: "MTG", page: 1, page_size: 24 });
     const [first, second] = data.rows;
@@ -50,6 +97,8 @@ test.describe("catalogue browse", () => {
     await page.getByRole("button", { name: "Search" }).click();
     const firstCard = page.locator(`a[href="/cards/${first.id}"]`);
     await expect(firstCard.locator("img")).toBeVisible();
+    await expect(firstCard.locator("img")).toHaveAttribute("loading", "lazy");
+    await expect(firstCard.locator("img")).toHaveAttribute("decoding", "async");
     await expect(firstCard.getByText(/Image: Scryfall/)).toBeVisible();
     await expect(page.locator(`a[href="/cards/${second.id}"]`).getByText("Art unavailable")).toBeVisible();
   });

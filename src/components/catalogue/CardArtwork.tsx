@@ -10,7 +10,7 @@ export function CardArtwork({ name, url, fill = false }: { name: string; url: st
   return <span className={styles.artImage}>
     {/* Preserve the original card image, including copyright and artist marks. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src={src} alt={`${name} card image`} loading="lazy" onError={() => setFailed(src)} />
+    <img src={src} alt={`${name} card image`} loading="lazy" decoding="async" width={250} height={350} onError={() => setFailed(src)} />
     <small>Image: Scryfall. Cardalog is unofficial fan content, not endorsed by Wizards. Portions © Wizards of the Coast LLC.</small>
   </span>;
 }

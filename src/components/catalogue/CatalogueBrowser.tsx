@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FiltersSort } from "../filters/FiltersSort";
 import { catalogueGet, ApiError, ResponseGate } from "./http";
 import {
@@ -16,7 +16,7 @@ import { FACET_LABELS } from "../../games";
 import { GAME_CONTEXT_EVENT } from "../shell/game-navigation";
 import styles from "./catalogue.module.css";
 
-type View = Readonly<{ query: ViewQuery; rows: readonly PublicCard[]; total: number; mode: string; notice: string }>;
+type View = Readonly<{ query: ViewQuery; rows: readonly PublicCard[]; total: number; mode: string; notice: string; lastPage?: number; exhausted?: boolean }>;
 
 export type CatalogueBrowserProps = Readonly<{
   initialQuery: ViewQuery;
@@ -36,6 +36,55 @@ export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, init
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ViewQuery | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const pending = useRef(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const lastPage = view.lastPage ?? view.query.page;
+  const hasMore = !view.exhausted && lastPage * view.query.page_size < view.total;
+
+  const loadMore = useCallback(async () => {
+    if (pending.current || busy || failure || !hasMore) return;
+    pending.current = true;
+    const token = gate.current.next();
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const next = { ...view.query, page: lastPage + 1 };
+      const response = await catalogueGet<BrowseResponse>(`/api/catalogue?${toApiParams(next)}`);
+      if (token !== gate.current.current()) return;
+      if (response.query.page !== next.page || response.mode !== view.mode ||
+          serializeQuery(viewFromNormalized(response.query, next.q)) !== serializeQuery(next) ||
+          response.query.page_size !== next.page_size) throw new ApiError("UNAVAILABLE");
+      const seen = new Set(view.rows.map(card => card.id));
+      const added = response.rows.filter(card => {
+        if (seen.has(card.id)) return false;
+        seen.add(card.id);
+        return true;
+      });
+      const updated = { ...view, rows: [...view.rows, ...added], total: response.total, lastPage: next.page, exhausted: response.rows.length === 0 };
+      setView(updated);
+      cache.current.set(serializeQuery(view.query), updated);
+    } catch {
+      if (token === gate.current.current()) setMoreFailed(true);
+    } finally {
+      if (token === gate.current.current()) {
+        pending.current = false;
+        setLoadingMore(false);
+      }
+    }
+  }, [view, lastPage, hasMore, busy, failure]);
+
+  useEffect(() => {
+    if (!sentinel.current || !hasMore || busy || loadingMore || failure || moreFailed || typeof IntersectionObserver === "undefined") return;
+    let active = true;
+    const token = gate.current.current();
+    const observer = new IntersectionObserver(entries => {
+      if (active && token === gate.current.current() && entries.some(entry => entry.isIntersecting)) void loadMore();
+    }, { rootMargin: "300px 0px" });
+    observer.observe(sentinel.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [hasMore, busy, loadingMore, failure, moreFailed, loadMore]);
 
   const store = (next: View) => {
     setView(next);
@@ -46,6 +95,9 @@ export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, init
   // overwrite a newer view. Failure retains the last valid view.
   const commit = async (next: ViewQuery, pushHistory = true): Promise<boolean> => {
     const token = gate.current.next();
+    pending.current = true;
+    setLoadingMore(false);
+    setMoreFailed(false);
     setBusy(true);
     setFailure(null);
     try {
@@ -69,7 +121,10 @@ export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, init
       setAnnouncement(`Could not load the requested view (${error instanceof ApiError ? error.code : "UNAVAILABLE"}).`);
       return false;
     } finally {
-      if (token === gate.current.current()) setBusy(false);
+      if (token === gate.current.current()) {
+        pending.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -80,6 +135,9 @@ export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, init
       // A pop is itself the newest navigation. Invalidate any read started for
       // the URL we just left so its late response cannot overwrite this view.
       gate.current.next();
+      pending.current = false;
+      setLoadingMore(false);
+      setMoreFailed(false);
       setBusy(false);
       const params = new URLSearchParams(window.location.search);
       const parsed = queryFromRecord(Object.fromEntries(params.entries()));
@@ -207,18 +265,12 @@ export function CatalogueBrowser({ initialQuery, initialRows, initialTotal, init
         emptyNote={hasNarrowingFilters(view.query) || view.query.q ? "No cards match this search. Clear filters or try another search." : "No cards are available."}
       />
 
-      <Pagination query={view.query} total={view.total} onPage={(page) => void commit({ ...view.query, page })} />
+      <div ref={sentinel} className={styles.pagination}>
+        {view.query.page > 1 && <button type="button" disabled={busy || loadingMore} onClick={() => void commit({ ...view.query, page: view.query.page - 1 })}>Previous page</button>}
+        <p role="status" className="support">{loadingMore ? "Loading more cards…" : `${view.rows.length} cards shown${!hasMore && view.rows.length > 0 ? " · End of results" : ""}`}</p>
+        {moreFailed && <p role="alert">Could not load more cards. Your current results are still available.</p>}
+        {hasMore && <button type="button" disabled={busy || loadingMore || !!failure} onClick={() => void loadMore()}>{moreFailed ? "Retry loading more" : "Load more"}</button>}
+      </div>
     </section>
-  );
-}
-
-function Pagination({ query, total, onPage }: { query: ViewQuery; total: number; onPage: (page: number) => void }) {
-  const pages = Math.max(1, Math.ceil(total / query.page_size));
-  return (
-    <nav className={styles.pagination} aria-label="Catalogue pages">
-      <button type="button" disabled={query.page <= 1} onClick={() => onPage(query.page - 1)}>Previous</button>
-      <span aria-live="polite">Page {query.page} of {pages}</span>
-      <button type="button" disabled={query.page >= pages} onClick={() => onPage(query.page + 1)}>Next</button>
-    </nav>
   );
 }
