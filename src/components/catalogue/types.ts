@@ -21,7 +21,7 @@ export type PublicCard = {
   release_date: string | null;
   attributes: Record<string, string | number | boolean | string[] | undefined>;
   faces: { name: string; text: string }[];
-  art: { url: null; reason: "ART_UNAVAILABLE" };
+  art: { url: null; reason: "ART_UNAVAILABLE" } | { url: string; reason: null };
 };
 
 export type ReferenceQuote = Readonly<{

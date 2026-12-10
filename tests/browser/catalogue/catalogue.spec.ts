@@ -38,6 +38,22 @@ async function applyGame(page: import("@playwright/test").Page, game: string) {
 }
 
 test.describe("catalogue browse", () => {
+  test("shows cached card imagery and restores the placeholder when unavailable", async ({ page }) => {
+    const data = browseResponse({ game: "MTG", q: "MTG", page: 1, page_size: 24 });
+    const [first, second] = data.rows;
+    if (!first || !second) throw new Error("Missing authored artwork test identities");
+    await intercept(page, async () => ({ body: envelope({ ...data, rows: data.rows.map((card, index) => index < 2 ? { ...card, art: { url: `/api/catalogue/cards/${card.id}/art`, reason: null } } : card) }) }));
+    await page.route(`**/api/catalogue/cards/${first.id}/art`, route => route.fulfill({contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="140"><rect width="100" height="140" fill="blue"/></svg>'}));
+    await page.route(`**/api/catalogue/cards/${second.id}/art`, route => route.fulfill({status: 404}));
+    await mountHarness(page, "catalogue");
+    await page.getByLabel("Search cards").fill("MTG");
+    await page.getByRole("button", { name: "Search" }).click();
+    const firstCard = page.locator(`a[href="/cards/${first.id}"]`);
+    await expect(firstCard.locator("img")).toBeVisible();
+    await expect(firstCard.getByText(/Image: Scryfall/)).toBeVisible();
+    await expect(page.locator(`a[href="/cards/${second.id}"]`).getByText("Art unavailable")).toBeVisible();
+  });
+
   test("renders the All-games context with every authored fixture id", async ({ page }) => {
     await intercept(page, async () => ({ body: envelope(browseResponse({ game: "ALL", page: 1, page_size: 24 })) }));
     await mountHarness(page, "catalogue");

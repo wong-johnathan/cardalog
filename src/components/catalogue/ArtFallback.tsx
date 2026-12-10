@@ -1,8 +1,6 @@
 import styles from "./catalogue.module.css";
 
-// Labelled art fallback. The public projection always returns art.url=null with
-// reason ART_UNAVAILABLE until a source grants art rights; this renders the
-// honest placeholder instead of a broken image or an invented asset.
+// Labelled fallback for disabled, unmatched or unavailable artwork.
 export function ArtFallback({ name, reason = "ART_UNAVAILABLE" }: { name: string; reason?: string }) {
   return (
     <div className={styles.artFallback} role="img" aria-label={`Artwork unavailable for ${name}`}>
@@ -12,7 +10,7 @@ export function ArtFallback({ name, reason = "ART_UNAVAILABLE" }: { name: string
         <circle cx="27" cy="11" r="3" stroke="currentColor" strokeWidth="1.5" />
       </svg>
       <span>Art unavailable</span>
-      <span className={styles.artReason}>{reason === "ART_UNAVAILABLE" ? "No licensed image" : reason}</span>
+      <span className={styles.artReason}>{reason === "ART_UNAVAILABLE" ? "No available image" : reason}</span>
     </div>
   );
 }

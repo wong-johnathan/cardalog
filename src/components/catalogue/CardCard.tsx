@@ -1,7 +1,7 @@
 import Link from "next/link";
 import styles from "./catalogue.module.css";
 import type { PublicCard } from "./types";
-import { ArtFallback } from "./ArtFallback";
+import { CardArtwork } from "./CardArtwork";
 import { FINISH_LABELS, GAME_LABELS } from "./money";
 
 // One public catalogue card. Identity fields are the only public projection the
@@ -11,7 +11,7 @@ export function CardCard({ card }: { card: PublicCard }) {
   const languageLabel = card.language === "en" ? "English" : card.language;
   return (
     <Link href={`/cards/${encodeURIComponent(card.id)}`} className={styles.card}>
-      <ArtFallback name={card.name} />
+      <CardArtwork name={card.name} url={card.art.url} />
       <span className={styles.cardBody}>
         <span className={styles.cardName}>{card.name}</span>
         <span className={styles.cardGame}>{GAME_LABELS[card.game] ?? card.game}</span>

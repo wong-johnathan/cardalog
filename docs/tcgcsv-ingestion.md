@@ -113,7 +113,9 @@ independent of import completion.
 
 ## Deferred work
 
-Official publisher art/text, alternate sources, historical archive backfill,
+Optional separately approved MTG full-card imagery is documented in [Artwork](artwork.md). It does not use TCGCSV image URLs or modify price ingestion.
+
+Official publisher rules text, additional artwork providers, historical archive backfill,
 unambiguous reprint linkage, multilingual catalogue coverage and fully
 condition-specific price feeds require independent source authorization and
 mapping. Existing deal-expiry and account-deletion cleanup remain out of scope

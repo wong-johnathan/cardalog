@@ -4,7 +4,7 @@ import { GameScopeHint } from "../../../src/components/shell/GameWorkspaceNav";
 import { gameSectionHref, gameWorkspaceHref } from "../../../src/components/shell/game-navigation";
 import { loadDetail, loadHistory, SITE_URL, UNAVAILABLE_NOTICE } from "../../../src/components/catalogue/load";
 import { ReferencePrice } from "../../../src/components/catalogue/ReferencePrice";
-import { ArtFallback } from "../../../src/components/catalogue/ArtFallback";
+import { CardArtwork } from "../../../src/components/catalogue/CardArtwork";
 import { PriceHistory } from "../../../src/components/insights/PriceHistory";
 import { AnalysisPanel } from "../../../src/components/insights/AnalysisPanel";
 import { catalogueModeLabel, FINISH_LABELS, GAME_LABELS } from "../../../src/components/catalogue/money";
@@ -57,7 +57,7 @@ export default async function CardDetailPage({ params }: Props) {
       <h1>{card.name}</h1>
       {card.mode === "live" && <p className="support">{catalogueModeLabel(card.mode)} · {card.notice}</p>}
       <div className={styles.section}>
-        <ArtFallback name={card.name} />
+        <CardArtwork name={card.name} url={card.art.url} fill />
       </div>
       <ReferencePrice reference={card.reference} />
       <div className="actions">

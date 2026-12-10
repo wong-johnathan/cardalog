@@ -28,7 +28,7 @@ function publicCount(db: Pick<PrismaClient, "$queryRawUnsafe">, sql: string, val
   pending.set(key, shared);
   return shared;
 }
-export const liveCatalogueNotice = "Operator-approved TCGCSV English market-listed singles and USD market references. Imported coverage can be incomplete; unavailable quotes stay unknown. Artwork and rules text are not imported.";
+export const liveCatalogueNotice = "Operator-approved TCGCSV English market-listed singles and USD market references. Imported coverage can be incomplete; unavailable quotes stay unknown. TCGCSV artwork and rules text are not imported.";
 export type CatalogueMode = CatalogueSourceMode | "unavailable";
 export function catalogueStatus(mode: CatalogueMode) {
   // Do not claim publisher completeness merely because a source is approved.
