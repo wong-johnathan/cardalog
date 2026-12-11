@@ -2,6 +2,6 @@
   "Version": "2012-10-17",
   "Statement": [
     { "Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": ["arn:aws:s3:::cardalog-artwork"] },
-    { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": ["arn:aws:s3:::cardalog-artwork/scryfall/v1/*"] }
+    { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": ["arn:aws:s3:::cardalog-artwork/scryfall/v1/*", "arn:aws:s3:::cardalog-artwork/lorcanajson/v1/*", "arn:aws:s3:::cardalog-artwork/tcgdex/v1/*", "arn:aws:s3:::cardalog-artwork/riftbound/v1/*"] }
   ]
 }

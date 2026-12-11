@@ -1,6 +1,6 @@
 import "server-only";
 import { catalogueFacets, normalizeCatalogueQuery, type CatalogueRecord } from "../../contracts/catalogue";
-import { artworkConfig, artworkKey } from "../artwork/cache";
+import { artworkConfig, artworkTarget } from "../artwork/cache";
 // Allowlist at the boundary, even if a DB/fixture object contains more fields.
 export function publicCard(row: CatalogueRecord & Record<string, unknown>) {
   const allowed = ["rarity", "type", ...(row.source === "TCGCSV" ? ["set_name"] : []), ...catalogueFacets[row.game]];
@@ -11,7 +11,7 @@ export function publicCard(row: CatalogueRecord & Record<string, unknown>) {
     is_promo: row.is_promo, release_date: row.release_date,
     attributes: Object.fromEntries(allowed.filter(k => Object.hasOwn(row.attributes, k)).map(k => [k, row.attributes[k]])),
     faces: row.source === "TCGCSV" ? [] : row.faces.map(face => ({ name: face.name, text: face.text })),
-    art: config && artworkKey(row, config.productIds) ? { url: `/api/catalogue/cards/${encodeURIComponent(row.id)}/art`, reason: null } : { url: null, reason: "ART_UNAVAILABLE" as const },
+    art: config && artworkTarget(row, config) ? { url: `/api/catalogue/cards/${encodeURIComponent(row.id)}/art`, reason: null } : { url: null, reason: "ART_UNAVAILABLE" as const },
   };
 }
 const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;

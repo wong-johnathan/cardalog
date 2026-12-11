@@ -18,7 +18,7 @@ The default `docker-compose.yml` pulls the published `docker.io/wongjohnathanwh7
 
 Only use the TCGCSV option after confirming that your private installation may store and use upstream catalogue and pricing data; supply your actual approval reference. **No API key is required.** The worker imports factual, market-listed physical singles and current USD market prices across the four requested games, subject to exact product and finish mapping. The first import runs in the background; open **http://localhost:3000/data** for game-by-game progress. Create an account at **http://localhost:3000**; verification/reset messages appear in the local [Mailpit inbox](http://localhost:8025). Missing or unmapped quotes remain unavailable, never zero. No publisher artwork or rules text is fetched.
 
-- Optional separately approved MTG artwork uses a private, separate S3 cache; see [Artwork](docs/artwork.md). It is disabled by default and independent of pricing.
+- Optional separately approved artwork for MTG (Scryfall), Lorcana (LorcanaJSON), Pokémon (TCGdex) and Riftbound (gallery snapshot) uses a private, separate S3 cache; see [Artwork](docs/artwork.md). Each adapter is disabled by default and independent of pricing.
 - Use `node scripts/poc/setup.mjs` for an empty catalogue, or `--demo-four-games` for authored synthetic data (not real cards or prices).
 - `--demo` retains the original single-MTG-card smoke-test mode.
 - The script only creates an absent `.env`; it never overwrites existing secrets. For an existing private PoC installation, preserve the file and follow the [mode upgrade procedure](docs/poc/README.md): stop compatible writers, preserve all secrets and volumes, set the approved provider mode, pull the published image, rerun the admin initializer to provision scoped worker capabilities, and recreate the web and worker.
@@ -76,7 +76,7 @@ The active game selector routes to `/games/riftbound`, `/games/pokemon`, `/games
 
 The existing identity model is `Game → Card → Printing → Variant`. Card identity and provider identity are scoped by game; inventory lots, offers, reservations and prices reference variants. Grand Archive's existing persisted identity stays backward-compatible but is not an active workspace. This avoids dropping data or editing the historical migration ledger.
 
-A game definition records its labels, slug, supported facets, and candidate providers. Candidate providers are **not clearance or credentials**. The TCGCSV adapter is available only for per-game operator-approved private use; the database stores the approval decision and the worker requires it before access. Other live sources and artwork remain unavailable. See [TCGCSV integration](docs/tcgcsv-ingestion.md) and [game integration notes](docs/multi-game.md).
+A game definition records its labels, slug, supported facets, and candidate providers. Candidate providers are **not clearance or credentials**. The TCGCSV adapter is available only for per-game operator-approved private use; the database stores the approval decision and the worker requires it before access. Separately opted-in artwork adapters do not alter price sources; other live sources remain unavailable. See [TCGCSV integration](docs/tcgcsv-ingestion.md), [game integration notes](docs/multi-game.md), and [artwork conditions](docs/artwork.md).
 
 ## Development and verification
 

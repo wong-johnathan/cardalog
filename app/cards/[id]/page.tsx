@@ -57,7 +57,7 @@ export default async function CardDetailPage({ params }: Props) {
       <h1>{card.name}</h1>
       {card.mode === "live" && <p className="support">{catalogueModeLabel(card.mode)} · {card.notice}</p>}
       <div className={styles.section}>
-        <CardArtwork name={card.name} url={card.art.url} fill />
+        <CardArtwork name={card.name} url={card.art.url} game={card.game} fill />
       </div>
       <ReferencePrice reference={card.reference} />
       <div className="actions">

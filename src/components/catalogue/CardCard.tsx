@@ -11,7 +11,7 @@ export function CardCard({ card }: { card: PublicCard }) {
   const languageLabel = card.language === "en" ? "English" : card.language;
   return (
     <Link href={`/cards/${encodeURIComponent(card.id)}`} className={styles.card}>
-      <CardArtwork name={card.name} url={card.art.url} />
+      <CardArtwork name={card.name} url={card.art.url} game={card.game} />
       <span className={styles.cardBody}>
         <span className={styles.cardName}>{card.name}</span>
         <span className={styles.cardGame}>{GAME_LABELS[card.game] ?? card.game}</span>
